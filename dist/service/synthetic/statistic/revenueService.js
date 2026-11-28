@@ -78,8 +78,8 @@ exports.statisticRevenueService = {
                     if (Number.isNaN(timestamp))
                         continue;
                     const dayNumber = new Date(timestamp + VN_TIMEZONE_OFFSET_MS).getUTCDate();
-                    const amount = (0, revenueHelper_1.roundInt)(record.totalPriceOrder);
-                    const debt = (0, revenueHelper_1.roundInt)(record.remainingAmount);
+                    const amount = Number(record.totalPriceOrder) || 0;
+                    const debt = Number(record.remainingAmount) || 0;
                     if (amount === 0 && debt === 0)
                         continue;
                     if (!customerMap.has(customer.customerId)) {
@@ -101,12 +101,16 @@ exports.statisticRevenueService = {
                     dailyTotals[dayNumber] += amount;
                 }
                 const allDetails = Array.from(customerMap.values()).map((row) => {
+                    // Round tổng từng ngày sau khi đã cộng xong tất cả raw
+                    for (const d of Object.keys(row.dailyAmounts)) {
+                        row.dailyAmounts[Number(d)] = (0, revenueHelper_1.roundInt)(row.dailyAmounts[Number(d)]);
+                    }
                     return {
                         customerId: row.customerId,
                         customerName: row.customerName,
                         dailyAmounts: row.dailyAmounts,
-                        totalCustomerSales: row.totalCustomerSales,
-                        totalCustomerDebt: row.totalCustomerDebt,
+                        totalCustomerSales: (0, revenueHelper_1.roundInt)(row.totalCustomerSales),
+                        totalCustomerDebt: (0, revenueHelper_1.roundInt)(row.totalCustomerDebt),
                     };
                 });
                 // Làm tròn footer và tính tổng từ allDetails
@@ -275,13 +279,13 @@ exports.statisticRevenueService = {
             for (let day = 1; day <= daysInMonth; day++) {
                 const paddedDay = String(day).padStart(2, "0");
                 const dateKey = `${year}-${paddedMonth}-${paddedDay}`;
-                const orderAmount = (0, revenueHelper_1.roundInt)(orderMap.get(dateKey) || 0);
-                const paperAmount = (0, revenueHelper_1.roundInt)(paperProdMap.get(dateKey) || 0);
-                const boxAmount = (0, revenueHelper_1.roundInt)(boxProdMap.get(dateKey) || 0);
+                const orderAmount = Math.round(orderMap.get(dateKey) || 0);
+                const paperAmount = Math.round(paperProdMap.get(dateKey) || 0);
+                const boxAmount = Math.round(boxProdMap.get(dateKey) || 0);
                 const prodAmount = paperAmount + boxAmount;
-                const totalBeforeVat = (0, revenueHelper_1.roundInt)(salesBeforeVatMap.get(dateKey) || 0);
-                const totalVat = (0, revenueHelper_1.roundInt)(salesVatMap.get(dateKey) || 0);
-                const saleAmount = (0, revenueHelper_1.roundInt)(salesMap.get(dateKey) || 0);
+                const totalBeforeVat = Math.round(salesBeforeVatMap.get(dateKey) || 0);
+                const totalVat = Math.round(salesVatMap.get(dateKey) || 0);
+                const saleAmount = Math.round(salesMap.get(dateKey) || 0);
                 const returnAmount = 0;
                 details.push({
                     date: dateKey,
@@ -380,9 +384,7 @@ exports.statisticRevenueService = {
                         continue;
                     const reportYear = vnDate.getUTCFullYear();
                     const reportMonth = vnDate.getUTCMonth() + 1;
-                    const amount = (0, revenueHelper_1.roundInt)(record.totalPriceOrder);
-                    if (amount === 0)
-                        continue;
+                    const amount = Number(record.totalPriceOrder) || 0;
                     if (!yearsList.includes(reportYear))
                         continue;
                     if (!customerMap.has(custId)) {

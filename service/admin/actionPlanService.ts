@@ -37,8 +37,8 @@ export const actionPlanService = {
 
     const startOfYear = dayjsUtc.tz(`${year}-01-01 00:00:00`, VN_TZ).toDate();
     const endOfYear = dayjsUtc.tz(`${year}-12-31 23:59:59.999`, VN_TZ).toDate();
-    const startOfYearDateOnly = `${year}-01-01`;
-    const endOfYearDateOnly = `${year}-12-31`;
+    const shiftStartOfYear = dayjsUtc.tz(`${year}-01-01 06:00:00`, VN_TZ).toDate();
+    const shiftEndOfYear = dayjsUtc.tz(`${year + 1}-01-01 05:59:59.999`, VN_TZ).toDate();
     const nowMs = Date.now();
 
     // Truy vấn song song
@@ -46,7 +46,7 @@ export const actionPlanService = {
       actionPlanRepository.getTargetsByYear(year),
       actionPlanRepository.getOutboundsForYear(startOfYear, endOfYear),
       actionPlanRepository.getPlanningPapersForYear(startOfYear, endOfYear),
-      actionPlanRepository.getDailyReportPerformanceForYear(startOfYearDateOnly, endOfYearDateOnly),
+      actionPlanRepository.getProductionHoursByShiftYear(shiftStartOfYear, shiftEndOfYear),
       actionPlanRepository.getDebtSnapshotsByYear(year),
     ]);
 
@@ -158,7 +158,7 @@ export const actionPlanService = {
       totalDebt: summary.totalDebt,
       overdueDebt: summary.overdueDebt,
       onTimeDebt: summary.onTimeDebt,
-      onTimeRate: summary.onTimeRate,
+      onTimeRate: summary.overdueRate,
       customerCount: summary.customerCount,
     });
 
@@ -175,7 +175,7 @@ export const actionPlanService = {
         totalDebt: summary.totalDebt,
         overdueDebt: summary.overdueDebt,
         onTimeDebt: summary.onTimeDebt,
-        onTimeRate: summary.onTimeRate,
+        overdueRate: summary.overdueRate,
         customerCount: summary.customerCount,
       },
     };
@@ -217,10 +217,14 @@ const buildDebtTable = (debtSnapshots: any[], targetMap: Map<number, any>) => {
   for (let i = 0; i < debtSnapshots.length; i++) {
     const s = debtSnapshots[i];
     if (!debtMap.has(s.month) || Number(s.closingDay) === 15) {
+      const totalDebt = Number(s.totalDebt) || 0;
+      const overdueDebt = Number(s.overdueDebt) || 0;
+      const overdueRate = totalDebt > 0 ? round2((overdueDebt / totalDebt) * 100) : 0;
+
       debtMap.set(Number(s.month), {
-        totalDebt: Number(s.totalDebt) || 0,
-        overdueDebt: Number(s.overdueDebt) || 0,
-        onTimeRate: Number(s.onTimeRate) || 0,
+        totalDebt,
+        overdueDebt,
+        overdueRate,
       });
     }
   }
@@ -228,13 +232,25 @@ const buildDebtTable = (debtSnapshots: any[], targetMap: Map<number, any>) => {
   const totalDebtMonthly = MONTHS.map((m) => debtMap.get(m)?.totalDebt ?? null);
   const overdueDebtMonthly = MONTHS.map((m) => debtMap.get(m)?.overdueDebt ?? null);
   const targetRateMonthly = MONTHS.map((m) => Number(targetMap.get(m)?.targetDebtOnTimeRate) || 0);
-  const actualRateMonthly = MONTHS.map((m) => debtMap.get(m)?.onTimeRate ?? null);
+  const actualRateMonthly = MONTHS.map((m) => debtMap.get(m)?.overdueRate ?? null);
 
   const latestMonth = [...MONTHS].reverse().find((m) => debtMap.has(m));
   const latestDebt = latestMonth ? debtMap.get(latestMonth) : null;
 
+  const validTotalDebts = totalDebtMonthly.filter((d): d is number => d !== null);
+  const sumTotalDebt =
+    validTotalDebts.length > 0 ? validTotalDebts.reduce((a, b) => a + b, 0) : null;
+
+  const validOverdueDebts = overdueDebtMonthly.filter((d): d is number => d !== null);
+  const sumOverdueDebt =
+    validOverdueDebts.length > 0 ? validOverdueDebts.reduce((a, b) => a + b, 0) : null;
+
   const sumTargetRate = calcAvgTarget(targetRateMonthly);
-  const sumActualRate = latestDebt?.onTimeRate ?? null;
+  const sumActualRate =
+    sumTotalDebt !== null && sumTotalDebt > 0 && sumOverdueDebt !== null
+      ? round2((sumOverdueDebt / sumTotalDebt) * 100)
+      : (latestDebt?.overdueRate ?? null);
+
   const { diffMonthly, sumDiff } = calcRateDiffs(
     actualRateMonthly,
     targetRateMonthly,
@@ -243,8 +259,8 @@ const buildDebtTable = (debtSnapshots: any[], targetMap: Map<number, any>) => {
   );
 
   return {
-    totalDebt: { sum: latestDebt?.totalDebt ?? null, months: totalDebtMonthly },
-    overdueDebt: { sum: latestDebt?.overdueDebt ?? null, months: overdueDebtMonthly },
+    totalDebt: { sum: sumTotalDebt, months: totalDebtMonthly },
+    overdueDebt: { sum: sumOverdueDebt, months: overdueDebtMonthly },
     targetRate: { sum: sumTargetRate, months: targetRateMonthly },
     actualRate: { sum: sumActualRate, months: actualRateMonthly },
     diffRate: { sum: sumDiff, months: diffMonthly },
@@ -416,12 +432,16 @@ const buildProductionTable = (
       totalPlansByMonth[mIdx] += 1;
 
       if (row.timeRunning) {
-        const delayHours = calcPlanDelayHours(
+        const delayHours = calcPlanDelayHours({
           startTs,
-          row.timeStart,
-          row.timeRunning,
-          row.dayCompleted,
-        );
+          timeStart: row.timeStart,
+          timeRunning: row.timeRunning,
+          dayCompleted: row.dayCompleted,
+          hasOverFlow: row.hasOverFlow,
+          overflowDayStart: row["timeOverFlow.overflowDayStart"],
+          overflowTimeRunning: row["timeOverFlow.overflowTimeRunning"],
+          overflowDayCompleted: row["timeOverFlow.overflowDayCompleted"],
+        });
         if (delayHours > 0) {
           lateProdHoursByMonth[mIdx] += delayHours;
         } else {
@@ -436,7 +456,16 @@ const buildProductionTable = (
       onTimePlansByMonth[mIdx] += 1;
     } else if (row.timeRunning) {
       // Case C: Lệnh chưa xong -> chỉ tính là trễ nếu hiện tại đã vượt qua giờ kết thúc dự kiến
-      const overdueHours = calcPlanDelayHours(startTs, row.timeStart, row.timeRunning, nowDate);
+      const overdueHours = calcPlanDelayHours({
+        startTs,
+        timeStart: row.timeStart,
+        timeRunning: row.timeRunning,
+        dayCompleted: nowDate,
+        hasOverFlow: row.hasOverFlow,
+        overflowDayStart: row["timeOverFlow.overflowDayStart"],
+        overflowTimeRunning: row["timeOverFlow.overflowTimeRunning"],
+        overflowDayCompleted: row["timeOverFlow.overflowDayCompleted"],
+      });
       if (overdueHours > 0) {
         totalPlansByMonth[mIdx] += 1;
       }

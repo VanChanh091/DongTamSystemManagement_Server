@@ -17,8 +17,8 @@ const aggregateDailyAmounts = ({ records, getDateFn, getAmountFn, }) => {
             continue;
         // 2. Dịch sang UTC+7 và cắt chuỗi 'YYYY-MM-DD'
         const dateKey = new Date(timestamp + VN_TIMEZONE_OFFSET_MS).toISOString().slice(0, 10);
-        // 3. Gom dồn số tiền (làm tròn số tiền của từng bản ghi)
-        const amount = (0, exports.roundInt)(getAmountFn(item));
+        // 3. Gom dồn số tiền thô (round sau khi cộng xong)
+        const amount = Number(getAmountFn(item)) || 0;
         map.set(dateKey, (map.get(dateKey) || 0) + amount);
     }
     return map;

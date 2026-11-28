@@ -30,13 +30,13 @@ const authorizePlanningAccess = ({
 const canAccessManagerSale = authorizePlanningAccess({
   departments: ["Sale"],
   permissions: ["sale"],
-  roles: ["manager"],
+  // roles: ["manager"],
   requireDept: false,
 });
 
 //pending order
 router.get(
-  "/count-pending",
+  "/count-order-pending",
   authenticate,
   authorizeAccess({ departments: ["Sale"], roles: ["manager"], requireDept: true }),
   countOrderPending,

@@ -17,11 +17,11 @@ const authorizePlanningAccess = ({ departments = [], permissions = [], requireDe
 const canAccessManagerSale = authorizePlanningAccess({
     departments: ["Sale"],
     permissions: ["sale"],
-    roles: ["manager"],
+    // roles: ["manager"],
     requireDept: false,
 });
 //pending order
-router.get("/count-pending", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Sale"], roles: ["manager"], requireDept: true }), badgeController_1.countOrderPending);
+router.get("/count-order-pending", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Sale"], roles: ["manager"], requireDept: true }), badgeController_1.countOrderPending);
 //order pending planning
 router.get("/count-pending-planning", authMiddleware_1.default, canAccessManagerSale, badgeController_1.countOrderPendingPlanning);
 //planning stop

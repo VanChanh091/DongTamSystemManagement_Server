@@ -603,28 +603,29 @@ export const outboundService = {
           const currentTotalPrice = Math.round(currentPrice * item.outboundQty);
 
           const oldQty = oldDetail ? oldDetail.outboundQty : 0;
+          const qtyDiff = item.outboundQty - oldQty;
 
-          // tính toán cập nhật tồn kho chuẩn theo: totalQtyInbound - totalQtyOutbound
-          const newTotalQtyOutbound = Math.max(
-            0,
-            inventory.totalQtyOutbound - oldQty + item.outboundQty,
-          );
-          const finalQty = inventory.totalQtyInbound - newTotalQtyOutbound;
-          const finalValue = finalQty < 0 ? 0 : Math.round(finalQty * currentPrice);
-          const actualChangeQty = finalQty - inventory.qtyInventory;
+          // Chỉ cập nhật tồn kho theo chênh lệch thực tế để bảo toàn các biến động khác (chuyển đơn, thanh lý, chênh lệch...)
+          if (qtyDiff !== 0) {
+            const newTotalQtyOutbound = Math.max(0, inventory.totalQtyOutbound + qtyDiff);
+            const finalQty = inventory.qtyInventory - qtyDiff;
+            const finalValue =
+              finalQty <= 0 ? 0 : Math.round(finalQty * (order.pricePaper ?? currentPrice));
+            const actualChangeQty = finalQty - inventory.qtyInventory;
 
-          await Inventory.update(
-            {
-              totalQtyOutbound: newTotalQtyOutbound,
-              qtyInventory: finalQty,
-              valueInventory: finalValue,
-            },
-            { where: { orderId: item.orderId }, transaction },
-          );
+            await Inventory.update(
+              {
+                totalQtyOutbound: newTotalQtyOutbound,
+                qtyInventory: finalQty,
+                valueInventory: finalValue,
+              },
+              { where: { orderId: item.orderId }, transaction },
+            );
 
-          //inventory logs theo biến động tồn kho thực tế
-          if (actualChangeQty !== 0) {
-            logItems.push({ inventoryId: inventory.inventoryId, changeQty: actualChangeQty });
+            // inventory logs theo biến động tồn kho thực tế
+            if (actualChangeQty !== 0) {
+              logItems.push({ inventoryId: inventory.inventoryId, changeQty: actualChangeQty });
+            }
           }
 
           const vatRate = isPromotion ? 0 : (order.vat ?? 0) / 100;
@@ -687,10 +688,10 @@ export const outboundService = {
               options: { lock: transaction.LOCK.UPDATE },
             });
 
-            // hoàn kho chuẩn dựa trên totalQtyInbound
+            // hoàn kho theo tồn kho thực tế hiện tại
             if (inv) {
               const newTotalQtyOutbound = Math.max(0, inv.totalQtyOutbound - oldDetail.outboundQty);
-              const finalQty = inv.totalQtyInbound - newTotalQtyOutbound;
+              const finalQty = inv.qtyInventory + oldDetail.outboundQty;
               const finalValue = finalQty < 0 ? 0 : Math.round(finalQty * oldDetail.price);
               const actualChangeQty = finalQty - inv.qtyInventory;
 
@@ -803,9 +804,9 @@ export const outboundService = {
           });
 
           if (inv) {
-            // Tính toán lại tổng xuất và tồn kho chuẩn dựa trên totalQtyInbound
+            // Hoàn kho theo tồn kho thực tế hiện tại
             const newTotalQtyOutbound = Math.max(0, inv.totalQtyOutbound - detail.outboundQty);
-            const finalQty = inv.totalQtyInbound - newTotalQtyOutbound;
+            const finalQty = inv.qtyInventory + detail.outboundQty;
             const finalValue = finalQty < 0 ? 0 : Math.round(finalQty * detail.price);
             const actualChangeQty = finalQty - inv.qtyInventory;
 

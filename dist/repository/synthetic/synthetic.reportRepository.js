@@ -133,7 +133,6 @@ exports.syntheticReportRepository = {
             attributes: ["customerId", "dateOutbound", "totalPriceOrder", "totalPricePayment"],
             where: {
                 dateOutbound: { [sequelize_1.Op.between]: [startDate, endDate] },
-                totalPriceOrder: { [sequelize_1.Op.gt]: 0 },
             },
             include: [
                 {

@@ -168,7 +168,6 @@ export const createReportPlanning = async ({
 
   // Tính số lượng còn thiếu
   let lackOfQtyValue = planning.runningPlan - totalProduced;
-
   let report;
 
   if (isBox) {

@@ -324,7 +324,7 @@ export const inventoryService = {
             transaction,
           );
 
-          if (!targetFullInvs) {
+          if (targetFullInvs) {
             await meiliService.syncOrUpdateMeiliData({
               indexKey: MEILI_INDEX.INVENTORIES,
               data: targetFullInvs,

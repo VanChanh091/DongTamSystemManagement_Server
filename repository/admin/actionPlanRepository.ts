@@ -1,10 +1,11 @@
-import { col, fn, Op } from "sequelize";
+import { col, fn, literal, Op } from "sequelize";
 import { Order } from "../../models/order/order";
 import { PlanningPaper } from "../../models/planning/planningPaper";
-import { ActionPlanTarget } from "../../models/admin/actionPlan/actionPlanTarget";
-import { DailyReportPerformance } from "../../models/report/dailyReportPerformance";
-import { ActionPlanDebtSnapshot } from "../../models/admin/actionPlan/actionPlanDebtSnapshot";
+import { ReportPlanningPaper } from "../../models/report/reportPlanningPaper";
 import { OutboundHistory } from "../../models/warehouse/outbound/outboundHistory";
+import { timeOverflowPlanning } from "../../models/planning/timeOverflowPlanning";
+import { ActionPlanTarget } from "../../models/admin/actionPlan/actionPlanTarget";
+import { ActionPlanDebtSnapshot } from "../../models/admin/actionPlan/actionPlanDebtSnapshot";
 
 export const actionPlanRepository = {
   // Lấy danh sách mục tiêu năm đã cấu hình
@@ -40,12 +41,28 @@ export const actionPlanRepository = {
   // Lấy phiếu kế hoạch phát sinh hoặc hoàn thành trong năm
   getPlanningPapersForYear: async (startDate: Date, endDate: Date) => {
     return await PlanningPaper.findAll({
-      attributes: ["orderId", "dayStart", "dayCompleted", "timeStart", "timeRunning", "status"],
+      attributes: [
+        "planningId",
+        "orderId",
+        "dayStart",
+        "dayCompleted",
+        "timeStart",
+        "timeRunning",
+        "plannedDuration",
+        "hasOverFlow",
+        "status",
+      ],
       include: [
         {
           model: Order,
           attributes: ["dateRequestShipping"],
           required: true,
+        },
+        {
+          model: timeOverflowPlanning,
+          as: "timeOverFlow",
+          attributes: ["overflowDayStart", "overflowTimeRunning", "overflowDayCompleted"],
+          required: false,
         },
       ],
       where: {
@@ -59,15 +76,16 @@ export const actionPlanRepository = {
     });
   },
 
-  // Lấy tổng thời gian chạy thực tế theo báo cáo ngày
-  getDailyReportPerformanceForYear: async (startDateStr: string, endDateStr: string) => {
-    return await DailyReportPerformance.findAll({
+  // Lấy tổng thời gian chạy thực tế theo khung giờ xưởng (06:00 hôm nay -> 05:59:59 hôm sau)
+  getProductionHoursByShiftYear: async (shiftStartDate: Date, shiftEndDate: Date) => {
+    const shiftMonthExpr = fn("MONTH", literal("DATE_SUB(dayReport, INTERVAL 6 HOUR)"));
+    return await ReportPlanningPaper.findAll({
       attributes: [
-        [fn("MONTH", col("dayReport")), "month"],
-        [fn("SUM", col("totalDurations")), "totalMinutes"],
+        [shiftMonthExpr, "month"],
+        [fn("SUM", col("durations")), "totalMinutes"],
       ],
-      where: { dayReport: { [Op.between]: [startDateStr, endDateStr] } },
-      group: [fn("MONTH", col("dayReport"))],
+      where: { dayReport: { [Op.between]: [shiftStartDate, shiftEndDate] } },
+      group: [shiftMonthExpr],
       raw: true,
     });
   },

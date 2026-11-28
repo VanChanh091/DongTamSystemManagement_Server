@@ -16,7 +16,7 @@ const devEnvironment = process.env.NODE_ENV !== "production";
 const { actionPlan } = cacheKey_1.CacheKey.synthetic;
 const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const TIMETTL = 7 * 24 * 60 * 60; // 7 ngày
-const CACHETTL = 15 * 60; // 30 phút
+const CACHETTL = 15 * 60; // 15 phút
 exports.actionPlanService = {
     getYearlyActionPlan: async ({ year }) => {
         // Kiểm tra xem có phải là năm cũ hay không
@@ -173,12 +173,18 @@ const buildDebtTable = (debtSnapshots, targetMap) => {
     const actualRateMonthly = MONTHS.map((m) => debtMap.get(m)?.onTimeRate ?? null);
     const latestMonth = [...MONTHS].reverse().find((m) => debtMap.has(m));
     const latestDebt = latestMonth ? debtMap.get(latestMonth) : null;
+    const validTotalDebts = totalDebtMonthly.filter((d) => d !== null);
+    const sumTotalDebt = validTotalDebts.length > 0 ? validTotalDebts.reduce((a, b) => a + b, 0) : null;
+    const validOverdueDebts = overdueDebtMonthly.filter((d) => d !== null);
+    const sumOverdueDebt = validOverdueDebts.length > 0 ? validOverdueDebts.reduce((a, b) => a + b, 0) : null;
     const sumTargetRate = (0, actionPlanHelper_1.calcAvgTarget)(targetRateMonthly);
-    const sumActualRate = latestDebt?.onTimeRate ?? null;
+    const sumActualRate = sumTotalDebt !== null && sumTotalDebt > 0 && sumOverdueDebt !== null
+        ? (0, core_debt_helper_1.round2)((Math.max(0, sumTotalDebt - sumOverdueDebt) / sumTotalDebt) * 100)
+        : (latestDebt?.onTimeRate ?? null);
     const { diffMonthly, sumDiff } = calcRateDiffs(actualRateMonthly, targetRateMonthly, sumActualRate, sumTargetRate);
     return {
-        totalDebt: { sum: latestDebt?.totalDebt ?? null, months: totalDebtMonthly },
-        overdueDebt: { sum: latestDebt?.overdueDebt ?? null, months: overdueDebtMonthly },
+        totalDebt: { sum: sumTotalDebt, months: totalDebtMonthly },
+        overdueDebt: { sum: sumOverdueDebt, months: overdueDebtMonthly },
         targetRate: { sum: sumTargetRate, months: targetRateMonthly },
         actualRate: { sum: sumActualRate, months: actualRateMonthly },
         diffRate: { sum: sumDiff, months: diffMonthly },
