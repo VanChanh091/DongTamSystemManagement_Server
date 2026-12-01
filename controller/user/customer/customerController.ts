@@ -75,7 +75,7 @@ export const getUserSales = async (req: Request, res: Response, next: NextFuncti
 //create customer
 export const createCustomer = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const response = await customerService.createCustomer(req.body);
+    const response = await customerService.createCustomer(req.body, req.user);
     return res.status(201).json(response);
   } catch (error) {
     next(error);
@@ -87,7 +87,7 @@ export const updateCustomer = async (req: Request, res: Response, next: NextFunc
   const { customerId } = req.query as { customerId: string };
 
   try {
-    const response = await customerService.updateCustomer(customerId, req.body);
+    const response = await customerService.updateCustomer(customerId, req.body, req.user);
     return res.status(201).json(response);
   } catch (error) {
     next(error);

@@ -9,6 +9,9 @@ dotenv_1.default.config();
 const sequelize_1 = require("sequelize");
 const appError_1 = require("../../utils/appError");
 const order_1 = require("../../models/order/order");
+const debtDeductionRequest_1 = require("../../models/debt/debtDeductionRequest");
+const paymentAllocation_1 = require("../../models/warehouse/payment/paymentAllocation");
+const core_debt_helper_1 = require("../../utils/helper/core_debt_helper");
 const meiliService_1 = require("../system/meiliService");
 const labelFields_1 = require("../../assets/labelFields");
 const product_1 = require("../../models/product/product");
@@ -337,6 +340,16 @@ exports.outboundService = {
                     },
                     transaction,
                 });
+                // Tự động khấu trừ tiền cọc ORDER_DEPOSIT đã duyệt của các đơn hàng trong PXK
+                if (customerId) {
+                    const uniqueOrderIds = Array.from(new Set(preparedDetails.map((item) => item.orderId)));
+                    await applyOrderDepositsToOutbound({
+                        outbound,
+                        orderIds: uniqueOrderIds,
+                        customerId,
+                        transaction,
+                    });
+                }
                 // Tạo outbound detail
                 for (const item of preparedDetails) {
                     if (item.deliveryItemId) {
@@ -450,19 +463,22 @@ exports.outboundService = {
                     const currentPrice = isPromotion ? 0 : order.pricePaper;
                     const currentTotalPrice = Math.round(currentPrice * item.outboundQty);
                     const oldQty = oldDetail ? oldDetail.outboundQty : 0;
-                    // tính toán cập nhật tồn kho chuẩn theo: totalQtyInbound - totalQtyOutbound
-                    const newTotalQtyOutbound = Math.max(0, inventory.totalQtyOutbound - oldQty + item.outboundQty);
-                    const finalQty = inventory.totalQtyInbound - newTotalQtyOutbound;
-                    const finalValue = finalQty < 0 ? 0 : Math.round(finalQty * currentPrice);
-                    const actualChangeQty = finalQty - inventory.qtyInventory;
-                    await inventory_1.Inventory.update({
-                        totalQtyOutbound: newTotalQtyOutbound,
-                        qtyInventory: finalQty,
-                        valueInventory: finalValue,
-                    }, { where: { orderId: item.orderId }, transaction });
-                    //inventory logs theo biến động tồn kho thực tế
-                    if (actualChangeQty !== 0) {
-                        logItems.push({ inventoryId: inventory.inventoryId, changeQty: actualChangeQty });
+                    const qtyDiff = item.outboundQty - oldQty;
+                    // Chỉ cập nhật tồn kho theo chênh lệch thực tế để bảo toàn các biến động khác (chuyển đơn, thanh lý, chênh lệch...)
+                    if (qtyDiff !== 0) {
+                        const newTotalQtyOutbound = Math.max(0, inventory.totalQtyOutbound + qtyDiff);
+                        const finalQty = inventory.qtyInventory - qtyDiff;
+                        const finalValue = finalQty <= 0 ? 0 : Math.round(finalQty * (order.pricePaper ?? currentPrice));
+                        const actualChangeQty = finalQty - inventory.qtyInventory;
+                        await inventory_1.Inventory.update({
+                            totalQtyOutbound: newTotalQtyOutbound,
+                            qtyInventory: finalQty,
+                            valueInventory: finalValue,
+                        }, { where: { orderId: item.orderId }, transaction });
+                        // inventory logs theo biến động tồn kho thực tế
+                        if (actualChangeQty !== 0) {
+                            logItems.push({ inventoryId: inventory.inventoryId, changeQty: actualChangeQty });
+                        }
                     }
                     const vatRate = isPromotion ? 0 : (order.vat ?? 0) / 100;
                     const vatAmount = Math.round(currentTotalPrice * vatRate);
@@ -509,10 +525,10 @@ exports.outboundService = {
                             transaction,
                             options: { lock: transaction.LOCK.UPDATE },
                         });
-                        // hoàn kho chuẩn dựa trên totalQtyInbound
+                        // hoàn kho theo tồn kho thực tế hiện tại
                         if (inv) {
                             const newTotalQtyOutbound = Math.max(0, inv.totalQtyOutbound - oldDetail.outboundQty);
-                            const finalQty = inv.totalQtyInbound - newTotalQtyOutbound;
+                            const finalQty = inv.qtyInventory + oldDetail.outboundQty;
                             const finalValue = finalQty < 0 ? 0 : Math.round(finalQty * oldDetail.price);
                             const actualChangeQty = finalQty - inv.qtyInventory;
                             await inventory_1.Inventory.update({
@@ -598,9 +614,9 @@ exports.outboundService = {
                         options: { lock: transaction.LOCK.UPDATE },
                     });
                     if (inv) {
-                        // Tính toán lại tổng xuất và tồn kho chuẩn dựa trên totalQtyInbound
+                        // Hoàn kho theo tồn kho thực tế hiện tại
                         const newTotalQtyOutbound = Math.max(0, inv.totalQtyOutbound - detail.outboundQty);
-                        const finalQty = inv.totalQtyInbound - newTotalQtyOutbound;
+                        const finalQty = inv.qtyInventory + detail.outboundQty;
                         const finalValue = finalQty < 0 ? 0 : Math.round(finalQty * detail.price);
                         const actualChangeQty = finalQty - inv.qtyInventory;
                         await inventory_1.Inventory.update({
@@ -806,6 +822,73 @@ const syncDataOutbound = async (outboundId, orderIds, transaction) => {
     catch (error) {
         console.log("err to sync data outbound: ", error);
         throw appError_1.AppError.ServerError();
+    }
+};
+const applyOrderDepositsToOutbound = async ({ outbound, orderIds, customerId, transaction, }) => {
+    if (orderIds.length === 0)
+        return;
+    const approvedDeposits = await debtDeductionRequest_1.DebtDeductionRequest.findAll({
+        where: {
+            customerId,
+            orderId: { [sequelize_1.Op.in]: orderIds },
+            requestType: "ORDER_DEPOSIT",
+            status: "approved",
+        },
+        order: [
+            ["createdAt", "ASC"],
+            ["requestId", "ASC"],
+        ],
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+    });
+    if (approvedDeposits.length === 0)
+        return;
+    const requestIds = approvedDeposits.map((d) => d.requestId);
+    const existingAllocations = await paymentAllocation_1.PaymentAllocation.findAll({
+        attributes: [
+            "requestId",
+            [sequelize_1.Sequelize.fn("SUM", sequelize_1.Sequelize.col("amountAllocation")), "totalAllocated"],
+        ],
+        where: { requestId: { [sequelize_1.Op.in]: requestIds } },
+        group: ["requestId"],
+        raw: true,
+        transaction,
+    });
+    const allocatedMap = new Map();
+    for (const row of existingAllocations) {
+        allocatedMap.set(Number(row.requestId), Number(row.totalAllocated || 0));
+    }
+    let outboundPaid = Number(outbound.paidAmount || 0);
+    let outboundRemaining = Number(outbound.remainingAmount || 0);
+    const allocationsToCreate = [];
+    for (const deposit of approvedDeposits) {
+        if (outboundRemaining <= 0)
+            break;
+        const alreadyAllocated = allocatedMap.get(deposit.requestId) || 0;
+        const remainingDeposit = (0, core_debt_helper_1.round2)(Number(deposit.amountRequested || 0) - alreadyAllocated);
+        if (remainingDeposit <= 0)
+            continue;
+        // Cấn trừ theo Math.min(remainingDeposit, outbound.remainingAmount) -> hỗ trợ đơn giao nhiều lần
+        const applyAmount = (0, core_debt_helper_1.round2)(Math.min(remainingDeposit, outboundRemaining));
+        if (applyAmount <= 0)
+            continue;
+        outboundPaid = (0, core_debt_helper_1.round2)(outboundPaid + applyAmount);
+        outboundRemaining = Math.max(0, (0, core_debt_helper_1.round2)(outboundRemaining - applyAmount));
+        allocationsToCreate.push({
+            outboundId: outbound.outboundId,
+            requestId: deposit.requestId,
+            customerId,
+            amountAllocation: applyAmount,
+            paymentMethod: "MANUAL",
+        });
+    }
+    if (allocationsToCreate.length > 0) {
+        await paymentAllocation_1.PaymentAllocation.bulkCreate(allocationsToCreate, { transaction });
+        await outbound.update({
+            paidAmount: outboundPaid,
+            remainingAmount: outboundRemaining,
+            status: outboundRemaining === 0 ? "paid" : outboundPaid > 0 ? "partial" : "unpaid",
+        }, { transaction });
     }
 };
 //# sourceMappingURL=outboundService.js.map

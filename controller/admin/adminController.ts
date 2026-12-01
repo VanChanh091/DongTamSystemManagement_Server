@@ -68,6 +68,17 @@ export const requestOtpCode = async (req: Request, res: Response, next: NextFunc
   }
 };
 
+export const escalateOrderToAdmin = async (req: Request, res: Response, next: NextFunction) => {
+  const { orderId } = req.query as { orderId: string };
+
+  try {
+    const response = await adminService.escalateOrderToAdmin({ req, orderId });
+    return res.status(200).json(response);
+  } catch (error) {
+    next(error);
+  }
+};
+
 // ============================= CRITERIA CHECK PAPER/BOX =================================
 
 //get all criteria check

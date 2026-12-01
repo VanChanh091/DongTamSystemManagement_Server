@@ -27,7 +27,15 @@ export const adminRepository = {
             {
               model: CustomerPayment,
               as: "payment",
-              attributes: ["cusPaymentId", "customerId", "debtLimit"],
+              attributes: [
+                "cusPaymentId",
+                "customerId",
+                "debtLimit",
+                "hasCredit",
+                "paymentType",
+                "closingDays",
+                "paymentTermDays",
+              ],
             },
           ],
         },
@@ -58,16 +66,25 @@ export const adminRepository = {
         "userId",
         "quantityCustomer",
         "orderSortValue",
+        "isEscalated",
       ],
       include: [
         {
           model: Customer,
-          attributes: ["customerId"],
+          attributes: ["customerId", "customerName"],
           include: [
             {
               model: CustomerPayment,
               as: "payment",
-              attributes: ["cusPaymentId", "customerId", "debtLimit"],
+              attributes: [
+                "cusPaymentId",
+                "customerId",
+                "debtLimit",
+                "hasCredit",
+                "paymentType",
+                "closingDays",
+                "paymentTermDays",
+              ],
             },
           ],
         },
@@ -78,6 +95,7 @@ export const adminRepository = {
         { model: Box, as: "box" },
         { model: User, attributes: ["fullName", "department"] },
       ],
+      lock: transaction.LOCK.UPDATE,
       transaction,
     });
   },

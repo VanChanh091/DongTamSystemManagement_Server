@@ -27,49 +27,6 @@ const VN_TZ = "Asia/Ho_Chi_Minh";
 const TIMETTL = 7 * 24 * 60 * 60; // 7 ngày
 const CACHETTL = 300; // 5 phút
 
-const mapQcErrorsToReports = (
-  reportPapers: RawProductionReportPaperRow[],
-  qcErrors: ReadonlyArray<{ planningId: number; timeInspection: Date | string }>,
-): Map<number, number> => {
-  const reportByPlanningMap = new Map<number, RawProductionReportPaperRow[]>();
-  for (const r of reportPapers) {
-    let list = reportByPlanningMap.get(r.planningId);
-    if (!list) {
-      list = [];
-      reportByPlanningMap.set(r.planningId, list);
-    }
-    list.push(r);
-  }
-
-  const reportQcMap = new Map<number, number>();
-  for (const qc of qcErrors) {
-    const candidateReports = reportByPlanningMap.get(qc.planningId);
-    if (!candidateReports || candidateReports.length === 0) continue;
-
-    if (candidateReports.length === 1) {
-      const repId = candidateReports[0].reportPaperId;
-      reportQcMap.set(repId, (reportQcMap.get(repId) || 0) + 1);
-      continue;
-    }
-
-    const qcTime = new Date(qc.timeInspection).getTime();
-    let bestReport = candidateReports[0];
-    let minDiff = Math.abs(new Date(bestReport.dayReport).getTime() - qcTime);
-
-    for (let i = 1; i < candidateReports.length; i++) {
-      const diff = Math.abs(new Date(candidateReports[i].dayReport).getTime() - qcTime);
-      if (diff < minDiff) {
-        minDiff = diff;
-        bestReport = candidateReports[i];
-      }
-    }
-
-    reportQcMap.set(bestReport.reportPaperId, (reportQcMap.get(bestReport.reportPaperId) || 0) + 1);
-  }
-
-  return reportQcMap;
-};
-
 export const productionReportService = {
   getReportProduction: async ({ startDate, endDate }: { startDate: string; endDate?: string }) => {
     try {
@@ -454,7 +411,50 @@ export const productionReportService = {
   },
 };
 
-export const getReportCacheTTL = (finalEndDate: string): number => {
+const mapQcErrorsToReports = (
+  reportPapers: RawProductionReportPaperRow[],
+  qcErrors: ReadonlyArray<{ planningId: number; timeInspection: Date | string }>,
+): Map<number, number> => {
+  const reportByPlanningMap = new Map<number, RawProductionReportPaperRow[]>();
+  for (const r of reportPapers) {
+    let list = reportByPlanningMap.get(r.planningId);
+    if (!list) {
+      list = [];
+      reportByPlanningMap.set(r.planningId, list);
+    }
+    list.push(r);
+  }
+
+  const reportQcMap = new Map<number, number>();
+  for (const qc of qcErrors) {
+    const candidateReports = reportByPlanningMap.get(qc.planningId);
+    if (!candidateReports || candidateReports.length === 0) continue;
+
+    if (candidateReports.length === 1) {
+      const repId = candidateReports[0].reportPaperId;
+      reportQcMap.set(repId, (reportQcMap.get(repId) || 0) + 1);
+      continue;
+    }
+
+    const qcTime = new Date(qc.timeInspection).getTime();
+    let bestReport = candidateReports[0];
+    let minDiff = Math.abs(new Date(bestReport.dayReport).getTime() - qcTime);
+
+    for (let i = 1; i < candidateReports.length; i++) {
+      const diff = Math.abs(new Date(candidateReports[i].dayReport).getTime() - qcTime);
+      if (diff < minDiff) {
+        minDiff = diff;
+        bestReport = candidateReports[i];
+      }
+    }
+
+    reportQcMap.set(bestReport.reportPaperId, (reportQcMap.get(bestReport.reportPaperId) || 0) + 1);
+  }
+
+  return reportQcMap;
+};
+
+const getReportCacheTTL = (finalEndDate: string): number => {
   const { endDateTime } = getProductionDayBounds(finalEndDate);
   const now = dayjsUtc().tz(VN_TZ).toDate();
 

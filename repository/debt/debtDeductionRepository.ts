@@ -1,6 +1,7 @@
 import { FindOptions, Includeable, Op, Transaction } from "sequelize";
 import { DebtDeductionRequest } from "../../models/debt/debtDeductionRequest";
 import { Customer } from "../../models/customer/customer";
+import { Order } from "../../models/order/order";
 
 export const debtDeductionRepository = {
   buildDebtDeductionOptions: ({
@@ -10,6 +11,8 @@ export const debtDeductionRepository = {
     status,
     filterUserId,
     customerId,
+    requestType,
+    orderId,
   }: {
     page?: number;
     pageSize?: number;
@@ -17,16 +20,27 @@ export const debtDeductionRepository = {
     status?: string[];
     filterUserId?: number;
     customerId?: string;
+    requestType?: string;
+    orderId?: string;
   }) => {
     const debtCondition: any = { status: { [Op.in]: status } };
 
     if (customerId) debtCondition.customerId = customerId;
     if (filterUserId) debtCondition.userId = filterUserId;
+    if (requestType) debtCondition.requestType = requestType;
+    if (orderId) debtCondition.orderId = orderId;
 
     const queryOptions: FindOptions = {
       where: debtCondition,
       attributes: { exclude: ["updatedAt"] },
-      include: [{ model: Customer, attributes: ["customerId", "customerName", "companyName"] }],
+      include: [
+        { model: Customer, attributes: ["customerId", "customerName", "companyName"] },
+        {
+          model: Order,
+          attributes: ["orderId", "totalPriceVAT", "status", "isEscalated"],
+          required: false,
+        },
+      ],
     };
 
     if (!isExport && page && pageSize) {

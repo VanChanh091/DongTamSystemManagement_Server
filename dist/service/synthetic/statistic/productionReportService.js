@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getReportCacheTTL = exports.productionReportService = void 0;
+exports.productionReportService = void 0;
 const appError_1 = require("../../../utils/appError");
 const productionReportRepository_1 = require("../../../repository/synthetic/productionReportRepository");
 const productionReportHelper_1 = require("../../../utils/helper/modelHelper/productionReportHelper");
@@ -16,40 +16,6 @@ const { reports } = cacheKey_1.CacheKey.synthetic;
 const VN_TZ = "Asia/Ho_Chi_Minh";
 const TIMETTL = 7 * 24 * 60 * 60; // 7 ngày
 const CACHETTL = 300; // 5 phút
-const mapQcErrorsToReports = (reportPapers, qcErrors) => {
-    const reportByPlanningMap = new Map();
-    for (const r of reportPapers) {
-        let list = reportByPlanningMap.get(r.planningId);
-        if (!list) {
-            list = [];
-            reportByPlanningMap.set(r.planningId, list);
-        }
-        list.push(r);
-    }
-    const reportQcMap = new Map();
-    for (const qc of qcErrors) {
-        const candidateReports = reportByPlanningMap.get(qc.planningId);
-        if (!candidateReports || candidateReports.length === 0)
-            continue;
-        if (candidateReports.length === 1) {
-            const repId = candidateReports[0].reportPaperId;
-            reportQcMap.set(repId, (reportQcMap.get(repId) || 0) + 1);
-            continue;
-        }
-        const qcTime = new Date(qc.timeInspection).getTime();
-        let bestReport = candidateReports[0];
-        let minDiff = Math.abs(new Date(bestReport.dayReport).getTime() - qcTime);
-        for (let i = 1; i < candidateReports.length; i++) {
-            const diff = Math.abs(new Date(candidateReports[i].dayReport).getTime() - qcTime);
-            if (diff < minDiff) {
-                minDiff = diff;
-                bestReport = candidateReports[i];
-            }
-        }
-        reportQcMap.set(bestReport.reportPaperId, (reportQcMap.get(bestReport.reportPaperId) || 0) + 1);
-    }
-    return reportQcMap;
-};
 exports.productionReportService = {
     getReportProduction: async ({ startDate, endDate }) => {
         try {
@@ -198,7 +164,7 @@ exports.productionReportService = {
                 workers: workerRows,
             };
             // Lưu vào cache
-            const ttl = (0, exports.getReportCacheTTL)(finalEndDate);
+            const ttl = getReportCacheTTL(finalEndDate);
             await redis_connect_1.default.set(cacheKey, JSON.stringify(resultData), "EX", ttl);
             return {
                 message: "Lấy báo cáo sản xuất công đoạn 1 thành công",
@@ -362,6 +328,40 @@ exports.productionReportService = {
         }
     },
 };
+const mapQcErrorsToReports = (reportPapers, qcErrors) => {
+    const reportByPlanningMap = new Map();
+    for (const r of reportPapers) {
+        let list = reportByPlanningMap.get(r.planningId);
+        if (!list) {
+            list = [];
+            reportByPlanningMap.set(r.planningId, list);
+        }
+        list.push(r);
+    }
+    const reportQcMap = new Map();
+    for (const qc of qcErrors) {
+        const candidateReports = reportByPlanningMap.get(qc.planningId);
+        if (!candidateReports || candidateReports.length === 0)
+            continue;
+        if (candidateReports.length === 1) {
+            const repId = candidateReports[0].reportPaperId;
+            reportQcMap.set(repId, (reportQcMap.get(repId) || 0) + 1);
+            continue;
+        }
+        const qcTime = new Date(qc.timeInspection).getTime();
+        let bestReport = candidateReports[0];
+        let minDiff = Math.abs(new Date(bestReport.dayReport).getTime() - qcTime);
+        for (let i = 1; i < candidateReports.length; i++) {
+            const diff = Math.abs(new Date(candidateReports[i].dayReport).getTime() - qcTime);
+            if (diff < minDiff) {
+                minDiff = diff;
+                bestReport = candidateReports[i];
+            }
+        }
+        reportQcMap.set(bestReport.reportPaperId, (reportQcMap.get(bestReport.reportPaperId) || 0) + 1);
+    }
+    return reportQcMap;
+};
 const getReportCacheTTL = (finalEndDate) => {
     const { endDateTime } = (0, productionReportHelper_1.getProductionDayBounds)(finalEndDate);
     const now = (0, dayjs_config_1.dayjsUtc)().tz(VN_TZ).toDate();
@@ -371,7 +371,6 @@ const getReportCacheTTL = (finalEndDate) => {
     // Đang trong ngày sản xuất hiện tại
     return CACHETTL;
 };
-exports.getReportCacheTTL = getReportCacheTTL;
 const getShiftMonth = (dateValue) => {
     const time = new Date(dateValue).getTime();
     return new Date(time + 3600000).getUTCMonth() + 1; // +1h vì: UTC+7 trừ 6h = UTC+1

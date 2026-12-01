@@ -26,6 +26,7 @@ const customerRowAndColumn_1 = require("../utils/mapping/customerRowAndColumn");
 const orderHelpers_1 = require("../utils/helper/modelHelper/orderHelpers");
 const user_1 = require("../models/user/user");
 const debtRepository_1 = require("../repository/debt/debtRepository");
+const paymentConfigValidator_1 = require("../utils/helper/paymentConfigValidator");
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { customer } = cacheKey_1.CacheKey;
 exports.customerService = {
@@ -174,8 +175,31 @@ exports.customerService = {
             throw appError_1.AppError.ServerError();
         }
     },
-    createCustomer: async (data) => {
+    createCustomer: async (data, currentUser) => {
         const { prefix = "CUSTOM", payment, userId, ...customerData } = data;
+        const isAdmin = currentUser?.role === "admin";
+        let initialPayment = {
+            debtLimit: 0,
+            paymentType: "daily",
+            closingDays: [],
+            paymentTermDays: 0,
+            hasCredit: false,
+        };
+        if (isAdmin && payment) {
+            const normalized = (0, paymentConfigValidator_1.validateAndNormalizePaymentConfig)({
+                debtLimit: payment.debtLimit,
+                paymentType: payment.paymentType || "daily",
+                closingDays: payment.closingDays,
+                paymentTermDays: payment.paymentTermDays,
+            });
+            const hasConfig = normalized.debtLimit > 0 ||
+                normalized.paymentTermDays > 0 ||
+                normalized.paymentType !== "daily";
+            initialPayment = {
+                ...normalized,
+                hasCredit: payment.hasCredit !== undefined ? Boolean(payment.hasCredit) : hasConfig,
+            };
+        }
         try {
             return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
                 const sanitizedPrefix = prefix.trim().replace(/\s+/g, "").toUpperCase();
@@ -198,7 +222,7 @@ exports.customerService = {
                 //create customer payment
                 await (0, orderHelpers_1.createDataTable)({
                     model: customerPayment_1.CustomerPayment,
-                    data: { customerId: newCustomerId, ...payment },
+                    data: { customerId: newCustomerId, ...initialPayment },
                     transaction,
                 });
                 //--------------------MEILISEARCH-----------------------
@@ -213,8 +237,9 @@ exports.customerService = {
             throw appError_1.AppError.ServerError();
         }
     },
-    updateCustomer: async (customerId, customerData) => {
+    updateCustomer: async (customerId, customerData, currentUser) => {
         const { payment, userId, ...restCustomerData } = customerData;
+        const isAdmin = currentUser?.role === "admin";
         try {
             return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
                 const customer = await customerRepository_1.customerRepository.findCustomerByPk({
@@ -225,12 +250,22 @@ exports.customerService = {
                     throw appError_1.AppError.NotFound("Customer not found", "CUSTOMER_NOT_FOUND");
                 }
                 await customer.update({ userId, ...restCustomerData }, { transaction });
-                await (0, orderHelpers_1.updateChildTable)({
-                    model: customerPayment_1.CustomerPayment,
-                    where: { customerId },
-                    data: { customerId, ...payment },
-                    transaction,
-                });
+                // Sale/Manager bị khóa sửa trực tiếp CustomerPayment; Admin sửa qua validate & mặc định hasCredit = true
+                if (isAdmin && payment) {
+                    const normalized = (0, paymentConfigValidator_1.validateAndNormalizePaymentConfig)({
+                        debtLimit: payment.debtLimit,
+                        paymentType: payment.paymentType || "daily",
+                        closingDays: payment.closingDays,
+                        paymentTermDays: payment.paymentTermDays,
+                    });
+                    const nextHasCredit = payment.hasCredit !== undefined ? Boolean(payment.hasCredit) : true;
+                    await (0, orderHelpers_1.updateChildTable)({
+                        model: customerPayment_1.CustomerPayment,
+                        where: { customerId },
+                        data: { customerId, ...normalized, hasCredit: nextHasCredit },
+                        transaction,
+                    });
+                }
                 //--------------------MEILISEARCH-----------------------
                 const customerUpdated = await exports.customerService.syncCustomerForMeili(customerId, transaction);
                 return { message: "Customer updated successfully", data: customerUpdated };

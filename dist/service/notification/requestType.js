@@ -17,6 +17,18 @@ var RequestType;
     RequestType["DEBT_DEDUCTION_RESUBMITTED"] = "DEBT_DEDUCTION_RESUBMITTED";
     RequestType["DEBT_DEDUCTION_REJECTED"] = "DEBT_DEDUCTION_REJECTED";
     RequestType["DEBT_DEDUCTION_APPROVED"] = "DEBT_DEDUCTION_APPROVED";
+    // order deposit
+    RequestType["ORDER_DEPOSIT_REQUEST"] = "ORDER_DEPOSIT_REQUEST";
+    RequestType["ORDER_DEPOSIT_APPROVED"] = "ORDER_DEPOSIT_APPROVED";
+    RequestType["ORDER_DEPOSIT_REJECTED"] = "ORDER_DEPOSIT_REJECTED";
+    RequestType["ORDER_DEPOSIT_CANCELLED"] = "ORDER_DEPOSIT_CANCELLED";
+    // customer credit request
+    RequestType["CREDIT_LIMIT_REQUEST"] = "CREDIT_LIMIT_REQUEST";
+    RequestType["CREDIT_LIMIT_RESUBMITTED"] = "CREDIT_LIMIT_RESUBMITTED";
+    RequestType["CREDIT_LIMIT_APPROVED"] = "CREDIT_LIMIT_APPROVED";
+    RequestType["CREDIT_LIMIT_REJECTED"] = "CREDIT_LIMIT_REJECTED";
+    // order escalation
+    RequestType["ORDER_ESCALATE_ADMIN"] = "ORDER_ESCALATE_ADMIN";
 })(RequestType || (exports.RequestType = RequestType = {}));
 var RequestAction;
 (function (RequestAction) {
@@ -68,6 +80,33 @@ exports.REQUEST_CONFIG = {
         titleCreate: () => "Yêu cầu cấn trừ công nợ đã được gửi lại",
         titleApproved: "Yêu cầu cấn trừ công nợ đã được duyệt",
         titleRejected: "Yêu cầu cấn trừ công nợ đã bị từ chối",
+    },
+    //order deposit
+    [RequestType.ORDER_DEPOSIT_REQUEST]: {
+        titleCreate: (orderId) => orderId ? `Yêu cầu xác nhận cọc đơn hàng ${orderId}` : "Yêu cầu xác nhận cọc đơn hàng",
+        titleApproved: "Yêu cầu cọc tiền đơn hàng đã được duyệt",
+        titleRejected: "Yêu cầu cọc tiền đơn hàng đã bị từ chối",
+    },
+    //customer credit request
+    [RequestType.CREDIT_LIMIT_REQUEST]: {
+        titleCreate: (customerName) => customerName
+            ? `Đề xuất duyệt công nợ khách hàng ${customerName}`
+            : "Đề xuất duyệt công nợ khách hàng",
+        titleApproved: "Đề xuất duyệt công nợ khách hàng đã được duyệt",
+        titleRejected: "Đề xuất duyệt công nợ khách hàng đã bị từ chối",
+    },
+    [RequestType.CREDIT_LIMIT_RESUBMITTED]: {
+        titleCreate: (customerName) => customerName
+            ? `Gửi lại đề xuất duyệt công nợ khách hàng ${customerName}`
+            : "Gửi lại đề xuất duyệt công nợ khách hàng",
+        titleApproved: "Đề xuất duyệt công nợ khách hàng đã được duyệt",
+        titleRejected: "Đề xuất duyệt công nợ khách hàng đã bị từ chối",
+    },
+    //order escalation
+    [RequestType.ORDER_ESCALATE_ADMIN]: {
+        titleCreate: (orderId) => orderId ? `Trình duyệt đơn hàng ${orderId}` : "Có đơn hàng mới trình duyệt",
+        titleApproved: "Đơn hàng đã được duyệt",
+        titleRejected: "Đơn hàng bị từ chối",
     },
 };
 //# sourceMappingURL=requestType.js.map

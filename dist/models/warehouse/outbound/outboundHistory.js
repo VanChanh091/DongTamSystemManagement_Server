@@ -69,6 +69,11 @@ function initOutboundHistoryModel(sequelize) {
                 name: "idx_outbound_summary_by_year",
                 fields: ["dateOutbound", "customerId", "totalPricePayment"],
             },
+            //index phục vụ kiểm tra công nợ quá hạn khi duyệt đơn
+            {
+                name: "idx_outbound_cus_status_due",
+                fields: ["customerId", "status", "dueDate", "remainingAmount"],
+            },
         ],
     });
     return OutboundHistory;

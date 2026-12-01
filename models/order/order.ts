@@ -67,6 +67,7 @@ interface OrderAttributes {
   rejectReason?: string | null;
   orderIdCustomer?: string | null;
   note?: string | null;
+  isEscalated: boolean;
 
   orderSortValue: number;
 
@@ -126,6 +127,7 @@ export type OrderCreationAttributes = Optional<
   | "statusPriority"
   | "orderIdCustomer"
   | "note"
+  | "isEscalated"
   | "orderSortValue"
   | "createdAt"
   | "updatedAt"
@@ -199,6 +201,7 @@ export class Order
   declare rejectReason?: string | null;
   declare orderIdCustomer?: string | null;
   declare note?: string | null;
+  declare isEscalated: boolean;
 
   declare readonly createdAt?: Date;
   declare readonly updatedAt?: Date;
@@ -281,6 +284,12 @@ export function initOrderModel(sequelize: Sequelize): typeof Order {
       rejectReason: { type: DataTypes.STRING },
       orderIdCustomer: { type: DataTypes.STRING }, //PO khach hang cung cap
       note: { type: DataTypes.STRING },
+      isEscalated: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+        comment: "true: Quản lý Sale đã đẩy đơn xin Admin duyệt",
+      },
 
       chongTham: { type: DataTypes.BOOLEAN, defaultValue: false, allowNull: false },
       isBox: { type: DataTypes.BOOLEAN, defaultValue: false, allowNull: false },

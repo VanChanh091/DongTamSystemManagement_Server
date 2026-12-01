@@ -32,6 +32,12 @@ function initCustomerPaymentModel(sequelize) {
         },
         debtCurrent: { type: sequelize_1.DataTypes.DOUBLE, defaultValue: 0 },
         debtLimit: { type: sequelize_1.DataTypes.DOUBLE, defaultValue: 0 },
+        hasCredit: {
+            type: sequelize_1.DataTypes.BOOLEAN,
+            allowNull: false,
+            defaultValue: false,
+            comment: "false: KH mới (cần cọc >= 30%), true: KH đã được duyệt công nợ",
+        },
         //FK
         customerId: { type: sequelize_1.DataTypes.STRING, allowNull: false },
     }, {

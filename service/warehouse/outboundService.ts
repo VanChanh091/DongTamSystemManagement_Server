@@ -2,9 +2,12 @@ import dotenv from "dotenv";
 dotenv.config();
 
 import { Response } from "express";
-import { Op, Transaction } from "sequelize";
+import { Op, Sequelize, Transaction } from "sequelize";
 import { AppError } from "../../utils/appError";
 import { Order } from "../../models/order/order";
+import { DebtDeductionRequest } from "../../models/debt/debtDeductionRequest";
+import { PaymentAllocation } from "../../models/warehouse/payment/paymentAllocation";
+import { round2 } from "../../utils/helper/core_debt_helper";
 import { meiliService } from "../system/meiliService";
 import { MEILI_INDEX } from "../../assets/labelFields";
 import { Product } from "../../models/product/product";
@@ -446,6 +449,17 @@ export const outboundService = {
           },
           transaction,
         });
+
+        // Tự động khấu trừ tiền cọc ORDER_DEPOSIT đã duyệt của các đơn hàng trong PXK
+        if (customerId) {
+          const uniqueOrderIds = Array.from(new Set(preparedDetails.map((item) => item.orderId)));
+          await applyOrderDepositsToOutbound({
+            outbound,
+            orderIds: uniqueOrderIds,
+            customerId,
+            transaction,
+          });
+        }
 
         // Tạo outbound detail
         for (const item of preparedDetails) {
@@ -1048,5 +1062,92 @@ const syncDataOutbound = async (
   } catch (error) {
     console.log("err to sync data outbound: ", error);
     throw AppError.ServerError();
+  }
+};
+
+const applyOrderDepositsToOutbound = async ({
+  outbound,
+  orderIds,
+  customerId,
+  transaction,
+}: {
+  outbound: OutboundHistory;
+  orderIds: string[];
+  customerId: string;
+  transaction: Transaction;
+}) => {
+  if (orderIds.length === 0) return;
+
+  const approvedDeposits = await DebtDeductionRequest.findAll({
+    where: {
+      customerId,
+      orderId: { [Op.in]: orderIds },
+      requestType: "ORDER_DEPOSIT",
+      status: "approved",
+    },
+    order: [
+      ["createdAt", "ASC"],
+      ["requestId", "ASC"],
+    ],
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
+
+  if (approvedDeposits.length === 0) return;
+
+  const requestIds = approvedDeposits.map((d) => d.requestId);
+  const existingAllocations = await PaymentAllocation.findAll({
+    attributes: [
+      "requestId",
+      [Sequelize.fn("SUM", Sequelize.col("amountAllocation")), "totalAllocated"],
+    ],
+    where: { requestId: { [Op.in]: requestIds } },
+    group: ["requestId"],
+    raw: true,
+    transaction,
+  });
+
+  const allocatedMap = new Map<number, number>();
+  for (const row of existingAllocations as any[]) {
+    allocatedMap.set(Number(row.requestId), Number(row.totalAllocated || 0));
+  }
+
+  let outboundPaid = Number(outbound.paidAmount || 0);
+  let outboundRemaining = Number(outbound.remainingAmount || 0);
+  const allocationsToCreate: any[] = [];
+
+  for (const deposit of approvedDeposits) {
+    if (outboundRemaining <= 0) break;
+
+    const alreadyAllocated = allocatedMap.get(deposit.requestId) || 0;
+    const remainingDeposit = round2(Number(deposit.amountRequested || 0) - alreadyAllocated);
+    if (remainingDeposit <= 0) continue;
+
+    // Cấn trừ theo Math.min(remainingDeposit, outbound.remainingAmount) -> hỗ trợ đơn giao nhiều lần
+    const applyAmount = round2(Math.min(remainingDeposit, outboundRemaining));
+    if (applyAmount <= 0) continue;
+
+    outboundPaid = round2(outboundPaid + applyAmount);
+    outboundRemaining = Math.max(0, round2(outboundRemaining - applyAmount));
+
+    allocationsToCreate.push({
+      outboundId: outbound.outboundId,
+      requestId: deposit.requestId,
+      customerId,
+      amountAllocation: applyAmount,
+      paymentMethod: "MANUAL",
+    });
+  }
+
+  if (allocationsToCreate.length > 0) {
+    await PaymentAllocation.bulkCreate(allocationsToCreate, { transaction });
+    await outbound.update(
+      {
+        paidAmount: outboundPaid,
+        remainingAmount: outboundRemaining,
+        status: outboundRemaining === 0 ? "paid" : outboundPaid > 0 ? "partial" : "unpaid",
+      },
+      { transaction },
+    );
   }
 };

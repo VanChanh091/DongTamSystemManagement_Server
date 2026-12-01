@@ -7,6 +7,7 @@ import { PlanningPaper } from "../../models/planning/planningPaper";
 import { DeliveryRequest } from "../../models/delivery/deliveryRequest";
 import { warehouseRepository } from "../../repository/warehouse/warehouseRepository";
 import { DebtDeductionRequest } from "../../models/debt/debtDeductionRequest";
+import { CustomerCreditRequest } from "../../models/debt/customerCreditRequest";
 
 //pending order
 export const countOrderPending = async (req: Request, res: Response, next: NextFunction) => {
@@ -97,6 +98,35 @@ export const countDebtDeduction = async (req: Request, res: Response, next: Next
   try {
     const response = await DebtDeductionRequest.count({ where: { status: "pending" } });
     return res.status(201).json({ message: "Count debt deduction successfully", data: response });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const countCreditRequest = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { type } = req.query as { type?: "admin" | "manager" };
+    const role = req.user?.role;
+    const dept = (req.user?.department ?? "").toLowerCase();
+    const isAdmin = role === "admin";
+    const isSaleManager = role === "manager" && dept === "sale";
+
+    let response = 0;
+    if (type === "admin") {
+      if (isAdmin) {
+        response = await CustomerCreditRequest.count({ where: { status: "pending_admin" } });
+      }
+    } else if (type === "manager") {
+      if (isAdmin || isSaleManager) {
+        response = await CustomerCreditRequest.count({ where: { status: "pending" } });
+      }
+    } else if (isAdmin) {
+      response = await CustomerCreditRequest.count({ where: { status: "pending_admin" } });
+    } else if (isSaleManager) {
+      response = await CustomerCreditRequest.count({ where: { status: "pending" } });
+    }
+
+    return res.status(201).json({ message: "Count credit request successfully", data: response });
   } catch (error) {
     next(error);
   }

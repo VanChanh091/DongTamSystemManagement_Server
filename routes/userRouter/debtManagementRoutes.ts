@@ -17,8 +17,16 @@ import {
   createDebtDeduction,
   updateDebtDeductionStatus,
   requestOrVerifyUrgentOtp,
+  cancelOrderDepositRequest,
   exportExcelReportDebt,
 } from "../../controller/user/warehouse/debt/debtDeductionController";
+import {
+  getCustomerCreditRequests,
+  createCustomerCreditRequest,
+  updateCustomerCreditRequest,
+  deleteCustomerCreditRequest,
+  updateCustomerCreditRequestStatus,
+} from "../../controller/user/warehouse/debt/customerCreditController";
 import {
   getPaymentAlocationHistory,
   exportExcelPaymentAllocations,
@@ -96,6 +104,31 @@ router.put(
   updateDebtDeductionStatus,
 );
 
+// cancel deposit request (Sale cancels pending; Accountant/Admin cancels approved if unallocated)
+router.put(
+  "/deduction-requests/cancel",
+  authenticate,
+  authorizeAccess({ departments: ["Accountant", "Sale"], permissions: ["accountant", "sale"] }),
+  cancelOrderDepositRequest,
+);
+
 router.post("/deduction-requests/export", authenticate, exportExcelReportDebt);
+
+//=================================CREDIT REQUESTS=======================================
+router.get(
+  "/credit-requests",
+  authenticate,
+  authorizeAccess({ departments: ["Sale"], permissions: ["sale"] }),
+  getCustomerCreditRequests,
+);
+router.post("/credit-requests", authenticate, authorizeSaleAccess(), createCustomerCreditRequest);
+router.put("/credit-requests", authenticate, authorizeSaleAccess(), updateCustomerCreditRequest);
+router.put(
+  "/credit-requests/status",
+  authenticate,
+  authorizeAccess({ departments: ["Sale"], roles: ["manager"], requireDept: true }),
+  updateCustomerCreditRequestStatus,
+);
+router.delete("/credit-requests", authenticate, authorizeSaleAccess(), deleteCustomerCreditRequest);
 
 export default router;

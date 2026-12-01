@@ -28,7 +28,15 @@ exports.adminRepository = {
                         {
                             model: customerPayment_1.CustomerPayment,
                             as: "payment",
-                            attributes: ["cusPaymentId", "customerId", "debtLimit"],
+                            attributes: [
+                                "cusPaymentId",
+                                "customerId",
+                                "debtLimit",
+                                "hasCredit",
+                                "paymentType",
+                                "closingDays",
+                                "paymentTermDays",
+                            ],
                         },
                     ],
                 },
@@ -58,16 +66,25 @@ exports.adminRepository = {
                 "userId",
                 "quantityCustomer",
                 "orderSortValue",
+                "isEscalated",
             ],
             include: [
                 {
                     model: customer_1.Customer,
-                    attributes: ["customerId"],
+                    attributes: ["customerId", "customerName"],
                     include: [
                         {
                             model: customerPayment_1.CustomerPayment,
                             as: "payment",
-                            attributes: ["cusPaymentId", "customerId", "debtLimit"],
+                            attributes: [
+                                "cusPaymentId",
+                                "customerId",
+                                "debtLimit",
+                                "hasCredit",
+                                "paymentType",
+                                "closingDays",
+                                "paymentTermDays",
+                            ],
                         },
                     ],
                 },
@@ -78,6 +95,7 @@ exports.adminRepository = {
                 { model: box_1.Box, as: "box" },
                 { model: user_1.User, attributes: ["fullName", "department"] },
             ],
+            lock: transaction.LOCK.UPDATE,
             transaction,
         });
     },

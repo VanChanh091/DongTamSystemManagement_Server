@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.countDebtDeduction = exports.countRequestPrepareGoods = exports.countDeliveryRequest = exports.countWaitingCheck = exports.countPlanningStop = exports.countOrderPendingPlanning = exports.countOrderPending = void 0;
+exports.countCreditRequest = exports.countDebtDeduction = exports.countRequestPrepareGoods = exports.countDeliveryRequest = exports.countWaitingCheck = exports.countPlanningStop = exports.countOrderPendingPlanning = exports.countOrderPending = void 0;
 const appError_1 = require("../../utils/appError");
 const order_1 = require("../../models/order/order");
 const scrapReport_1 = require("../../models/scrap/scrapReport");
@@ -9,6 +9,7 @@ const planningPaper_1 = require("../../models/planning/planningPaper");
 const deliveryRequest_1 = require("../../models/delivery/deliveryRequest");
 const warehouseRepository_1 = require("../../repository/warehouse/warehouseRepository");
 const debtDeductionRequest_1 = require("../../models/debt/debtDeductionRequest");
+const customerCreditRequest_1 = require("../../models/debt/customerCreditRequest");
 //pending order
 const countOrderPending = async (req, res, next) => {
     try {
@@ -104,4 +105,14 @@ const countDebtDeduction = async (req, res, next) => {
     }
 };
 exports.countDebtDeduction = countDebtDeduction;
+const countCreditRequest = async (req, res, next) => {
+    try {
+        const response = await customerCreditRequest_1.CustomerCreditRequest.count({ where: { status: "pending" } });
+        return res.status(201).json({ message: "Count credit request successfully", data: response });
+    }
+    catch (error) {
+        next(error);
+    }
+};
+exports.countCreditRequest = countCreditRequest;
 //# sourceMappingURL=badgeController.js.map

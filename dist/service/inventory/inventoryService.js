@@ -257,7 +257,7 @@ exports.inventoryService = {
                 else {
                     // vẫn âm hoặc bù sang dương -> sync lại Meilisearch
                     const targetFullInvs = await inventoryRepository_1.inventoryRepository.syncInventoryForMeili(targetOrderId, transaction);
-                    if (!targetFullInvs) {
+                    if (targetFullInvs) {
                         await meiliService_1.meiliService.syncOrUpdateMeiliData({
                             indexKey: labelFields_1.MEILI_INDEX.INVENTORIES,
                             data: targetFullInvs,

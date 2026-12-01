@@ -1,13 +1,16 @@
 import { NextFunction, Request, Response } from "express";
+import { DebtRequestType } from "../../../../models/debt/debtDeductionRequest";
 import { debtDeductionService } from "../../../../service/debt/debtDeductionService";
 
 export const getDebtDeductionRequests = async (req: Request, res: Response, next: NextFunction) => {
-  const { page, pageSize, status, customerId, userId } = req.query as {
+  const { page, pageSize, status, customerId, userId, requestType, orderId } = req.query as {
     page: string;
     pageSize: string;
     status: string[];
     customerId?: string;
     userId?: string;
+    requestType?: string;
+    orderId?: string;
   };
 
   try {
@@ -26,6 +29,8 @@ export const getDebtDeductionRequests = async (req: Request, res: Response, next
       currentUser: req.user,
       targetUserId: userId ? Number(userId) : undefined,
       customerId: customerId ? customerId : undefined,
+      requestType: requestType || undefined,
+      orderId: orderId || undefined,
     });
 
     return res.status(200).json(result);
@@ -35,10 +40,13 @@ export const getDebtDeductionRequests = async (req: Request, res: Response, next
 };
 
 export const createDebtDeduction = async (req: Request, res: Response, next: NextFunction) => {
-  const { customerId, amountRequested, paymentMethod } = req.body as {
+  const { customerId, amountRequested, paymentMethod, requestType, orderId, note } = req.body as {
     customerId: string;
     amountRequested: number;
     paymentMethod: string;
+    requestType?: DebtRequestType;
+    orderId?: string;
+    note?: string;
   };
 
   try {
@@ -47,6 +55,9 @@ export const createDebtDeduction = async (req: Request, res: Response, next: Nex
       customerId,
       amountRequested: Number(amountRequested),
       paymentMethod,
+      requestType,
+      orderId,
+      note,
     });
 
     return res.status(201).json(result);
@@ -57,9 +68,10 @@ export const createDebtDeduction = async (req: Request, res: Response, next: Nex
 
 export const updateDebtDeduction = async (req: Request, res: Response, next: NextFunction) => {
   const { requestId } = req.query as { requestId: string };
-  const { amountRequested, paymentMethod } = req.body as {
+  const { amountRequested, paymentMethod, note } = req.body as {
     amountRequested: number;
     paymentMethod: string;
+    note?: string;
   };
 
   try {
@@ -68,6 +80,7 @@ export const updateDebtDeduction = async (req: Request, res: Response, next: Nex
       requestId: Number(requestId),
       amountRequested,
       paymentMethod,
+      note,
     });
 
     return res.status(200).json(result);
@@ -132,6 +145,27 @@ export const updateDebtDeductionStatus = async (
       requestId: Number(requestId),
       newStatus: status,
       rejectReason,
+    });
+
+    return res.status(200).json(result);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const cancelOrderDepositRequest = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  const { requestId } = req.query as { requestId: string };
+  const { reason } = req.body as { reason?: string };
+
+  try {
+    const result = await debtDeductionService.cancelDepositRequest({
+      currentUser: req.user,
+      requestId: Number(requestId),
+      reason,
     });
 
     return res.status(200).json(result);

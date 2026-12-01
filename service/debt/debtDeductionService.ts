@@ -1,5 +1,6 @@
 import { Op, Transaction } from "sequelize";
 import { User } from "../../models/user/user";
+import { Order } from "../../models/order/order";
 import { AppError } from "../../utils/appError";
 import { getIO } from "../../utils/socket/socket";
 import { Customer } from "../../models/customer/customer";
@@ -9,7 +10,11 @@ import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { NotificationModel } from "../../models/notification/notification";
 import { CrudHelper } from "../../repository/helper/crud.helper.repository";
 import { sendTelegramAlertOtp } from "../../utils/telegram/telegramSendAlert";
-import { DebtDeductionRequest } from "../../models/debt/debtDeductionRequest";
+import {
+  DebtDeductionRequest,
+  DebtRequestType,
+} from "../../models/debt/debtDeductionRequest";
+import { PaymentAllocation } from "../../models/warehouse/payment/paymentAllocation";
 import { UserNotifications } from "../../models/notification/userNotifications";
 import { debtDeductionRepository } from "../../repository/debt/debtDeductionRepository";
 import { REQUEST_CONFIG, RequestAction, RequestType } from "../notification/requestType";
@@ -35,6 +40,8 @@ export const debtDeductionService = {
     currentUser,
     targetUserId,
     customerId,
+    requestType,
+    orderId,
   }: {
     page: number;
     pageSize: number;
@@ -42,6 +49,8 @@ export const debtDeductionService = {
     currentUser: any;
     targetUserId?: number;
     customerId?: string;
+    requestType?: string;
+    orderId?: string;
   }) => {
     try {
       const dept = (currentUser.department ?? "").toLowerCase();
@@ -51,26 +60,14 @@ export const debtDeductionService = {
 
       const filterUserId = isAuthorizedManager ? targetUserId : currentUser.userId;
 
-      // const cacheKey = debtDeduction.page(page);
-      // const { isChanged } = await CacheManager.check(DebtDeductionRequest, "debtDeduction");
-
-      // if (isChanged) {
-      //   await CacheManager.clear("debtDeduction");
-      // } else {
-      //   const cachedData = await redisCache.get(cacheKey);
-      //   if (cachedData) {
-      //     if (devEnvironment) console.log("✅ Data Debt Deduction from Redis");
-      //     const parsed = JSON.parse(cachedData);
-      //     return { ...parsed, message: "Get all debt deduction requests from cache" };
-      //   }
-      // }
-
       const queryOptions = debtDeductionRepository.buildDebtDeductionOptions({
         page,
         pageSize,
         status,
         filterUserId,
         customerId,
+        requestType,
+        orderId,
       });
       const { rows, count } = await DebtDeductionRequest.findAndCountAll(queryOptions);
       const totalPages = Math.ceil(count / pageSize);
@@ -132,15 +129,33 @@ export const debtDeductionService = {
     customerId,
     amountRequested,
     paymentMethod,
+    requestType = "DEBT_DEDUCTION",
+    orderId,
+    note,
   }: {
     currentUser: { userId: number; fullName: string; department: string };
     customerId: string;
     amountRequested: number;
     paymentMethod: string;
+    requestType?: DebtRequestType;
+    orderId?: string;
+    note?: string;
   }) => {
     try {
       if (!amountRequested || amountRequested <= 0) {
-        throw AppError.BadRequest("Số tiền yêu cầu trừ nợ phải lớn hơn 0", "INVALID_AMOUNT");
+        throw AppError.BadRequest("Số tiền yêu cầu phải lớn hơn 0", "INVALID_AMOUNT");
+      }
+
+      const validTypes: DebtRequestType[] = ["DEBT_DEDUCTION", "ORDER_DEPOSIT"];
+      if (!validTypes.includes(requestType)) {
+        throw AppError.BadRequest("Loại yêu cầu không hợp lệ", "INVALID_REQUEST_TYPE");
+      }
+
+      if (requestType === "ORDER_DEPOSIT" && (!orderId || !orderId.trim())) {
+        throw AppError.BadRequest(
+          "Phiếu cọc tiền bắt buộc phải gắn mã đơn hàng",
+          "MISSING_ORDER_ID",
+        );
       }
 
       let customerName = "";
@@ -155,14 +170,39 @@ export const debtDeductionService = {
           throw AppError.NotFound("Không tìm thấy thông tin khách hàng", "CUSTOMER_NOT_FOUND");
         }
 
+        if (requestType === "ORDER_DEPOSIT") {
+          const order = await Order.findByPk(orderId, {
+            attributes: ["orderId", "customerId", "status"],
+            transaction,
+          });
+          if (!order) {
+            throw AppError.NotFound("Không tìm thấy đơn hàng", "ORDER_NOT_FOUND");
+          }
+          if (order.customerId !== customerId) {
+            throw AppError.BadRequest(
+              "Đơn hàng không thuộc khách hàng được chọn",
+              "ORDER_CUSTOMER_MISMATCH",
+            );
+          }
+          if (order.status !== "pending") {
+            throw AppError.BadRequest(
+              "Chỉ có thể tạo phiếu cọc cho đơn hàng đang chờ duyệt",
+              "ORDER_NOT_PENDING",
+            );
+          }
+        }
+
         customerName = customer.customerName;
 
         return await CrudHelper.createData({
           model: DebtDeductionRequest,
           data: {
+            requestType,
             customerId,
+            orderId: requestType === "ORDER_DEPOSIT" ? orderId!.trim() : null,
             amountRequested,
             paymentMethod: paymentMethod || "MANUAL",
+            note: note?.trim() || null,
             userId: currentUser.userId,
             requestedBy: currentUser.fullName,
           },
@@ -170,16 +210,24 @@ export const debtDeductionService = {
         });
       });
 
-      // Tạo thông báo đến Quản lý
+      // Tạo thông báo đến Quản lý Kế toán
       sendNotificationToManagers({
         sender: currentUser,
         customerName,
         amountRequested,
-        typeConfig: RequestType.DEBT_DEDUCTION_REQUEST,
+        typeConfig:
+          requestType === "ORDER_DEPOSIT"
+            ? RequestType.ORDER_DEPOSIT_REQUEST
+            : RequestType.DEBT_DEDUCTION_REQUEST,
+        titleArg: requestType === "ORDER_DEPOSIT" ? orderId : undefined,
+        extraPayload: requestType === "ORDER_DEPOSIT" ? { orderId } : undefined,
       });
 
       return {
-        message: "Tạo yêu cầu cấn trừ công nợ thành công, đang chờ quản lý duyệt",
+        message:
+          requestType === "ORDER_DEPOSIT"
+            ? "Tạo yêu cầu xác nhận cọc đơn hàng thành công, đang chờ Kế toán duyệt"
+            : "Tạo yêu cầu cấn trừ công nợ thành công, đang chờ quản lý duyệt",
         data: newRequest,
       };
     } catch (error) {
@@ -194,11 +242,13 @@ export const debtDeductionService = {
     requestId,
     amountRequested,
     paymentMethod,
+    note,
   }: {
     currentUser: { userId: number; role: string; fullName: string; department: string };
     requestId: number;
     amountRequested?: number;
     paymentMethod?: string;
+    note?: string;
   }) => {
     try {
       if (amountRequested !== undefined && amountRequested <= 0) {
@@ -219,13 +269,13 @@ export const debtDeductionService = {
           },
         });
         if (!request) {
-          throw AppError.NotFound("Không tìm thấy yêu cầu cấn trừ nợ", "REQUEST_NOT_FOUND");
+          throw AppError.NotFound("Không tìm thấy yêu cầu", "REQUEST_NOT_FOUND");
         }
 
-        // Chỉ chặn sửa khi yêu cầu đã được duyệt thành công
-        if (request.status === "approved") {
+        // Chặn sửa khi yêu cầu đã được duyệt hoặc đã hủy
+        if (request.status === "approved" || request.status === "cancelled") {
           throw AppError.BadRequest(
-            "Không thể sửa yêu cầu đã được duyệt thành công",
+            "Không thể sửa yêu cầu đã được duyệt hoặc đã hủy",
             "CANNOT_UPDATE_PROCESSED_REQUEST",
           );
         }
@@ -243,6 +293,9 @@ export const debtDeductionService = {
         }
         if (paymentMethod) {
           request.paymentMethod = paymentMethod;
+        }
+        if (note !== undefined) {
+          request.note = note.trim() || null;
         }
 
         // Nếu yêu cầu bị từ chối trước đó -> tự động chuyển về pending để Quản lý duyệt lại
@@ -353,11 +406,11 @@ export const debtDeductionService = {
         throw AppError.BadRequest("Invalid request type", "INVALID_REQUEST_TYPE");
       }
 
-      const { responseData, notificationPayload } = await runInTransaction(
+      const { responseData, notificationPayload, notifySaleManagers } = await runInTransaction(
         async (transaction: Transaction) => {
           const request = await debtDeductionRepository.getDebtDeductionById({
             requestId,
-            options: { transaction, lock: transaction.LOCK.UPDATE },
+            options: { includeCustomer: true, transaction, lock: transaction.LOCK.UPDATE },
           });
           if (!request) {
             throw AppError.NotFound("Không tìm thấy yêu cầu", "REQUEST_NOT_FOUND");
@@ -369,6 +422,11 @@ export const debtDeductionService = {
               "REQUEST_ALREADY_PROCESSED",
             );
           }
+
+          const isDeposit = request.requestType === "ORDER_DEPOSIT";
+          const activeConfig = isDeposit
+            ? REQUEST_CONFIG[RequestType.ORDER_DEPOSIT_REQUEST]
+            : config;
 
           // ================= CASE TỪ CHỐI =================
           if (newStatus === "rejected") {
@@ -382,25 +440,76 @@ export const debtDeductionService = {
             await request.save({ transaction });
 
             return {
+              notifySaleManagers: null,
               notificationPayload: {
                 receiverId: request.userId,
-                title: config.titleRejected,
-                type: RequestType.DEBT_DEDUCTION_REJECTED,
+                title: activeConfig.titleRejected,
+                type: isDeposit
+                  ? RequestType.ORDER_DEPOSIT_REJECTED
+                  : RequestType.DEBT_DEDUCTION_REJECTED,
                 payload: {
                   requestId: request.requestId,
+                  orderId: request.orderId,
                   customerName: request?.Customer?.customerName || "",
                   rejectReason: request.rejectReason,
                   action: RequestAction.RESPONSE,
                 },
               },
               responseData: {
-                message: `Đã từ chối yêu cầu cấn trừ nợ #${requestId}`,
+                message: `Đã từ chối yêu cầu #${requestId}`,
                 data: request,
               },
             };
           }
 
           // ================= CASE DUYỆT (APPROVED) =================
+          if (isDeposit) {
+            if (!request.orderId) {
+              throw AppError.BadRequest("Phiếu cọc thiếu mã đơn hàng", "MISSING_ORDER_ID");
+            }
+
+            const order = await Order.findByPk(request.orderId, {
+              attributes: ["orderId", "status"],
+              transaction,
+            });
+            if (!order || order.status === "reject" || order.status === "stop") {
+              throw AppError.BadRequest(
+                "Đơn hàng không tồn tại hoặc đã bị từ chối/hủy, không thể duyệt phiếu cọc!",
+                "ORDER_REJECTED_OR_INVALID",
+              );
+            }
+
+            request.status = "approved";
+            request.approvedBy = currentUser.fullName;
+            await request.save({ transaction });
+
+            return {
+              notifySaleManagers: {
+                orderId: request.orderId,
+                customerName: request?.Customer?.customerName || "",
+                amountRequested: request.amountRequested,
+              },
+              notificationPayload: {
+                receiverId: request.userId,
+                title: activeConfig.titleApproved,
+                type: RequestType.ORDER_DEPOSIT_APPROVED,
+                payload: {
+                  requestId: request.requestId,
+                  customerId: request.customerId,
+                  orderId: request.orderId,
+                  amountRequested: request.amountRequested,
+                  action: RequestAction.RESPONSE,
+                },
+              },
+              responseData: {
+                message: `Duyệt phiếu cọc đơn hàng #${request.orderId} thành công`,
+                requestId,
+                orderId: request.orderId,
+                amountRequested: request.amountRequested,
+              },
+            };
+          }
+
           const { allocatedTotal, excessAmount } = await processDebtDeductionApproval({
             request,
             transaction,
@@ -411,9 +520,10 @@ export const debtDeductionService = {
           await request.save({ transaction });
 
           return {
+            notifySaleManagers: null,
             notificationPayload: {
               receiverId: request.userId,
-              title: config.titleApproved,
+              title: activeConfig.titleApproved,
               type: RequestType.DEBT_DEDUCTION_APPROVED,
               payload: {
                 requestId: request.requestId,
@@ -442,6 +552,13 @@ export const debtDeductionService = {
           type: notificationPayload.type,
           payload: notificationPayload.payload,
           sender: currentUser,
+        });
+      }
+
+      if (notifySaleManagers) {
+        notifySaleManagersDepositApproved({
+          sender: currentUser,
+          ...notifySaleManagers,
         });
       }
 
@@ -559,6 +676,34 @@ export const debtDeductionService = {
           );
         }
 
+        if (request.requestType === "ORDER_DEPOSIT") {
+          if (!request.orderId) {
+            throw AppError.BadRequest("Phiếu cọc thiếu mã đơn hàng", "MISSING_ORDER_ID");
+          }
+
+          const order = await Order.findByPk(request.orderId, {
+            attributes: ["orderId", "status"],
+            transaction,
+          });
+          if (!order || order.status === "reject" || order.status === "stop") {
+            throw AppError.BadRequest(
+              "Đơn hàng không tồn tại hoặc đã bị từ chối/hủy, không thể duyệt phiếu cọc!",
+              "ORDER_REJECTED_OR_INVALID",
+            );
+          }
+
+          request.status = "approved";
+          request.approvedBy = username;
+          await request.save({ transaction });
+
+          return {
+            message: `Xác thực OTP thành công. Đã duyệt cọc cho đơn hàng ${request.orderId}!`,
+            requestId,
+            orderId: request.orderId,
+            amountRequested: request.amountRequested,
+          };
+        }
+
         const { allocatedTotal, excessAmount } = await processDebtDeductionApproval({
           request,
           transaction,
@@ -577,6 +722,87 @@ export const debtDeductionService = {
       });
     } catch (error) {
       console.error("Error in verifyUrgentOtpAndApprove:", error);
+      if (error instanceof AppError) throw error;
+      throw AppError.ServerError();
+    }
+  },
+
+  cancelDepositRequest: async ({
+    currentUser,
+    requestId,
+    reason,
+  }: {
+    currentUser: { userId: number; role: string; fullName: string; department?: string };
+    requestId: number;
+    reason?: string;
+  }) => {
+    try {
+      const dept = (currentUser.department ?? "").toLowerCase();
+      const isAdminOrAccountant = currentUser.role === "admin" || dept === "accountant";
+      const isManagerSale = currentUser.role === "manager" && dept === "sale";
+
+      return await runInTransaction(async (transaction: Transaction) => {
+        const request = await debtDeductionRepository.getDebtDeductionById({
+          requestId,
+          options: { transaction, lock: transaction.LOCK.UPDATE },
+        });
+        if (!request) {
+          throw AppError.NotFound("Không tìm thấy yêu cầu", "REQUEST_NOT_FOUND");
+        }
+        if (request.requestType !== "ORDER_DEPOSIT") {
+          throw AppError.BadRequest(
+            "Chỉ hỗ trợ hủy thủ công đối với phiếu cọc tiền đơn hàng",
+            "INVALID_REQUEST_TYPE",
+          );
+        }
+        if (request.status === "rejected" || request.status === "cancelled") {
+          throw AppError.BadRequest(
+            "Phiếu cọc đã bị từ chối hoặc đã hủy trước đó",
+            "INVALID_REQUEST_STATUS",
+          );
+        }
+
+        if (request.status === "pending") {
+          const isOwner = request.userId === currentUser.userId;
+          if (!isAdminOrAccountant && !isManagerSale && !isOwner) {
+            throw AppError.Forbidden(
+              "Bạn không có quyền hủy phiếu cọc này",
+              "FORBIDDEN_ACTION",
+            );
+          }
+        } else if (request.status === "approved") {
+          if (!isAdminOrAccountant) {
+            throw AppError.Forbidden(
+              "Phiếu cọc đã được duyệt, chỉ Kế toán hoặc Admin mới có quyền hủy!",
+              "FORBIDDEN_ACTION",
+            );
+          }
+
+          const allocatedCount = await PaymentAllocation.count({
+            where: { requestId: request.requestId },
+            transaction,
+          });
+          if (allocatedCount > 0) {
+            throw AppError.BadRequest(
+              "Khoản cọc này đã được cấn trừ vào phiếu xuất kho, không thể hủy!",
+              "DEPOSIT_ALREADY_ALLOCATED",
+            );
+          }
+        }
+
+        request.status = "cancelled";
+        if (reason?.trim()) {
+          request.rejectReason = reason.trim();
+        }
+        await request.save({ transaction });
+
+        return {
+          message: `Đã hủy phiếu cọc #${requestId} thành công`,
+          data: request,
+        };
+      });
+    } catch (error) {
+      console.error("Error in cancelDepositRequest:", error);
       if (error instanceof AppError) throw error;
       throw AppError.ServerError();
     }
@@ -635,11 +861,15 @@ const sendNotificationToManagers = async ({
   customerName,
   amountRequested,
   typeConfig,
+  titleArg,
+  extraPayload,
 }: {
   sender: { userId: number; fullName: string; department: string };
   customerName: string;
   amountRequested: number;
   typeConfig: string;
+  titleArg?: string;
+  extraPayload?: Record<string, any>;
 }) => {
   try {
     const managers = await User.findAll({
@@ -654,7 +884,7 @@ const sendNotificationToManagers = async ({
     }
 
     const notif = await NotificationModel.create({
-      title: config.titleCreate(),
+      title: config.titleCreate(titleArg),
       type: typeConfig,
       targetType: "user",
       senderId: sender.userId,
@@ -663,6 +893,7 @@ const sendNotificationToManagers = async ({
       payload: {
         customerName,
         amountRequested,
+        ...extraPayload,
         action: RequestAction.REQUEST,
       },
     });
@@ -682,6 +913,56 @@ const sendNotificationToManagers = async ({
   } catch (error) {
     console.error("Error in send Notification To Managers:", error);
     if (error instanceof AppError) throw error;
+  }
+};
+
+const notifySaleManagersDepositApproved = async ({
+  sender,
+  orderId,
+  customerName,
+  amountRequested,
+}: {
+  sender: { userId: number; fullName: string; department?: string };
+  orderId: string;
+  customerName: string;
+  amountRequested: number;
+}) => {
+  try {
+    const saleManagers = await User.findAll({
+      where: { role: "manager", department: "Sale" },
+      attributes: ["userId", "department"],
+    });
+    if (saleManagers.length === 0) return;
+
+    const notif = await NotificationModel.create({
+      title: `Đơn hàng ${orderId} đã được Kế toán xác nhận cọc ${amountRequested.toLocaleString()}đ`,
+      type: RequestType.ORDER_DEPOSIT_APPROVED,
+      targetType: "user",
+      senderId: sender.userId,
+      senderName: sender.fullName,
+      senderDept: sender.department || "Accountant",
+      payload: {
+        orderId,
+        customerName,
+        amountRequested,
+        action: RequestAction.RESPONSE,
+      },
+    });
+
+    await UserNotifications.bulkCreate(
+      saleManagers.map((m) => ({
+        notificationId: notif.notificationId,
+        receiverId: m.userId,
+        receiverDept: m.department || null,
+      })),
+    );
+
+    const io = getIO();
+    saleManagers.forEach((m) => {
+      io.to(`user-${m.userId}`).emit("new-notification", notif);
+    });
+  } catch (error) {
+    console.error("Error notifying sale managers for deposit approval:", error);
   }
 };
 

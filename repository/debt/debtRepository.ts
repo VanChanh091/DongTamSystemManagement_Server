@@ -3,6 +3,7 @@ import { CustomerPayment } from "../../models/customer/customerPayment";
 import { OutboundHistory } from "../../models/warehouse/outbound/outboundHistory";
 import { Customer } from "../../models/customer/customer";
 import { PaymentAllocation } from "../../models/warehouse/payment/paymentAllocation";
+import { DebtDeductionRequest } from "../../models/debt/debtDeductionRequest";
 import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
 
 export const debtRepository = {
@@ -181,6 +182,80 @@ export const debtRepository = {
     const map = new Map<string, number>();
     for (const record of records as any[]) {
       map.set(record.customerId, Number(record.totalDebt || 0));
+    }
+    return map;
+  },
+
+  hasOverdueOutbound: async (customerId: string, transaction?: Transaction): Promise<boolean> => {
+    const startOfToday = dayjsUtc.tz(new Date(), VN_TZ).startOf("day").toDate();
+
+    const overdueRecord = await OutboundHistory.findOne({
+      where: {
+        customerId,
+        status: { [Op.in]: ["unpaid", "partial"] },
+        remainingAmount: { [Op.gt]: 0 },
+        dueDate: { [Op.ne]: null, [Op.lt]: startOfToday },
+      },
+      attributes: ["outboundId"],
+      transaction,
+    });
+
+    return !!overdueRecord;
+  },
+
+  getOverdueCustomerIds: async (customerIds: string[]): Promise<Set<string>> => {
+    if (customerIds.length === 0) return new Set();
+    const startOfToday = dayjsUtc.tz(new Date(), VN_TZ).startOf("day").toDate();
+
+    const rows = await OutboundHistory.findAll({
+      attributes: [[Sequelize.fn("DISTINCT", Sequelize.col("customerId")), "customerId"]],
+      where: {
+        customerId: { [Op.in]: customerIds },
+        status: { [Op.in]: ["unpaid", "partial"] },
+        remainingAmount: { [Op.gt]: 0 },
+        dueDate: { [Op.ne]: null, [Op.lt]: startOfToday },
+      },
+      raw: true,
+    });
+
+    return new Set((rows as any[]).map((r) => r.customerId));
+  },
+
+  getApprovedDepositByOrderId: async (
+    orderId: string,
+    transaction?: Transaction,
+  ): Promise<number> => {
+    const total = await DebtDeductionRequest.sum("amountRequested", {
+      where: {
+        orderId,
+        requestType: "ORDER_DEPOSIT",
+        status: "approved",
+      },
+      transaction,
+    });
+    return Math.round(Number(total || 0));
+  },
+
+  getApprovedDepositsByOrderIds: async (orderIds: string[]): Promise<Map<string, number>> => {
+    const map = new Map<string, number>();
+    if (orderIds.length === 0) return map;
+
+    const rows = await DebtDeductionRequest.findAll({
+      attributes: [
+        "orderId",
+        [Sequelize.fn("SUM", Sequelize.col("amountRequested")), "totalDeposit"],
+      ],
+      where: {
+        orderId: { [Op.in]: orderIds },
+        requestType: "ORDER_DEPOSIT",
+        status: "approved",
+      },
+      group: ["orderId"],
+      raw: true,
+    });
+
+    for (const r of rows as any[]) {
+      if (r.orderId) map.set(r.orderId, Math.round(Number(r.totalDeposit || 0)));
     }
     return map;
   },

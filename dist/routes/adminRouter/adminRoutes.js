@@ -18,6 +18,7 @@ const authorizeManagerSale = () => (0, permissionMiddleware_1.authorizeAccess)({
 //===============================ORDERS=====================================
 router.get("/orders", authMiddleware_1.default, authorizeManagerSale(), adminController_1.getOrderPending);
 router.post("/orders/send-otp", authMiddleware_1.default, authorizeManagerSale(), adminController_1.requestOtpCode);
+router.post("/orders/escalate", authMiddleware_1.default, authorizeManagerSale(), adminController_1.escalateOrderToAdmin);
 router.put("/orders", authMiddleware_1.default, authorizeManagerSale(), adminController_1.updateStatusAdmin);
 //===============================USERS=====================================
 router.get("/users", authMiddleware_1.default, authorizeAdmin(), adminController_1.getUsersExcludeAdmin);

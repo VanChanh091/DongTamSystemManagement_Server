@@ -55,6 +55,7 @@ import { initPaymentAllocationModel } from "./warehouse/payment/paymentAllocatio
 import { initQcShiftModel } from "./qualityControl/qcShift";
 import { initInspectionRequestModel } from "./qualityControl/inspection/inspection_request";
 import { initdebtDeductionRequestModel } from "./debt/debtDeductionRequest";
+import { initCustomerCreditRequestModel } from "./debt/customerCreditRequest";
 import { initInventoryWipSheetsModel } from "./warehouse/inventory/inventory_wip_sheets";
 import { initActionPlanTargetModel } from "./admin/actionPlan/actionPlanTarget";
 import { initActionPlanDebtSnapshotModel } from "./admin/actionPlan/actionPlanDebtSnapshot";
@@ -150,6 +151,7 @@ const UserNotifications = initUserNotificationsModel(sequelize);
 
 //debt
 const DebtDeductionRequest = initdebtDeductionRequestModel(sequelize);
+const CustomerCreditRequest = initCustomerCreditRequestModel(sequelize);
 
 //action plan
 const ActionPlanTarget = initActionPlanTargetModel(sequelize);
@@ -248,6 +250,7 @@ const models = {
 
   //debt
   DebtDeductionRequest,
+  CustomerCreditRequest,
 
   //action plan
   ActionPlanTarget,

@@ -9,6 +9,7 @@ const permissionMiddleware_1 = require("../../middlewares/permissionMiddleware")
 const debtManagementController_1 = require("../../controller/user/warehouse/debt/debtManagementController");
 const uploadImage_1 = __importDefault(require("../../utils/image/uploadImage"));
 const debtDeductionController_1 = require("../../controller/user/warehouse/debt/debtDeductionController");
+const customerCreditController_1 = require("../../controller/user/warehouse/debt/customerCreditController");
 const paymentAllocationController_1 = require("../../controller/user/warehouse/debt/paymentAllocationController");
 const orderRoutes_1 = require("./orderRoutes");
 const router = (0, express_1.default)();
@@ -37,6 +38,14 @@ router.delete("/deduction-requests", authMiddleware_1.default, (0, orderRoutes_1
 router.post("/deduction-requests/otp", authMiddleware_1.default, (0, orderRoutes_1.authorizeSaleAccess)(), debtDeductionController_1.requestOrVerifyUrgentOtp);
 // approve or reject debt deduction request
 router.put("/deduction-requests/status", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Accountant"], permissions: [], requireDept: true }), debtDeductionController_1.updateDebtDeductionStatus);
+// cancel deposit request (Sale cancels pending; Accountant/Admin cancels approved if unallocated)
+router.put("/deduction-requests/cancel", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Accountant", "Sale"], permissions: ["accountant", "sale"] }), debtDeductionController_1.cancelOrderDepositRequest);
 router.post("/deduction-requests/export", authMiddleware_1.default, debtDeductionController_1.exportExcelReportDebt);
+//=================================CREDIT REQUESTS=======================================
+router.get("/credit-requests", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Sale"], permissions: ["sale"] }), customerCreditController_1.getCustomerCreditRequests);
+router.post("/credit-requests", authMiddleware_1.default, (0, orderRoutes_1.authorizeSaleAccess)(), customerCreditController_1.createCustomerCreditRequest);
+router.put("/credit-requests", authMiddleware_1.default, (0, orderRoutes_1.authorizeSaleAccess)(), customerCreditController_1.updateCustomerCreditRequest);
+router.delete("/credit-requests", authMiddleware_1.default, (0, orderRoutes_1.authorizeSaleAccess)(), customerCreditController_1.deleteCustomerCreditRequest);
+router.put("/credit-requests/status", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({}), customerCreditController_1.updateCustomerCreditRequestStatus);
 exports.default = router;
 //# sourceMappingURL=debtManagementRoutes.js.map

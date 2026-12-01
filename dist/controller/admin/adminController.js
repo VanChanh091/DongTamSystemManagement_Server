@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.deleteWaveCrest = exports.updateWaveCrest = exports.createWaveCrest = exports.getWaveCrestCoefficient = exports.deleteVehicle = exports.updateVehicle = exports.createNewVehicle = exports.getAllVehicle = exports.deleteUser = exports.updateInfoUser = exports.getUsersExcludeAdmin = exports.deleteFluteRatio = exports.updateFluteRatio = exports.createFluteRatio = exports.getAllFluteRatio = exports.deleteCriteria = exports.updateCriteria = exports.createNewCriteria = exports.getAllQcCriteria = exports.deleteCriteriaCheck = exports.updateCriteriaCheck = exports.createNewCriteriaCheck = exports.getAllCriteriaCheck = exports.requestOtpCode = exports.updateStatusAdmin = exports.getOrderPending = void 0;
+exports.deleteWaveCrest = exports.updateWaveCrest = exports.createWaveCrest = exports.getWaveCrestCoefficient = exports.deleteVehicle = exports.updateVehicle = exports.createNewVehicle = exports.getAllVehicle = exports.deleteUser = exports.updateInfoUser = exports.getUsersExcludeAdmin = exports.deleteFluteRatio = exports.updateFluteRatio = exports.createFluteRatio = exports.getAllFluteRatio = exports.deleteCriteria = exports.updateCriteria = exports.createNewCriteria = exports.getAllQcCriteria = exports.deleteCriteriaCheck = exports.updateCriteriaCheck = exports.createNewCriteriaCheck = exports.getAllCriteriaCheck = exports.escalateOrderToAdmin = exports.requestOtpCode = exports.updateStatusAdmin = exports.getOrderPending = void 0;
 const adminCriteriaCheckService_1 = require("../../service/admin/adminCriteriaCheckService");
 const adminService_1 = require("../../service/admin/adminService");
 const adminCriteriaService_1 = require("../../service/admin/adminCriteriaService");
@@ -55,6 +55,17 @@ const requestOtpCode = async (req, res, next) => {
     }
 };
 exports.requestOtpCode = requestOtpCode;
+const escalateOrderToAdmin = async (req, res, next) => {
+    const { orderId } = req.query;
+    try {
+        const response = await adminService_1.adminService.escalateOrderToAdmin({ req, orderId });
+        return res.status(200).json(response);
+    }
+    catch (error) {
+        next(error);
+    }
+};
+exports.escalateOrderToAdmin = escalateOrderToAdmin;
 // ============================= CRITERIA CHECK PAPER/BOX =================================
 //get all criteria check
 const getAllCriteriaCheck = async (req, res, next) => {

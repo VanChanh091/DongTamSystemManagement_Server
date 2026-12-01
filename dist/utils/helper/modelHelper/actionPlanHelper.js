@@ -61,14 +61,11 @@ const createVnDateHelpers = (year) => {
         const midnightMs = Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate()) - vnOffsetMs;
         return midnightMs + 20 * HOUR_MS;
     };
-    // Tính số giờ trễ SX theo khung ca 06:00 hôm nay -> 06:00 hôm sau
-    const calcPlanDelayHours = (startTs, timeStart, timeRunning, dayCompleted) => {
+    // Tính mốc kết thúc dự kiến (ms) theo khung ca 06:00 hôm nay -> 06:00 hôm sau
+    const getPlannedEndMs = (startTs, timeStart, timeRunning) => {
         const endMins = (0, exports.parseTimeStrToMinutes)(timeRunning);
         if (endMins === null)
-            return 0;
-        const actualTs = (0, exports.toTimestamp)(dayCompleted);
-        if (Number.isNaN(actualTs))
-            return 0;
+            return null;
         const vnStartDt = new Date(startTs + vnOffsetMs);
         const midnightMs = Date.UTC(vnStartDt.getUTCFullYear(), vnStartDt.getUTCMonth(), vnStartDt.getUTCDate()) -
             vnOffsetMs;
@@ -84,7 +81,27 @@ const createVnDateHelpers = (year) => {
         else if (!isStartAfterMidnight && startMins !== null && endMins < startMins) {
             endDayOffset = 1;
         }
-        const plannedEndMs = midnightMs + endDayOffset * DAY_MS + endMins * MIN_MS;
+        return midnightMs + endDayOffset * DAY_MS + endMins * MIN_MS;
+    };
+    // Tính số giờ trễ SX (hỗ trợ cả đơn tràn ca time_overflow_plannings)
+    const calcPlanDelayHours = ({ startTs, timeStart, timeRunning, dayCompleted, hasOverFlow, overflowDayStart, overflowTimeRunning, overflowDayCompleted, }) => {
+        // Nếu đơn có tràn ca sang ngày hôm sau -> lấy mốc kết thúc dự kiến & hoàn thành của phần tràn
+        if (hasOverFlow && overflowDayStart && overflowTimeRunning) {
+            const ovStartTs = (0, exports.toTimestamp)(overflowDayStart);
+            const ovPlannedEndMs = !Number.isNaN(ovStartTs)
+                ? getPlannedEndMs(ovStartTs, timeStart, overflowTimeRunning)
+                : null;
+            const ovActualTs = (0, exports.toTimestamp)(overflowDayCompleted ?? dayCompleted);
+            if (ovPlannedEndMs !== null && !Number.isNaN(ovActualTs)) {
+                return ovActualTs > ovPlannedEndMs ? (ovActualTs - ovPlannedEndMs) / HOUR_MS : 0;
+            }
+        }
+        const plannedEndMs = getPlannedEndMs(startTs, timeStart, timeRunning);
+        if (plannedEndMs === null)
+            return 0;
+        const actualTs = (0, exports.toTimestamp)(dayCompleted);
+        if (Number.isNaN(actualTs))
+            return 0;
         return actualTs > plannedEndMs ? (actualTs - plannedEndMs) / HOUR_MS : 0;
     };
     return {
@@ -104,12 +121,13 @@ const getGrandDebtSummary = async ({ targetDate = new Date(), } = {}) => {
     const totalDebt = Number(mappedGrandTotal?.totalDebt) || 0;
     const overdueDebt = Number(mappedGrandTotal?.overdueDebt) || 0;
     const onTimeDebt = Math.max(0, totalDebt - overdueDebt);
-    const onTimeRate = totalDebt > 0 ? Math.round((onTimeDebt / totalDebt) * 1000) / 10 : 100;
+    const overdueRate = totalDebt > 0 ? (0, core_debt_helper_1.round2)((overdueDebt / totalDebt) * 100) : 0;
     return {
         totalDebt,
         overdueDebt,
         onTimeDebt,
-        onTimeRate,
+        overdueRate,
+        onTimeRate: overdueRate,
         customerCount: sortedCustomers.length,
     };
 };

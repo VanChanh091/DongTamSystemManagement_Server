@@ -62,6 +62,12 @@ function initOrderModel(sequelize) {
         rejectReason: { type: sequelize_1.DataTypes.STRING },
         orderIdCustomer: { type: sequelize_1.DataTypes.STRING }, //PO khach hang cung cap
         note: { type: sequelize_1.DataTypes.STRING },
+        isEscalated: {
+            type: sequelize_1.DataTypes.BOOLEAN,
+            allowNull: false,
+            defaultValue: false,
+            comment: "true: Quản lý Sale đã đẩy đơn xin Admin duyệt",
+        },
         chongTham: { type: sequelize_1.DataTypes.BOOLEAN, defaultValue: false, allowNull: false },
         isBox: { type: sequelize_1.DataTypes.BOOLEAN, defaultValue: false, allowNull: false },
         isFSC: { type: sequelize_1.DataTypes.BOOLEAN, defaultValue: false, allowNull: false },

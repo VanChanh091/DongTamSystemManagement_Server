@@ -29,12 +29,127 @@ const userNotifications_1 = require("../../models/notification/userNotifications
 const inventoryRepository_1 = require("../../repository/warehouse/inventoryRepository");
 const meiliTransformer_1 = require("../../assets/configs/meilisearch/meiliTransformer");
 const requestType_1 = require("../notification/requestType");
-const devEnvironment = process.env.NODE_ENV !== "production";
-const debtLimitTier = Number(process.env.DEBT_LIMIT_TIER_THRESHOLD);
-const debtOtpThresholdPercentLow = Number(process.env.DEBT_OTP_THRESHOLD_PERCENT_LOW);
-const debtOtpThresholdPercentHigh = Number(process.env.DEBT_OTP_THRESHOLD_PERCENT_HIGH);
-const getDebtOtpThresholdPercent = (debtLimit) => {
-    return debtLimit <= debtLimitTier ? debtOtpThresholdPercentLow : debtOtpThresholdPercentHigh;
+const paymentConfigValidator_1 = require("../../utils/helper/paymentConfigValidator");
+/**
+ * Hàm dùng chung kiểm tra toàn bộ quy tắc duyệt đơn V2.2 cho cả updateStatusOrder và requestApprovalOTP.
+ */
+const evaluateOrderApprovalRules = async ({ order, transaction, }) => {
+    const payment = order.Customer?.payment;
+    const hasCredit = Boolean(payment?.hasCredit);
+    const debtLimit = Number(payment?.debtLimit || 0);
+    const paymentTermDays = Number(payment?.paymentTermDays || 0);
+    const orderPrice = Number(order.totalPriceVAT || 0);
+    const metrics = {
+        orderPrice,
+        hasCredit,
+        debtLimit,
+        paymentTermDays,
+        currentDebt: 0,
+        debtToCheck: orderPrice,
+        approvedDeposit: 0,
+        requiredDeposit: 0,
+    };
+    // 1. Đơn giá 0đ -> Bắt buộc OTP
+    if (Number(order.price ?? 0) <= 0) {
+        return {
+            allowed: false,
+            code: "REQUIRE_OTP_CONFIRMATION",
+            httpStatus: 400,
+            message: "Đơn hàng có đơn giá 0đ, cần nhập mã OTP để duyệt đơn này!",
+            otpReasonSummary: "Đơn hàng có đơn giá 0đ",
+            metrics,
+        };
+    }
+    // 2. CASE 4c: Khách hàng mới (hasCredit == false) -> Cọc >= 30% + còn lại <= 50tr
+    if (!hasCredit) {
+        const approvedDeposit = await debtRepository_1.debtRepository.getApprovedDepositByOrderId(order.orderId, transaction);
+        const requiredDeposit = Math.round(orderPrice * 0.3);
+        metrics.approvedDeposit = approvedDeposit;
+        metrics.requiredDeposit = requiredDeposit;
+        if (approvedDeposit <= 0 || approvedDeposit < requiredDeposit) {
+            return {
+                allowed: false,
+                code: "ORDER_DEPOSIT_REQUIRED",
+                httpStatus: 400,
+                message: `Khách hàng mới chưa có công nợ. Cần Kế toán duyệt cọc tối thiểu 30% (${requiredDeposit.toLocaleString()}đ), hiện mới có ${approvedDeposit.toLocaleString()}đ!`,
+                otpReasonSummary: `Khách mới chưa đủ cọc 30% (đã cọc ${approvedDeposit.toLocaleString()}đ / yêu cầu ${requiredDeposit.toLocaleString()}đ)`,
+                metrics,
+            };
+        }
+        const remainingOrderAmount = Math.max(0, orderPrice - approvedDeposit);
+        if (remainingOrderAmount > 50_000_000) {
+            return {
+                allowed: false,
+                code: "EXCEED_MANAGER_APPROVAL_LIMIT",
+                httpStatus: 403,
+                message: "Số tiền còn lại của đơn vượt thẩm quyền duyệt của Quản lý kinh doanh (> 50 triệu). Vui lòng gửi lên Admin duyệt hoặc nhập OTP!",
+                otpReasonSummary: `Vượt thẩm quyền QLKD (KH mới, còn phải thu ${remainingOrderAmount.toLocaleString()}đ > 50.000.000đ)`,
+                metrics,
+            };
+        }
+        return { allowed: true, otpReasonSummary: "Đủ điều kiện duyệt", metrics };
+    }
+    // 3. CASE 4a & 4b: Khách hàng cũ (hasCredit == true)
+    if (!(0, paymentConfigValidator_1.isCustomerPaymentConfigValid)(payment)) {
+        return {
+            allowed: false,
+            code: "MISSING_PAYMENT_TERM",
+            httpStatus: 400,
+            message: "Khách hàng chưa được cấu hình đầy đủ phương thức & hạn thanh toán!",
+            otpReasonSummary: "Thiếu cấu hình kiểu thanh toán / ngày chốt",
+            metrics,
+        };
+    }
+    // Rule 1 Hướng B: paymentTermDays <= 3 VÀ (debtLimit > 0 ? debtLimit : orderPrice) <= 50tr
+    const amountToCheck = debtLimit > 0 ? debtLimit : orderPrice;
+    if (paymentTermDays > 3 || amountToCheck > 50_000_000) {
+        const reasons = [];
+        if (paymentTermDays > 3)
+            reasons.push(`hạn thanh toán ${paymentTermDays} ngày > 3 ngày`);
+        if (amountToCheck > 50_000_000) {
+            reasons.push(debtLimit > 0
+                ? `hạn mức ${debtLimit.toLocaleString()}đ > 50.000.000đ`
+                : `giá trị đơn ${orderPrice.toLocaleString()}đ > 50.000.000đ`);
+        }
+        return {
+            allowed: false,
+            code: "EXCEED_MANAGER_APPROVAL_LIMIT",
+            httpStatus: 403,
+            message: `Đơn hàng vượt thẩm quyền duyệt của Quản lý kinh doanh (${reasons.join(", ")}). Vui lòng gửi lên Admin duyệt hoặc nhập OTP!`,
+            otpReasonSummary: `Vượt thẩm quyền QLKD (${reasons.join(", ")})`,
+            metrics,
+        };
+    }
+    // Rule 4a & 4b: Quá hạn thanh toán (dueDate < 00:00 hôm nay giờ VN)
+    const isOverdue = await debtRepository_1.debtRepository.hasOverdueOutbound(order.customerId, transaction);
+    if (isOverdue) {
+        return {
+            allowed: false,
+            code: "CUSTOMER_PAYMENT_OVERDUE",
+            httpStatus: 400,
+            message: "Khách hàng có đơn hàng đã quá hạn thanh toán chưa tất toán. Không thể duyệt đơn!",
+            otpReasonSummary: "Khách hàng có công nợ quá hạn thanh toán chưa tất toán",
+            metrics,
+        };
+    }
+    // Rule 4b: Trần hạn mức (chỉ check khi debtLimit > 0)
+    if (debtLimit > 0) {
+        const currentDebt = await debtRepository_1.debtRepository.getCustomerCurrentDebt(order.customerId, transaction);
+        const debtToCheck = currentDebt + orderPrice;
+        metrics.currentDebt = currentDebt;
+        metrics.debtToCheck = debtToCheck;
+        if (debtToCheck > debtLimit) {
+            return {
+                allowed: false,
+                code: "DEBT_LIMIT_EXCEEDED",
+                httpStatus: 400,
+                message: "Khách hàng vượt quá hạn mức công nợ cho phép!",
+                otpReasonSummary: `Vượt hạn mức công nợ (${debtToCheck.toLocaleString()}đ / ${debtLimit.toLocaleString()}đ)`,
+                metrics,
+            };
+        }
+    }
+    return { allowed: true, otpReasonSummary: "Đủ điều kiện duyệt", metrics };
 };
 exports.adminService = {
     //===============================ADMIN CRUD=====================================
@@ -120,14 +235,25 @@ exports.adminService = {
         try {
             const data = await adminRepository_1.adminRepository.findOrderPending();
             const customerIds = Array.from(new Set(data.map((o) => o.customerId).filter(Boolean)));
-            if (customerIds.length > 0) {
-                const debtMap = await debtRepository_1.debtRepository.getCustomersCurrentDebt(customerIds);
-                for (const order of data) {
-                    if (order.Customer?.payment) {
-                        const currentDebt = debtMap.get(order.customerId) || 0;
-                        order.Customer.payment.setDataValue("debtCurrent", Math.round(currentDebt));
-                    }
+            const orderIds = data.map((o) => o.orderId).filter(Boolean);
+            const [debtMap, overdueCustomerSet, depositMap] = await Promise.all([
+                customerIds.length > 0
+                    ? debtRepository_1.debtRepository.getCustomersCurrentDebt(customerIds)
+                    : Promise.resolve(new Map()),
+                customerIds.length > 0
+                    ? debtRepository_1.debtRepository.getOverdueCustomerIds(customerIds)
+                    : Promise.resolve(new Set()),
+                orderIds.length > 0
+                    ? debtRepository_1.debtRepository.getApprovedDepositsByOrderIds(orderIds)
+                    : Promise.resolve(new Map()),
+            ]);
+            for (const order of data) {
+                if (order.Customer?.payment) {
+                    const currentDebt = debtMap.get(order.customerId) || 0;
+                    order.Customer.payment.setDataValue("debtCurrent", Math.round(currentDebt));
                 }
+                order.setDataValue("approvedDeposit", depositMap.get(order.orderId) || 0);
+                order.setDataValue("hasOverdueDebt", overdueCustomerSet.has(order.customerId));
             }
             return { message: "get all order have status:pending", data };
         }
@@ -136,7 +262,7 @@ exports.adminService = {
             throw appError_1.AppError.ServerError();
         }
     },
-    updateStatusOrder: async ({ req, orderId, newStatus, rejectReason, senderId, confirmOverLimit, confirmationOTP, }) => {
+    updateStatusOrder: async ({ req, orderId, newStatus, rejectReason, senderId, confirmationOTP, }) => {
         try {
             const redisKey = `order_otp_code:${orderId}`;
             let shouldDeleteOtp = false;
@@ -148,9 +274,16 @@ exports.adminService = {
                 if (!order) {
                     throw appError_1.AppError.NotFound("Order not found", "ORDER_NOT_FOUND");
                 }
+                if (order.status !== "pending") {
+                    throw appError_1.AppError.BadRequest("Đơn hàng không ở trạng thái chờ duyệt", "ORDER_NOT_PENDING");
+                }
                 const ownerId = order.userId;
                 if (newStatus === "reject") {
-                    order.set({ status: newStatus, rejectReason: rejectReason || "" });
+                    order.set({
+                        status: newStatus,
+                        rejectReason: rejectReason || "",
+                        isEscalated: false,
+                    });
                     const type = requestType_1.RequestType.ORDER_REJECT;
                     const config = requestType_1.REQUEST_CONFIG[type];
                     if (!config) {
@@ -184,39 +317,48 @@ exports.adminService = {
                     req.io?.to(`user-${ownerId}`).emit("new-notification", newNotif);
                 }
                 else {
-                    //check role admin
                     const isAdmin = req.user.role === "admin";
-                    // Logic kiểm tra và cập nhật hạn mức công nợ khách hàng
-                    const payment = order.Customer?.payment;
-                    const currentDebt = await debtRepository_1.debtRepository.getCustomerCurrentDebt(order.customerId, transaction);
-                    const debtLimit = Number(payment?.debtLimit || 0);
-                    const totalPrice = Number(order.totalPriceVAT || 0);
-                    // // total debt after this order
-                    const newDebt = currentDebt + totalPrice;
+                    const isSalesManager = req.user.role === "manager" &&
+                        (req.user.department ?? "").toLowerCase() === "sale";
                     if (!isAdmin) {
-                        // Ưu tiên cao nhất: Có nhập OTP -> xác thực và pass toàn bộ điều kiện
+                        if (!isSalesManager) {
+                            throw appError_1.AppError.Forbidden("Bạn không có quyền duyệt đơn hàng", "FORBIDDEN_ACTION");
+                        }
+                        // RULE 5: Có OTP -> Verify kèm Snapshot (chống sửa đơn sau khi cấp OTP)
                         if (confirmationOTP !== undefined && confirmationOTP !== null) {
-                            const savedCode = await redis_connect_1.default.get(redisKey);
-                            if (!savedCode || Number(savedCode) !== Number(confirmationOTP)) {
+                            const rawOtp = await redis_connect_1.default.get(redisKey);
+                            if (!rawOtp) {
                                 throw appError_1.AppError.BadRequest("Mã OTP không hợp lệ hoặc đã hết hạn.", "INVALID_OTP");
                             }
-                            // Đánh dấu sẽ xóa OTP sau khi transaction commit thành công
+                            let otpData;
+                            try {
+                                otpData = JSON.parse(rawOtp);
+                            }
+                            catch {
+                                throw appError_1.AppError.BadRequest("Mã OTP không hợp lệ hoặc đã hết hạn.", "INVALID_OTP");
+                            }
+                            const isCodeValid = Number(otpData.code) === Number(confirmationOTP);
+                            const isSnapshotMatch = otpData.customerId === order.customerId &&
+                                Number(otpData.totalPriceVAT) === Number(order.totalPriceVAT || 0) &&
+                                Number(otpData.price) === Number(order.price || 0);
+                            if (!isCodeValid || !isSnapshotMatch) {
+                                throw appError_1.AppError.BadRequest("Mã OTP không hợp lệ hoặc thông tin đơn hàng đã bị thay đổi sau khi xin OTP.", "INVALID_OTP");
+                            }
                             shouldDeleteOtp = true;
                         }
                         else {
-                            // Chưa có OTP: Kiểm tra ngưỡng bắt buộc OTP hoặc xác nhận vượt hạn mức
-                            const isZeroPrice = Number(order.price ?? 0) <= 0;
-                            const thresholdPercent = getDebtOtpThresholdPercent(debtLimit);
-                            const otpMultiplier = 1 + thresholdPercent / 100;
-                            const isOverDebtLimitOtp = newDebt > debtLimit * otpMultiplier;
-                            if (isZeroPrice || isOverDebtLimitOtp) {
-                                const message = isZeroPrice
-                                    ? `Đơn hàng có đơn giá 0đ, cần nhập mã OTP để duyệt đơn này!`
-                                    : `Vượt quá hạn mức cho phép, cần nhập OTP để duyệt đơn này!`;
-                                throw appError_1.AppError.BadRequest(message, "REQUIRE_OTP_CONFIRMATION");
-                            }
-                            if (newDebt > debtLimit && !confirmOverLimit) {
-                                throw appError_1.AppError.BadRequest(`Khách hàng vượt quá hạn mức cho phép!`, "DEBT_LIMIT_EXCEEDED");
+                            // Khóa hàng đợi theo khách hàng để chống race condition trên PM2 cluster
+                            await customer_1.Customer.findByPk(order.customerId, {
+                                attributes: ["customerId"],
+                                transaction,
+                                lock: transaction.LOCK.UPDATE,
+                            });
+                            const evaluation = await evaluateOrderApprovalRules({ order, transaction });
+                            if (!evaluation.allowed) {
+                                if (evaluation.httpStatus === 403) {
+                                    throw appError_1.AppError.Forbidden(evaluation.message, evaluation.code);
+                                }
+                                throw appError_1.AppError.BadRequest(evaluation.message, evaluation.code);
                             }
                         }
                     }
@@ -226,6 +368,7 @@ exports.adminService = {
                         status: phiKhac ? "planning" : newStatus,
                         rejectReason: null,
                         dayApproved: new Date(),
+                        isEscalated: false,
                     });
                     await orderApproved_1.OrderApproved.create({ orderId, approvedBy: req.user.fullName }, { transaction });
                     let success;
@@ -284,7 +427,18 @@ exports.adminService = {
                         model: customer_1.Customer,
                         attributes: ["customerId", "customerName"],
                         include: [
-                            { model: customerPayment_1.CustomerPayment, as: "payment", attributes: ["debtCurrent", "debtLimit"] },
+                            {
+                                model: customerPayment_1.CustomerPayment,
+                                as: "payment",
+                                attributes: [
+                                    "debtCurrent",
+                                    "debtLimit",
+                                    "hasCredit",
+                                    "paymentType",
+                                    "closingDays",
+                                    "paymentTermDays",
+                                ],
+                            },
                         ],
                     },
                 ],
@@ -292,40 +446,34 @@ exports.adminService = {
             if (!order) {
                 throw appError_1.AppError.NotFound("Không tìm thấy đơn hàng", "ORDER_NOT_FOUND");
             }
-            const isZeroPrice = Number(order.price ?? 0) <= 0;
-            const payment = order.Customer?.payment;
-            const currentDebt = await debtRepository_1.debtRepository.getCustomerCurrentDebt(order.customerId);
-            const debtLimit = Number(payment?.debtLimit || 0);
-            const orderPrice = Number(order.totalPriceVAT || 0);
-            const debtToCheck = currentDebt + orderPrice;
-            // Tính % vượt hạn mức
-            const exceededAmount = debtToCheck - debtLimit;
-            const exceededPercent = debtLimit > 0 ? Math.round((exceededAmount / debtLimit) * 100) : 100;
-            // generate OTP code
+            const evaluation = await evaluateOrderApprovalRules({ order });
+            if (evaluation.metrics.hasCredit && evaluation.metrics.currentDebt === 0) {
+                evaluation.metrics.currentDebt = await debtRepository_1.debtRepository.getCustomerCurrentDebt(order.customerId);
+            }
             const otp = Math.floor(1000 + Math.random() * 9000);
-            // save OTP code into Redis with 30 minutes expiration
             const redisKey = `order_otp_code:${orderId}`;
-            await redis_connect_1.default.set(redisKey, otp, "EX", 1800);
+            const snapshotPayload = JSON.stringify({
+                code: otp,
+                customerId: order.customerId,
+                totalPriceVAT: Number(order.totalPriceVAT || 0),
+                price: Number(order.price || 0),
+            });
+            await redis_connect_1.default.set(redisKey, snapshotPayload, "EX", 1800);
             const customerName = order.Customer?.customerName || order.customerId;
-            const message = isZeroPrice
-                ? (0, telegramTemplates_1.orderZeroPriceOtpTemplate)({
-                    orderId,
-                    requesterName,
-                    customerName,
-                    otp,
-                })
-                : (0, telegramTemplates_1.orderOverDebtLimitOtpTemplate)({
-                    orderId,
-                    requesterName,
-                    customerName,
-                    orderPrice,
-                    currentDebt,
-                    debtLimit,
-                    debtToCheck,
-                    exceededPercent,
-                    otp,
-                });
-            // send alert to Telegram
+            const message = (0, telegramTemplates_1.orderApprovalReasonOtpTemplate)({
+                orderId,
+                requesterName,
+                customerName,
+                reasonSummary: evaluation.otpReasonSummary,
+                orderPrice: evaluation.metrics.orderPrice,
+                currentDebt: evaluation.metrics.currentDebt,
+                debtLimit: evaluation.metrics.debtLimit,
+                paymentTermDays: evaluation.metrics.paymentTermDays,
+                approvedDeposit: evaluation.metrics.approvedDeposit,
+                requiredDeposit: evaluation.metrics.requiredDeposit,
+                hasCredit: evaluation.metrics.hasCredit,
+                otp,
+            });
             (0, telegramSendAlert_1.sendTelegramAlertOtp)(message);
             return {
                 message: "Đã gửi mã OTP xác nhận tới Telegram. Mã có hiệu lực trong 30 phút!",
@@ -333,6 +481,64 @@ exports.adminService = {
         }
         catch (error) {
             console.error("Lỗi gửi OTP Telegram:", error);
+            if (error instanceof appError_1.AppError)
+                throw error;
+            throw appError_1.AppError.ServerError();
+        }
+    },
+    escalateOrderToAdmin: async ({ req, orderId, }) => {
+        try {
+            const order = await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
+                const foundOrder = await order_1.Order.findByPk(orderId, {
+                    include: [{ model: customer_1.Customer, attributes: ["customerId", "customerName"] }],
+                    transaction,
+                    lock: transaction.LOCK.UPDATE,
+                });
+                if (!foundOrder) {
+                    throw appError_1.AppError.NotFound("Order not found", "ORDER_NOT_FOUND");
+                }
+                if (foundOrder.status !== "pending") {
+                    throw appError_1.AppError.BadRequest("Chỉ có thể gửi yêu cầu lên Admin cho đơn hàng đang chờ duyệt", "ORDER_NOT_PENDING");
+                }
+                if (foundOrder.isEscalated) {
+                    throw appError_1.AppError.Conflict("Đơn hàng này đã được gửi yêu cầu lên Admin duyệt trước đó", "ORDER_ALREADY_ESCALATED");
+                }
+                await foundOrder.update({ isEscalated: true }, { transaction });
+                return foundOrder;
+            });
+            const admins = await user_1.User.findAll({
+                where: { role: "admin" },
+                attributes: ["userId", "department"],
+            });
+            if (admins.length > 0) {
+                const config = requestType_1.REQUEST_CONFIG[requestType_1.RequestType.ORDER_ESCALATE_ADMIN];
+                const newNotif = await notification_1.NotificationModel.create({
+                    title: config.titleCreate(orderId),
+                    type: requestType_1.RequestType.ORDER_ESCALATE_ADMIN,
+                    targetType: "user",
+                    senderId: req.user.userId,
+                    senderName: req.user.fullName,
+                    senderDept: req.user.department || "Sale",
+                    payload: {
+                        orderId,
+                        customerId: order.customerId,
+                        customerName: order.Customer?.customerName || "",
+                        action: requestType_1.RequestAction.REQUEST,
+                    },
+                });
+                await userNotifications_1.UserNotifications.bulkCreate(admins.map((a) => ({
+                    notificationId: newNotif.notificationId,
+                    receiverId: a.userId,
+                    receiverDept: a.department || null,
+                })));
+                admins.forEach((a) => {
+                    req.io?.to(`user-${a.userId}`).emit("new-notification", newNotif);
+                });
+            }
+            return { message: "Đã gửi yêu cầu duyệt đơn hàng lên Admin", data: order };
+        }
+        catch (error) {
+            console.error("Error in escalateOrderToAdmin:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
             throw appError_1.AppError.ServerError();

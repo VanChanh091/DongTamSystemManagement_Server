@@ -6,6 +6,7 @@ const customerPayment_1 = require("../../models/customer/customerPayment");
 const outboundHistory_1 = require("../../models/warehouse/outbound/outboundHistory");
 const customer_1 = require("../../models/customer/customer");
 const paymentAllocation_1 = require("../../models/warehouse/payment/paymentAllocation");
+const debtDeductionRequest_1 = require("../../models/debt/debtDeductionRequest");
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 exports.debtRepository = {
     findOneCustomerPayment: async (customerId, transaction) => {
@@ -123,6 +124,70 @@ exports.debtRepository = {
         const map = new Map();
         for (const record of records) {
             map.set(record.customerId, Number(record.totalDebt || 0));
+        }
+        return map;
+    },
+    hasOverdueOutbound: async (customerId, transaction) => {
+        const startOfToday = dayjs_config_1.dayjsUtc.tz(new Date(), dayjs_config_1.VN_TZ).startOf("day").toDate();
+        const overdueRecord = await outboundHistory_1.OutboundHistory.findOne({
+            where: {
+                customerId,
+                status: { [sequelize_1.Op.in]: ["unpaid", "partial"] },
+                remainingAmount: { [sequelize_1.Op.gt]: 0 },
+                dueDate: { [sequelize_1.Op.ne]: null, [sequelize_1.Op.lt]: startOfToday },
+            },
+            attributes: ["outboundId"],
+            transaction,
+        });
+        return !!overdueRecord;
+    },
+    getOverdueCustomerIds: async (customerIds) => {
+        if (customerIds.length === 0)
+            return new Set();
+        const startOfToday = dayjs_config_1.dayjsUtc.tz(new Date(), dayjs_config_1.VN_TZ).startOf("day").toDate();
+        const rows = await outboundHistory_1.OutboundHistory.findAll({
+            attributes: [[sequelize_1.Sequelize.fn("DISTINCT", sequelize_1.Sequelize.col("customerId")), "customerId"]],
+            where: {
+                customerId: { [sequelize_1.Op.in]: customerIds },
+                status: { [sequelize_1.Op.in]: ["unpaid", "partial"] },
+                remainingAmount: { [sequelize_1.Op.gt]: 0 },
+                dueDate: { [sequelize_1.Op.ne]: null, [sequelize_1.Op.lt]: startOfToday },
+            },
+            raw: true,
+        });
+        return new Set(rows.map((r) => r.customerId));
+    },
+    getApprovedDepositByOrderId: async (orderId, transaction) => {
+        const total = await debtDeductionRequest_1.DebtDeductionRequest.sum("amountRequested", {
+            where: {
+                orderId,
+                requestType: "ORDER_DEPOSIT",
+                status: "approved",
+            },
+            transaction,
+        });
+        return Math.round(Number(total || 0));
+    },
+    getApprovedDepositsByOrderIds: async (orderIds) => {
+        const map = new Map();
+        if (orderIds.length === 0)
+            return map;
+        const rows = await debtDeductionRequest_1.DebtDeductionRequest.findAll({
+            attributes: [
+                "orderId",
+                [sequelize_1.Sequelize.fn("SUM", sequelize_1.Sequelize.col("amountRequested")), "totalDeposit"],
+            ],
+            where: {
+                orderId: { [sequelize_1.Op.in]: orderIds },
+                requestType: "ORDER_DEPOSIT",
+                status: "approved",
+            },
+            group: ["orderId"],
+            raw: true,
+        });
+        for (const r of rows) {
+            if (r.orderId)
+                map.set(r.orderId, Math.round(Number(r.totalDeposit || 0)));
         }
         return map;
     },

@@ -2,6 +2,7 @@ import Router from "express";
 import authenticate from "../../middlewares/authMiddleware";
 import { authorizeAccess } from "../../middlewares/permissionMiddleware";
 import {
+  countCreditRequest,
   countDebtDeduction,
   countDeliveryRequest,
   countOrderPending,
@@ -91,6 +92,14 @@ router.get(
   authenticate,
   authorizeAccess({ departments: ["Accountant"], roles: ["manager"], requireDept: true }),
   countDebtDeduction,
+);
+
+//customer credit request
+router.get(
+  "/count-credit-request",
+  authenticate,
+  authorizeAccess({ departments: ["Sale"], roles: ["manager"], requireDept: true }),
+  countCreditRequest,
 );
 
 export default router;

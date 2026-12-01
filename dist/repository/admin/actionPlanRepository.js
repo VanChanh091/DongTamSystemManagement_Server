@@ -4,10 +4,11 @@ exports.actionPlanRepository = void 0;
 const sequelize_1 = require("sequelize");
 const order_1 = require("../../models/order/order");
 const planningPaper_1 = require("../../models/planning/planningPaper");
-const actionPlanTarget_1 = require("../../models/admin/actionPlan/actionPlanTarget");
-const dailyReportPerformance_1 = require("../../models/report/dailyReportPerformance");
-const actionPlanDebtSnapshot_1 = require("../../models/admin/actionPlan/actionPlanDebtSnapshot");
+const reportPlanningPaper_1 = require("../../models/report/reportPlanningPaper");
 const outboundHistory_1 = require("../../models/warehouse/outbound/outboundHistory");
+const timeOverflowPlanning_1 = require("../../models/planning/timeOverflowPlanning");
+const actionPlanTarget_1 = require("../../models/admin/actionPlan/actionPlanTarget");
+const actionPlanDebtSnapshot_1 = require("../../models/admin/actionPlan/actionPlanDebtSnapshot");
 exports.actionPlanRepository = {
     // Lấy danh sách mục tiêu năm đã cấu hình
     getTargetsByYear: async (year) => {
@@ -40,12 +41,28 @@ exports.actionPlanRepository = {
     // Lấy phiếu kế hoạch phát sinh hoặc hoàn thành trong năm
     getPlanningPapersForYear: async (startDate, endDate) => {
         return await planningPaper_1.PlanningPaper.findAll({
-            attributes: ["orderId", "dayStart", "dayCompleted", "timeStart", "timeRunning", "status"],
+            attributes: [
+                "planningId",
+                "orderId",
+                "dayStart",
+                "dayCompleted",
+                "timeStart",
+                "timeRunning",
+                "plannedDuration",
+                "hasOverFlow",
+                "status",
+            ],
             include: [
                 {
                     model: order_1.Order,
                     attributes: ["dateRequestShipping"],
                     required: true,
+                },
+                {
+                    model: timeOverflowPlanning_1.timeOverflowPlanning,
+                    as: "timeOverFlow",
+                    attributes: ["overflowDayStart", "overflowTimeRunning", "overflowDayCompleted"],
+                    required: false,
                 },
             ],
             where: {
@@ -58,15 +75,16 @@ exports.actionPlanRepository = {
             raw: true,
         });
     },
-    // Lấy tổng thời gian chạy thực tế theo báo cáo ngày
-    getDailyReportPerformanceForYear: async (startDateStr, endDateStr) => {
-        return await dailyReportPerformance_1.DailyReportPerformance.findAll({
+    // Lấy tổng thời gian chạy thực tế theo khung giờ xưởng (06:00 hôm nay -> 05:59:59 hôm sau)
+    getProductionHoursByShiftYear: async (shiftStartDate, shiftEndDate) => {
+        const shiftMonthExpr = (0, sequelize_1.fn)("MONTH", (0, sequelize_1.literal)("DATE_SUB(dayReport, INTERVAL 6 HOUR)"));
+        return await reportPlanningPaper_1.ReportPlanningPaper.findAll({
             attributes: [
-                [(0, sequelize_1.fn)("MONTH", (0, sequelize_1.col)("dayReport")), "month"],
-                [(0, sequelize_1.fn)("SUM", (0, sequelize_1.col)("totalDurations")), "totalMinutes"],
+                [shiftMonthExpr, "month"],
+                [(0, sequelize_1.fn)("SUM", (0, sequelize_1.col)("durations")), "totalMinutes"],
             ],
-            where: { dayReport: { [sequelize_1.Op.between]: [startDateStr, endDateStr] } },
-            group: [(0, sequelize_1.fn)("MONTH", (0, sequelize_1.col)("dayReport"))],
+            where: { dayReport: { [sequelize_1.Op.between]: [shiftStartDate, shiftEndDate] } },
+            group: [shiftMonthExpr],
             raw: true,
         });
     },

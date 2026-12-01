@@ -4,17 +4,29 @@ exports.debtDeductionRepository = void 0;
 const sequelize_1 = require("sequelize");
 const debtDeductionRequest_1 = require("../../models/debt/debtDeductionRequest");
 const customer_1 = require("../../models/customer/customer");
+const order_1 = require("../../models/order/order");
 exports.debtDeductionRepository = {
-    buildDebtDeductionOptions: ({ page, pageSize, isExport = false, status, filterUserId, customerId, }) => {
+    buildDebtDeductionOptions: ({ page, pageSize, isExport = false, status, filterUserId, customerId, requestType, orderId, }) => {
         const debtCondition = { status: { [sequelize_1.Op.in]: status } };
         if (customerId)
             debtCondition.customerId = customerId;
         if (filterUserId)
             debtCondition.userId = filterUserId;
+        if (requestType)
+            debtCondition.requestType = requestType;
+        if (orderId)
+            debtCondition.orderId = orderId;
         const queryOptions = {
             where: debtCondition,
             attributes: { exclude: ["updatedAt"] },
-            include: [{ model: customer_1.Customer, attributes: ["customerId", "customerName", "companyName"] }],
+            include: [
+                { model: customer_1.Customer, attributes: ["customerId", "customerName", "companyName"] },
+                {
+                    model: order_1.Order,
+                    attributes: ["orderId", "totalPriceVAT", "status", "isEscalated"],
+                    required: false,
+                },
+            ],
         };
         if (!isExport && page && pageSize) {
             queryOptions.offset = (page - 1) * pageSize;

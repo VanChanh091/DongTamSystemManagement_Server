@@ -9,6 +9,7 @@ interface CustomerPaymentAttributes {
   debtCurrent?: number | null;
   debtLimit?: number | null;
   paymentType: PaymentType;
+  hasCredit: boolean;
 
   closingDays?: number[] | null;
   paymentTermDays: number;
@@ -26,8 +27,7 @@ export type CustomerPaymentCreationAttributes = Optional<
   | "cusPaymentId"
   | "debtCurrent"
   | "debtLimit"
-  | "debtCurrent"
-  | "debtLimit"
+  | "hasCredit"
   | "closingDays"
   | "createdAt"
   | "updatedAt"
@@ -42,6 +42,7 @@ export class CustomerPayment
   declare debtCurrent?: number | null;
   declare debtLimit?: number | null;
   declare paymentType: PaymentType;
+  declare hasCredit: boolean;
 
   declare closingDays?: number[];
   declare paymentTermDays: number;
@@ -80,6 +81,12 @@ export function initCustomerPaymentModel(sequelize: Sequelize): typeof CustomerP
       },
       debtCurrent: { type: DataTypes.DOUBLE, defaultValue: 0 },
       debtLimit: { type: DataTypes.DOUBLE, defaultValue: 0 },
+      hasCredit: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+        comment: "false: KH mới (cần cọc >= 30%), true: KH đã được duyệt công nợ",
+      },
 
       //FK
       customerId: { type: DataTypes.STRING, allowNull: false },

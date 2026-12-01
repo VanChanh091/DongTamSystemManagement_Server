@@ -1,22 +1,27 @@
 import { DataTypes, Model, Optional, Sequelize } from "sequelize";
 import { Customer } from "../customer/customer";
+import { Order } from "../order/order";
 import { User } from "../user/user";
 
-export type DebtDeductionRequestStatus = "pending" | "approved" | "rejected";
+export type DebtDeductionRequestStatus = "pending" | "approved" | "rejected" | "cancelled";
+export type DebtRequestType = "DEBT_DEDUCTION" | "ORDER_DEPOSIT";
 
 //định nghĩa trường trong bảng
 interface DebtDeductionRequestAttributes {
   requestId: number;
+  requestType: DebtRequestType;
   amountRequested: number;
   paymentMethod: string;
   requestedBy: string;
   approvedBy?: string | null;
   rejectReason?: string | null;
+  note?: string | null;
   isUrgent: boolean;
   status: DebtDeductionRequestStatus;
 
   //FK
   customerId: string;
+  orderId?: string | null;
   userId: number;
 
   createdAt?: Date;
@@ -26,7 +31,16 @@ interface DebtDeductionRequestAttributes {
 //cho phép bỏ qua id khi tạo
 export type DebtDeductionRequestCreationAttributes = Optional<
   DebtDeductionRequestAttributes,
-  "requestId" | "status" | "approvedBy" | "rejectReason" | "isUrgent" | "createdAt" | "updatedAt"
+  | "requestId"
+  | "requestType"
+  | "status"
+  | "approvedBy"
+  | "rejectReason"
+  | "note"
+  | "orderId"
+  | "isUrgent"
+  | "createdAt"
+  | "updatedAt"
 >;
 
 //định nghĩa kiểu OOP
@@ -35,17 +49,22 @@ export class DebtDeductionRequest
   implements DebtDeductionRequestAttributes
 {
   declare requestId: number;
+  declare requestType: DebtRequestType;
   declare amountRequested: number;
   declare paymentMethod: string;
   declare requestedBy: string;
   declare approvedBy?: string | null;
   declare rejectReason?: string | null;
+  declare note?: string | null;
   declare isUrgent: boolean;
   declare status: DebtDeductionRequestStatus;
 
   //FK
   declare customerId: string;
   declare Customer: Customer;
+
+  declare orderId?: string | null;
+  declare Order?: Order;
 
   declare userId: number;
   declare User: User;
@@ -58,11 +77,17 @@ export function initdebtDeductionRequestModel(sequelize: Sequelize): typeof Debt
   DebtDeductionRequest.init(
     {
       requestId: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+      requestType: {
+        type: DataTypes.STRING(30),
+        allowNull: false,
+        defaultValue: "DEBT_DEDUCTION",
+      },
       amountRequested: { type: DataTypes.DOUBLE, allowNull: false },
       paymentMethod: { type: DataTypes.STRING, allowNull: false },
       requestedBy: { type: DataTypes.STRING, allowNull: false },
       approvedBy: { type: DataTypes.STRING },
       rejectReason: { type: DataTypes.STRING },
+      note: { type: DataTypes.STRING(255) },
       isUrgent: {
         type: DataTypes.BOOLEAN,
         allowNull: false,
@@ -70,7 +95,7 @@ export function initdebtDeductionRequestModel(sequelize: Sequelize): typeof Debt
         comment: "đánh dấu yêu cầu khẩn cấp duyệt qua OTP",
       },
       status: {
-        type: DataTypes.ENUM("pending", "approved", "rejected"),
+        type: DataTypes.ENUM("pending", "approved", "rejected", "cancelled"),
         allowNull: false,
         defaultValue: "pending",
       },
@@ -87,6 +112,7 @@ export function initdebtDeductionRequestModel(sequelize: Sequelize): typeof Debt
 
       //FK
       customerId: { type: DataTypes.STRING, allowNull: false },
+      orderId: { type: DataTypes.STRING(15), allowNull: true },
       userId: { type: DataTypes.INTEGER, allowNull: false },
     },
     {
@@ -103,6 +129,7 @@ export function initdebtDeductionRequestModel(sequelize: Sequelize): typeof Debt
 
         //composite index
         { fields: ["status", "createdAt"] },
+        { name: "idx_debt_deduction_type_order", fields: ["requestType", "orderId"] },
       ],
     },
   );

@@ -10,11 +10,17 @@ exports.DebtDeductionRequest = DebtDeductionRequest;
 function initdebtDeductionRequestModel(sequelize) {
     DebtDeductionRequest.init({
         requestId: { type: sequelize_1.DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+        requestType: {
+            type: sequelize_1.DataTypes.STRING(30),
+            allowNull: false,
+            defaultValue: "DEBT_DEDUCTION",
+        },
         amountRequested: { type: sequelize_1.DataTypes.DOUBLE, allowNull: false },
         paymentMethod: { type: sequelize_1.DataTypes.STRING, allowNull: false },
         requestedBy: { type: sequelize_1.DataTypes.STRING, allowNull: false },
         approvedBy: { type: sequelize_1.DataTypes.STRING },
         rejectReason: { type: sequelize_1.DataTypes.STRING },
+        note: { type: sequelize_1.DataTypes.STRING(255) },
         isUrgent: {
             type: sequelize_1.DataTypes.BOOLEAN,
             allowNull: false,
@@ -22,7 +28,7 @@ function initdebtDeductionRequestModel(sequelize) {
             comment: "đánh dấu yêu cầu khẩn cấp duyệt qua OTP",
         },
         status: {
-            type: sequelize_1.DataTypes.ENUM("pending", "approved", "rejected"),
+            type: sequelize_1.DataTypes.ENUM("pending", "approved", "rejected", "cancelled"),
             allowNull: false,
             defaultValue: "pending",
         },
@@ -39,6 +45,7 @@ function initdebtDeductionRequestModel(sequelize) {
         },
         //FK
         customerId: { type: sequelize_1.DataTypes.STRING, allowNull: false },
+        orderId: { type: sequelize_1.DataTypes.STRING(15), allowNull: true },
         userId: { type: sequelize_1.DataTypes.INTEGER, allowNull: false },
     }, {
         sequelize,
@@ -52,6 +59,7 @@ function initdebtDeductionRequestModel(sequelize) {
             { fields: ["status"] },
             //composite index
             { fields: ["status", "createdAt"] },
+            { name: "idx_debt_deduction_type_order", fields: ["requestType", "orderId"] },
         ],
     });
     return DebtDeductionRequest;

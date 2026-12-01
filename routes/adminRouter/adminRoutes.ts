@@ -48,6 +48,7 @@ import {
   deleteUser,
   updateInfoUser,
   requestOtpCode,
+  escalateOrderToAdmin,
   getUsersExcludeAdmin,
 } from "../../controller/admin/adminController";
 import {
@@ -82,6 +83,7 @@ const authorizeManagerSale = () =>
 //===============================ORDERS=====================================
 router.get("/orders", authenticate, authorizeManagerSale(), getOrderPending);
 router.post("/orders/send-otp", authenticate, authorizeManagerSale(), requestOtpCode);
+router.post("/orders/escalate", authenticate, authorizeManagerSale(), escalateOrderToAdmin);
 router.put("/orders", authenticate, authorizeManagerSale(), updateStatusAdmin);
 
 //===============================USERS=====================================

@@ -23,6 +23,7 @@ import { customerColumns, mappingCustomerRow } from "../utils/mapping/customerRo
 import { createDataTable, updateChildTable } from "../utils/helper/modelHelper/orderHelpers";
 import { User } from "../models/user/user";
 import { debtRepository } from "../repository/debt/debtRepository";
+import { validateAndNormalizePaymentConfig } from "../utils/helper/paymentConfigValidator";
 
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { customer } = CacheKey;
@@ -209,8 +210,34 @@ export const customerService = {
     }
   },
 
-  createCustomer: async (data: any) => {
+  createCustomer: async (data: any, currentUser?: { role?: string }) => {
     const { prefix = "CUSTOM", payment, userId, ...customerData } = data;
+    const isAdmin = currentUser?.role === "admin";
+
+    let initialPayment: Record<string, any> = {
+      debtLimit: 0,
+      paymentType: "daily",
+      closingDays: [],
+      paymentTermDays: 0,
+      hasCredit: false,
+    };
+
+    if (isAdmin && payment) {
+      const normalized = validateAndNormalizePaymentConfig({
+        debtLimit: payment.debtLimit,
+        paymentType: payment.paymentType || "daily",
+        closingDays: payment.closingDays,
+        paymentTermDays: payment.paymentTermDays,
+      });
+      const hasConfig =
+        normalized.debtLimit > 0 ||
+        normalized.paymentTermDays > 0 ||
+        normalized.paymentType !== "daily";
+      initialPayment = {
+        ...normalized,
+        hasCredit: payment.hasCredit !== undefined ? Boolean(payment.hasCredit) : hasConfig,
+      };
+    }
 
     try {
       return await runInTransaction(async (transaction) => {
@@ -253,7 +280,7 @@ export const customerService = {
         //create customer payment
         await createDataTable({
           model: CustomerPayment,
-          data: { customerId: newCustomerId, ...payment },
+          data: { customerId: newCustomerId, ...initialPayment },
           transaction,
         });
 
@@ -269,8 +296,13 @@ export const customerService = {
     }
   },
 
-  updateCustomer: async (customerId: string, customerData: any) => {
+  updateCustomer: async (
+    customerId: string,
+    customerData: any,
+    currentUser?: { role?: string },
+  ) => {
     const { payment, userId, ...restCustomerData } = customerData;
+    const isAdmin = currentUser?.role === "admin";
 
     try {
       return await runInTransaction(async (transaction) => {
@@ -284,12 +316,23 @@ export const customerService = {
 
         await customer.update({ userId, ...restCustomerData }, { transaction });
 
-        await updateChildTable({
-          model: CustomerPayment,
-          where: { customerId },
-          data: { customerId, ...payment },
-          transaction,
-        });
+        // Sale/Manager bị khóa sửa trực tiếp CustomerPayment; Admin sửa qua validate & mặc định hasCredit = true
+        if (isAdmin && payment) {
+          const normalized = validateAndNormalizePaymentConfig({
+            debtLimit: payment.debtLimit,
+            paymentType: payment.paymentType || "daily",
+            closingDays: payment.closingDays,
+            paymentTermDays: payment.paymentTermDays,
+          });
+          const nextHasCredit = payment.hasCredit !== undefined ? Boolean(payment.hasCredit) : true;
+
+          await updateChildTable({
+            model: CustomerPayment,
+            where: { customerId },
+            data: { customerId, ...normalized, hasCredit: nextHasCredit },
+            transaction,
+          });
+        }
 
         //--------------------MEILISEARCH-----------------------
         const customerUpdated = await customerService.syncCustomerForMeili(customerId, transaction);
