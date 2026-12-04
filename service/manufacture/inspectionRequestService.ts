@@ -91,7 +91,7 @@ export const inspectionRequestService = {
     } catch (error) {
       console.error("Error creating inspection request:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -194,7 +194,7 @@ export const inspectionRequestService = {
     } catch (error) {
       console.error("Error qc received request:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -254,7 +254,7 @@ export const inspectionRequestService = {
     } catch (error) {
       console.error("Error updating inspection request:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -269,7 +269,7 @@ export const inspectionRequestService = {
     } catch (error) {
       console.error("Error getting inspection requests by planning:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -285,7 +285,7 @@ export const inspectionRequestService = {
     } catch (error) {
       console.error("Error getting pending inspection requests:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

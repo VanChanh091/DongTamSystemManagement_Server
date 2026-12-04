@@ -61,7 +61,7 @@ export const invWipSheetService = {
     } catch (error) {
       console.error("get all inventory wip sheets failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -129,7 +129,7 @@ export const invWipSheetService = {
       };
     } catch (error) {
       console.error("Failed to get inventory wip sheets:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -174,7 +174,7 @@ export const invWipSheetService = {
     } catch (error) {
       console.error("export inventory wip sheets failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

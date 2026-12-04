@@ -8,14 +8,14 @@ import { User } from "../../models/user/user";
 import { customerCreditRepository } from "../../repository/debt/customerCreditRepository";
 import { AppError } from "../../utils/appError";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
-import { validateAndNormalizePaymentConfig } from "../../utils/helper/paymentConfigValidator";
+import {
+  getManagerCreditLimitThreshold,
+  validateAndNormalizePaymentConfig,
+} from "../../utils/helper/paymentConfigValidator";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { getIO } from "../../utils/socket/socket";
 import { customerService } from "../customerService";
 import { REQUEST_CONFIG, RequestAction, RequestType } from "../notification/requestType";
-
-const getManagerCreditLimitThreshold = (): number =>
-  Number(process.env.MANAGER_CREDIT_LIMIT_THRESHOLD) || 50_000_000;
 
 interface CreditActorUser {
   userId: number;
@@ -69,7 +69,7 @@ export const customerCreditService = {
     } catch (error) {
       console.error("Error in getCreditRequests:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -183,7 +183,7 @@ export const customerCreditService = {
       }
       console.error("Error in createCreditRequest:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -312,7 +312,7 @@ export const customerCreditService = {
       }
       console.error("Error in updateCreditRequest:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -356,7 +356,7 @@ export const customerCreditService = {
     } catch (error) {
       console.error("Error in deleteCreditRequest:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -581,7 +581,7 @@ export const customerCreditService = {
     } catch (error) {
       console.error("Error in updateCreditRequestStatus:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

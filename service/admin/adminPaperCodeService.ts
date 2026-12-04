@@ -108,7 +108,7 @@ export const adminPaperCodeService = {
     } catch (error) {
       console.error("Update supplier failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -134,7 +134,7 @@ export const adminPaperCodeService = {
     } catch (error) {
       console.error("Toggle active supplier failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -145,7 +145,7 @@ export const adminPaperCodeService = {
       return { message: "Successfully retrieved supplier paper codes", data: supplierPaperCodes };
     } catch (error) {
       console.error("get all supplier paper codes failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -189,7 +189,7 @@ export const adminPaperCodeService = {
     } catch (error) {
       console.error("create supplier paper codes failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -267,7 +267,7 @@ export const adminPaperCodeService = {
     } catch (error) {
       console.error("update supplier paper codes failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -287,7 +287,7 @@ export const adminPaperCodeService = {
       return responseData;
     } catch (error) {
       console.error("get all paper classifications failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -337,7 +337,7 @@ export const adminPaperCodeService = {
     } catch (error) {
       console.error("create paper classification failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -422,7 +422,7 @@ export const adminPaperCodeService = {
     } catch (error) {
       console.error("update paper classification failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

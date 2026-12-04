@@ -48,7 +48,7 @@ export const authService = {
       return { message: `Mã OTP đã được gửi đến bạn, mã OTP là ${otp}` };
     } catch (error) {
       console.error("❌ get otp code failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -88,7 +88,7 @@ export const authService = {
     } catch (error) {
       console.error("❌ register failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -120,7 +120,7 @@ export const authService = {
     } catch (error) {
       console.error("❌ login failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -140,7 +140,7 @@ export const authService = {
     } catch (error) {
       console.error("❌ verify otp failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -166,7 +166,7 @@ export const authService = {
     } catch (error) {
       console.error("❌ change password failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

@@ -227,7 +227,7 @@ export const statisticErrProductionService = {
       });
     } catch (error) {
       console.error("Error getting monthly error report:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -460,7 +460,7 @@ export const statisticErrProductionService = {
       };
     } catch (error) {
       console.error("Error getting yearly error report:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

@@ -79,7 +79,7 @@ export const manuPaperService = {
     } catch (error) {
       console.error("Failed to get planning paper", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -114,7 +114,7 @@ export const manuPaperService = {
     } catch (error) {
       console.error("Error get paper by date:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -363,7 +363,7 @@ export const manuPaperService = {
     } catch (error) {
       console.error("Error add Report paper:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -584,7 +584,7 @@ export const manuPaperService = {
     } catch (error) {
       console.error("Error update Report paper:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -621,7 +621,7 @@ export const manuPaperService = {
     } catch (error) {
       console.error("Error update meilisearch paper box:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -711,7 +711,7 @@ export const manuPaperService = {
     } catch (error) {
       console.error("Error confirming producing paper:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -741,7 +741,7 @@ export const manuPaperService = {
     } catch (error) {
       console.log(`error request complete planning paper`, error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -772,7 +772,7 @@ export const manuPaperService = {
     } catch (error) {
       console.log(`error confirm fixed error`, error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

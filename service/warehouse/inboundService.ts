@@ -103,7 +103,7 @@ export const inboundService = {
       return responseData;
     } catch (error) {
       console.error("Failed to get paper waiting checked:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -135,7 +135,7 @@ export const inboundService = {
     } catch (error) {
       console.error("Failed to get box waiting checked", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -158,7 +158,7 @@ export const inboundService = {
     } catch (error) {
       console.error("Failed to get box waiting checked", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -319,7 +319,7 @@ export const inboundService = {
     } catch (error) {
       console.error("Error inbound paper:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -479,7 +479,7 @@ export const inboundService = {
     } catch (error) {
       console.error("Error inbound box:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -513,7 +513,7 @@ export const inboundService = {
       });
     } catch (error) {
       console.error("Error sync inbound & inventory box:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -555,7 +555,7 @@ export const inboundService = {
     } catch (error) {
       console.error("get all inbound history failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -643,7 +643,7 @@ export const inboundService = {
     } catch (error) {
       console.error(`get inbound history by ${field} failed:`, error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -677,7 +677,7 @@ export const inboundService = {
       });
     } catch (error) {
       console.error("❌ Export Excel error:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

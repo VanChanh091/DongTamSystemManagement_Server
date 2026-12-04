@@ -38,7 +38,7 @@ export const scrapReportService = {
       return { message: "Get scrap reports waiting check successfully", data };
     } catch (error) {
       console.error("❌ get scrap reports waiting check failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -88,7 +88,7 @@ export const scrapReportService = {
       return responseData;
     } catch (error) {
       console.error("❌ get scrap reports by status failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -175,7 +175,7 @@ export const scrapReportService = {
       };
     } catch (error) {
       console.error("❌ get scrap reports by field failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -239,7 +239,7 @@ export const scrapReportService = {
     } catch (error) {
       console.error("Error create scrap report:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -312,7 +312,7 @@ export const scrapReportService = {
     } catch (error) {
       console.error("Error update scrap report:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -358,7 +358,7 @@ export const scrapReportService = {
     } catch (error) {
       console.error(`❌ ${status} scrap report failed:`, error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -439,7 +439,7 @@ export const scrapReportService = {
     } catch (error) {
       console.error("❌ allocate scrap report failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -540,7 +540,7 @@ export const scrapReportService = {
     } catch (error) {
       console.error("Error add Report waste norm paper:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -563,7 +563,7 @@ export const scrapReportService = {
       }
     } catch (error) {
       console.error("Error syncing Meili update status scrap report:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -581,7 +581,7 @@ export const scrapReportService = {
     } catch (error) {
       console.error("Error delete scrap report:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 

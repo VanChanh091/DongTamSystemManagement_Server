@@ -63,7 +63,7 @@ export const userService = {
     } catch (error) {
       console.error("Update user error:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

@@ -81,7 +81,7 @@ export const employeeService = {
       return responseData;
     } catch (error) {
       console.error("get all employees failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -133,7 +133,7 @@ export const employeeService = {
     } catch (error) {
       console.error(`Failed to get employees by ${field}:`, error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -146,7 +146,7 @@ export const employeeService = {
     } catch (error) {
       console.error(`Failed to get employees by position`, error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -195,7 +195,7 @@ export const employeeService = {
     } catch (error) {
       console.error("create employee failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -230,7 +230,7 @@ export const employeeService = {
     } catch (error) {
       console.error("updated employees failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -249,7 +249,7 @@ export const employeeService = {
     } catch (error) {
       console.error("❌ sync employee failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -276,7 +276,7 @@ export const employeeService = {
     } catch (error) {
       console.error("delete employees failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -313,7 +313,7 @@ export const employeeService = {
     } catch (error) {
       console.error("export excel employee failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

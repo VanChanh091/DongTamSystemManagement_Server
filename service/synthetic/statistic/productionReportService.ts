@@ -213,7 +213,7 @@ export const productionReportService = {
     } catch (error) {
       console.error("❌ Lỗi tính báo cáo sản xuất công đoạn 1:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -406,7 +406,7 @@ export const productionReportService = {
     } catch (error) {
       console.error("❌ Lỗi tính báo cáo so sánh sản xuất đa năm:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

@@ -15,7 +15,7 @@ export const adminCriteriaService = {
       return { message: `get Qc allCriteria successfully`, data: allCriteria };
     } catch (error) {
       console.error("get all Qc Criteria failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -29,7 +29,7 @@ export const adminCriteriaService = {
     } catch (error) {
       console.error("create Qc Criteria failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -48,7 +48,7 @@ export const adminCriteriaService = {
     } catch (error) {
       console.error("update Qc Criteria failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -67,7 +67,7 @@ export const adminCriteriaService = {
     } catch (error) {
       console.error("delete Qc Criteria failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

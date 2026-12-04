@@ -53,7 +53,7 @@ export const inventoryLogService = {
     } catch (error) {
       console.error("Failed to migrate initial inventory logs:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -99,7 +99,7 @@ export const inventoryLogService = {
     } catch (error) {
       console.error("Failed to handle inventory change:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -177,7 +177,7 @@ export const inventoryLogService = {
       });
     } catch (error) {
       console.error("Failed to get inventory logs by date:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

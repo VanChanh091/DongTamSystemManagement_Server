@@ -96,7 +96,7 @@ export const customerService = {
       return responseData;
     } catch (error) {
       console.error("❌ get all customer failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -188,7 +188,7 @@ export const customerService = {
     } catch (error) {
       console.error(`Failed to get customers by ${field}`, error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -206,7 +206,7 @@ export const customerService = {
     } catch (error) {
       console.error("Failed to get all user sale", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -292,7 +292,7 @@ export const customerService = {
     } catch (error) {
       console.error("❌ Failed to create customer:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -342,7 +342,7 @@ export const customerService = {
     } catch (error) {
       console.error("❌ Update customer failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -361,7 +361,7 @@ export const customerService = {
     } catch (error) {
       console.error("❌ sync customer failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -400,7 +400,7 @@ export const customerService = {
     } catch (error) {
       console.error("❌ Delete customer failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -434,7 +434,7 @@ export const customerService = {
       });
     } catch (error) {
       console.error("❌ Export Excel error:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

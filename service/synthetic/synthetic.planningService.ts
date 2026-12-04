@@ -59,7 +59,7 @@ export const syntheticPlanningService = {
       return responseData;
     } catch (error) {
       console.error("Error get db planning:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -83,7 +83,7 @@ export const syntheticPlanningService = {
       return { message: "get db planning detail succesfully", data: stages };
     } catch (error) {
       console.error("Error get db planning detail:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -139,7 +139,7 @@ export const syntheticPlanningService = {
     } catch (error) {
       console.error(`Failed to get dashboard by ${field}`, error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -182,7 +182,7 @@ export const syntheticPlanningService = {
     } catch (error) {
       console.error("❌ Export Excel error:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -255,7 +255,7 @@ export const syntheticPlanningService = {
     } catch (error) {
       console.error("❌ Export Excel error:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

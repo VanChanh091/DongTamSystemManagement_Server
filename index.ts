@@ -38,7 +38,11 @@ import "./models/index";
 
 import { initSocket } from "./utils/socket/socket";
 import { AppError } from "./utils/appError";
-import { cleanStackTrace, sendTelegramAlertError } from "./utils/telegram/telegramSendAlert";
+import {
+  buildProcessCrashAlertMessage,
+  buildServerErrorAlertMessage,
+  sendTelegramAlertError,
+} from "./utils/telegram/telegramSendAlert";
 
 //cron job
 import "./utils/cronJob/cronjob";
@@ -126,27 +130,14 @@ app.use((err: any, req: Request, res: Response, next: NextFunction) => {
     });
   }
 
-  //message telegram
-  const user = req.user;
-  const userInfo = `*User:* ${user.email} (ID: ${user.userId})`;
-
-  const cleanedStack = cleanStackTrace(err.stack);
-
-  const alertMessage = `
-  🚨 *SERVER ERROR (500)* 🚨
-  ---------------------------
-  ${userInfo}
-  *Path:* \`${req.method} ${req.originalUrl}\`
-  *Message:* ${err.message}
-  *Time:* ${new Date().toLocaleString("vi-VN")}
-  *Stack Trace:*\`\`\`${cleanedStack}\`\`\``;
-
+  const alertMessage = buildServerErrorAlertMessage(err, req);
   sendTelegramAlertError(alertMessage).catch(console.error);
 
   // Lỗi server thật (bug, DB lỗi, runtime crash)
   console.error("🔥 SERVER ERROR:", {
     message: err.message,
-    stack: err.stack,
+    cause: err.cause ?? null,
+    stack: err.cause instanceof Error ? err.cause.stack : err.stack,
     path: req.originalUrl,
   });
 
@@ -154,6 +145,19 @@ app.use((err: any, req: Request, res: Response, next: NextFunction) => {
     message: "Internal server error",
     errorCode: "SERVER_ERROR",
   });
+});
+
+process.on("unhandledRejection", (reason) => {
+  console.error("🔥 UNHANDLED REJECTION:", reason);
+  const alertMessage = buildProcessCrashAlertMessage("unhandledRejection", reason);
+  sendTelegramAlertError(alertMessage).catch(console.error);
+});
+
+process.on("uncaughtException", async (error) => {
+  console.error("💀 UNCAUGHT EXCEPTION:", error);
+  const alertMessage = buildProcessCrashAlertMessage("uncaughtException", error);
+  await sendTelegramAlertError(alertMessage).catch(console.error);
+  process.exit(1);
 });
 
 server.listen({ port: Number(process.env.PORT) || 5000, host: "0.0.0.0" }, async (err?: Error) => {

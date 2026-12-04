@@ -100,7 +100,7 @@ export const syntheticOrderService = {
       return responseData;
     } catch (error) {
       console.error("Error get all orders:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -114,7 +114,7 @@ export const syntheticOrderService = {
       return { message: "Get box detail successfully", data };
     } catch (error) {
       console.error("Error get box detail:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -213,7 +213,7 @@ export const syntheticOrderService = {
       };
     } catch (error) {
       console.error("Error get box detail:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -371,7 +371,7 @@ export const syntheticOrderService = {
     } catch (error) {
       console.error("Error complete orders:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -409,7 +409,7 @@ export const syntheticOrderService = {
       // console.log(`Execution time: ${(endTime - startTime).toFixed(2)} ms`);
     } catch (error) {
       console.error("❌ Export Excel error:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

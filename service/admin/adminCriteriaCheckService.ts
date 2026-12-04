@@ -20,7 +20,7 @@ export const adminCriteriaCheckService = {
       };
     } catch (error) {
       console.error("get all Qc Criteria check failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -38,7 +38,7 @@ export const adminCriteriaCheckService = {
     } catch (error) {
       console.error("create Qc Criteria check failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -61,7 +61,7 @@ export const adminCriteriaCheckService = {
     } catch (error) {
       console.error("update Qc Criteria failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -84,7 +84,7 @@ export const adminCriteriaCheckService = {
     } catch (error) {
       console.error("delete Qc Criteria failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

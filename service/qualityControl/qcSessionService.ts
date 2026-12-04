@@ -14,7 +14,7 @@ export const qcSessionService = {
       return { message: `get Qc allCriteria successfully`, data: allSession };
     } catch (error) {
       console.error("get all QC session failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -44,7 +44,7 @@ export const qcSessionService = {
       return { message: "get QC session successfully", data: session };
     } catch (error) {
       console.error("get all QC session failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -107,7 +107,7 @@ export const qcSessionService = {
     } catch (error) {
       console.error("create QC session failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -141,7 +141,7 @@ export const qcSessionService = {
     } catch (error) {
       console.error("update QC session failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

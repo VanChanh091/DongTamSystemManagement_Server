@@ -19,7 +19,7 @@ export const liquidationInvService = {
       return responseData;
     } catch (error) {
       console.error("Failed to get liquidation inventory:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

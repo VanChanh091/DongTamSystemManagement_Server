@@ -1,17 +1,17 @@
 import { User } from "../models/user/user";
-import { FindOptions, Op, Transaction } from "sequelize";
 import { Order } from "../models/order/order";
 import { Vehicle } from "../models/admin/vehicle";
 import { Product } from "../models/product/product";
 import { Customer } from "../models/customer/customer";
+import { FindOptions, Op, Transaction } from "sequelize";
 import { PlanningBox } from "../models/planning/planningBox";
 import { DeliveryPlan } from "../models/delivery/deliveryPlan";
 import { PlanningPaper } from "../models/planning/planningPaper";
 import { Inventory } from "../models/warehouse/inventory/inventory";
 import { PlanningBoxTime } from "../models/planning/planningBoxMachineTime";
+import { OutboundDetail } from "../models/warehouse/outbound/outboundDetail";
 import { DeliveryItem, statusDeliveryItem } from "../models/delivery/deliveryItem";
 import { DeliveryRequest, statusDelivery } from "../models/delivery/deliveryRequest";
-import { OutboundDetail } from "../models/warehouse/outbound/outboundDetail";
 
 export const deliveryRepository = {
   //================================PLANNING ESTIMATE TIME==================================
@@ -54,6 +54,7 @@ export const deliveryRepository = {
       include: [
         {
           model: Order,
+          required: true,
           attributes: [
             "orderId",
             "dayReceiveOrder",
@@ -68,6 +69,7 @@ export const deliveryRepository = {
             "instructSpecial",
             "orderIdCustomer",
             "note",
+            "orderSortValue",
             "customerId",
             "productId",
             "userId",
@@ -88,7 +90,7 @@ export const deliveryRepository = {
               model: PlanningBoxTime,
               as: "boxTimes",
               attributes: ["timeRunning", "dayStart", "qtyProduced", "machine"],
-              required: false,
+              separate: true,
               where: {
                 dayStart: { [Op.lte]: dayStart },
                 timeRunning: { [Op.ne]: null },
@@ -102,8 +104,9 @@ export const deliveryRepository = {
     if (!isSearch) {
       queryOptions.order = [
         [{ model: Order, as: "Order" }, { model: Customer, as: "Customer" }, "customerName", "ASC"],
+        [{ model: Order, as: "Order" }, "orderSortValue", "ASC"],
       ];
-      queryOptions.limit = 600;
+      queryOptions.limit = 500;
     }
 
     return queryOptions;

@@ -3,7 +3,6 @@ dotenv.config();
 
 import bcrypt from "bcrypt";
 import { Request } from "express";
-import { Transaction } from "sequelize";
 import { AppError } from "../../utils/appError";
 import { meiliService } from "../system/meiliService";
 import { User, userRole } from "../../models/user/user";
@@ -21,182 +20,12 @@ import { adminRepository } from "../../repository/admin/adminRepository";
 import { NotificationModel } from "../../models/notification/notification";
 import { CrudHelper } from "../../repository/helper/crud.helper.repository";
 import { sendTelegramAlertOtp } from "../../utils/telegram/telegramSendAlert";
-import { orderApprovalReasonOtpTemplate } from "../../utils/telegram/telegramTemplates";
 import { UserNotifications } from "../../models/notification/userNotifications";
 import { inventoryRepository } from "../../repository/warehouse/inventoryRepository";
 import { meiliTransformer } from "../../assets/configs/meilisearch/meiliTransformer";
+import { orderApprovalReasonOtpTemplate } from "../../utils/telegram/telegramTemplates";
 import { REQUEST_CONFIG, RequestAction, RequestType } from "../notification/requestType";
-import { isCustomerPaymentConfigValid } from "../../utils/helper/paymentConfigValidator";
-
-export interface OrderApprovalEvaluation {
-  allowed: boolean;
-  code?:
-    | "REQUIRE_OTP_CONFIRMATION"
-    | "ORDER_DEPOSIT_REQUIRED"
-    | "EXCEED_MANAGER_APPROVAL_LIMIT"
-    | "MISSING_PAYMENT_TERM"
-    | "CUSTOMER_PAYMENT_OVERDUE"
-    | "DEBT_LIMIT_EXCEEDED";
-  httpStatus?: 400 | 403;
-  message?: string;
-  otpReasonSummary: string;
-  metrics: {
-    orderPrice: number;
-    hasCredit: boolean;
-    debtLimit: number;
-    paymentTermDays: number;
-    currentDebt: number;
-    debtToCheck: number;
-    approvedDeposit: number;
-    requiredDeposit: number;
-  };
-}
-
-/**
- * Hàm dùng chung kiểm tra toàn bộ quy tắc duyệt đơn V2.2 cho cả updateStatusOrder và requestApprovalOTP.
- */
-const evaluateOrderApprovalRules = async ({
-  order,
-  transaction,
-}: {
-  order: any;
-  transaction?: Transaction;
-}): Promise<OrderApprovalEvaluation> => {
-  const payment = order.Customer?.payment;
-  const hasCredit = Boolean(payment?.hasCredit);
-  const debtLimit = Number(payment?.debtLimit || 0);
-  const paymentTermDays = Number(payment?.paymentTermDays || 0);
-  const orderPrice = Number(order.totalPriceVAT || 0);
-
-  const metrics = {
-    orderPrice,
-    hasCredit,
-    debtLimit,
-    paymentTermDays,
-    currentDebt: 0,
-    debtToCheck: orderPrice,
-    approvedDeposit: 0,
-    requiredDeposit: 0,
-  };
-
-  // 1. Đơn giá 0đ -> Bắt buộc OTP
-  if (Number(order.price ?? 0) <= 0) {
-    return {
-      allowed: false,
-      code: "REQUIRE_OTP_CONFIRMATION",
-      httpStatus: 400,
-      message: "Đơn hàng có đơn giá 0đ, cần nhập mã OTP để duyệt đơn này!",
-      otpReasonSummary: "Đơn hàng có đơn giá 0đ",
-      metrics,
-    };
-  }
-
-  // 2. CASE 4c: Khách hàng mới (hasCredit == false) -> Cọc >= 30% + còn lại <= 50tr
-  if (!hasCredit) {
-    const approvedDeposit = await debtRepository.getApprovedDepositByOrderId(
-      order.orderId,
-      transaction,
-    );
-    const requiredDeposit = Math.round(orderPrice * 0.3);
-    metrics.approvedDeposit = approvedDeposit;
-    metrics.requiredDeposit = requiredDeposit;
-
-    if (approvedDeposit <= 0 || approvedDeposit < requiredDeposit) {
-      return {
-        allowed: false,
-        code: "ORDER_DEPOSIT_REQUIRED",
-        httpStatus: 400,
-        message: `Khách hàng mới chưa có công nợ. Cần Kế toán duyệt cọc tối thiểu 30% (${requiredDeposit.toLocaleString()}đ), hiện mới có ${approvedDeposit.toLocaleString()}đ!`,
-        otpReasonSummary: `Khách mới chưa đủ cọc 30% (đã cọc ${approvedDeposit.toLocaleString()}đ / yêu cầu ${requiredDeposit.toLocaleString()}đ)`,
-        metrics,
-      };
-    }
-
-    const remainingOrderAmount = Math.max(0, orderPrice - approvedDeposit);
-    if (remainingOrderAmount > 50_000_000) {
-      return {
-        allowed: false,
-        code: "EXCEED_MANAGER_APPROVAL_LIMIT",
-        httpStatus: 403,
-        message:
-          "Số tiền còn lại của đơn vượt thẩm quyền duyệt của Quản lý kinh doanh (> 50 triệu). Vui lòng gửi lên Admin duyệt hoặc nhập OTP!",
-        otpReasonSummary: `Vượt thẩm quyền QLKD (KH mới, còn phải thu ${remainingOrderAmount.toLocaleString()}đ > 50.000.000đ)`,
-        metrics,
-      };
-    }
-
-    return { allowed: true, otpReasonSummary: "Đủ điều kiện duyệt", metrics };
-  }
-
-  // 3. CASE 4a & 4b: Khách hàng cũ (hasCredit == true)
-  if (!isCustomerPaymentConfigValid(payment)) {
-    return {
-      allowed: false,
-      code: "MISSING_PAYMENT_TERM",
-      httpStatus: 400,
-      message: "Khách hàng chưa được cấu hình đầy đủ phương thức & hạn thanh toán!",
-      otpReasonSummary: "Thiếu cấu hình kiểu thanh toán / ngày chốt",
-      metrics,
-    };
-  }
-
-  // Rule 1 Hướng B: paymentTermDays <= 3 VÀ (debtLimit > 0 ? debtLimit : orderPrice) <= 50tr
-  const amountToCheck = debtLimit > 0 ? debtLimit : orderPrice;
-  if (paymentTermDays > 3 || amountToCheck > 50_000_000) {
-    const reasons: string[] = [];
-    if (paymentTermDays > 3) reasons.push(`hạn thanh toán ${paymentTermDays} ngày > 3 ngày`);
-    if (amountToCheck > 50_000_000) {
-      reasons.push(
-        debtLimit > 0
-          ? `hạn mức ${debtLimit.toLocaleString()}đ > 50.000.000đ`
-          : `giá trị đơn ${orderPrice.toLocaleString()}đ > 50.000.000đ`,
-      );
-    }
-
-    return {
-      allowed: false,
-      code: "EXCEED_MANAGER_APPROVAL_LIMIT",
-      httpStatus: 403,
-      message: `Đơn hàng vượt thẩm quyền duyệt của Quản lý kinh doanh (${reasons.join(", ")}). Vui lòng gửi lên Admin duyệt hoặc nhập OTP!`,
-      otpReasonSummary: `Vượt thẩm quyền QLKD (${reasons.join(", ")})`,
-      metrics,
-    };
-  }
-
-  // Rule 4a & 4b: Quá hạn thanh toán (dueDate < 00:00 hôm nay giờ VN)
-  const isOverdue = await debtRepository.hasOverdueOutbound(order.customerId, transaction);
-  if (isOverdue) {
-    return {
-      allowed: false,
-      code: "CUSTOMER_PAYMENT_OVERDUE",
-      httpStatus: 400,
-      message: "Khách hàng có đơn hàng đã quá hạn thanh toán chưa tất toán. Không thể duyệt đơn!",
-      otpReasonSummary: "Khách hàng có công nợ quá hạn thanh toán chưa tất toán",
-      metrics,
-    };
-  }
-
-  // Rule 4b: Trần hạn mức (chỉ check khi debtLimit > 0)
-  if (debtLimit > 0) {
-    const currentDebt = await debtRepository.getCustomerCurrentDebt(order.customerId, transaction);
-    const debtToCheck = currentDebt + orderPrice;
-    metrics.currentDebt = currentDebt;
-    metrics.debtToCheck = debtToCheck;
-
-    if (debtToCheck > debtLimit) {
-      return {
-        allowed: false,
-        code: "DEBT_LIMIT_EXCEEDED",
-        httpStatus: 400,
-        message: "Khách hàng vượt quá hạn mức công nợ cho phép!",
-        otpReasonSummary: `Vượt hạn mức công nợ (${debtToCheck.toLocaleString()}đ / ${debtLimit.toLocaleString()}đ)`,
-        metrics,
-      };
-    }
-  }
-
-  return { allowed: true, otpReasonSummary: "Đủ điều kiện duyệt", metrics };
-};
+import { evaluateOrderApprovalRules } from "../../utils/helper/modelHelper/orderApprovalHelper";
 
 export const adminService = {
   //===============================ADMIN CRUD=====================================
@@ -207,7 +36,7 @@ export const adminService = {
       return { message: "get all items successfully", data: allItems };
     } catch (error) {
       console.error("get all item failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -230,7 +59,7 @@ export const adminService = {
     } catch (error) {
       console.error(`failed to get item by id: ${itemId}`, error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -243,7 +72,7 @@ export const adminService = {
     } catch (error) {
       console.error("create item failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -275,7 +104,7 @@ export const adminService = {
     } catch (error) {
       console.error("update item failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -292,44 +121,53 @@ export const adminService = {
     } catch (error) {
       console.error("delete item failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
   //===============================ADMIN ORDER=====================================
-
   getOrderPending: async () => {
     try {
-      const data = await adminRepository.findOrderPending();
+      const orders = await adminRepository.findOrderPending();
+      if (!orders.length) {
+        return { message: "get all order have status:pending", data: [] };
+      }
 
-      const customerIds = Array.from(new Set(data.map((o: any) => o.customerId).filter(Boolean)));
-      const orderIds = data.map((o: any) => o.orderId).filter(Boolean);
+      const customerIds = [...new Set(orders.map((o) => o.customerId).filter(Boolean))];
+      const orderIds = orders.map((o) => o.orderId).filter(Boolean);
 
       const [debtMap, overdueCustomerSet, depositMap] = await Promise.all([
-        customerIds.length > 0
+        customerIds.length
           ? debtRepository.getCustomersCurrentDebt(customerIds)
-          : Promise.resolve(new Map<string, number>()),
-        customerIds.length > 0
-          ? debtRepository.getOverdueCustomerIds(customerIds)
-          : Promise.resolve(new Set<string>()),
-        orderIds.length > 0
+          : new Map<string, number>(),
+        customerIds.length ? debtRepository.getOverdueCustomerIds(customerIds) : new Set<string>(),
+        orderIds.length
           ? debtRepository.getApprovedDepositsByOrderIds(orderIds)
-          : Promise.resolve(new Map<string, number>()),
+          : new Map<string, number>(),
       ]);
 
-      for (const order of data) {
-        if (order.Customer?.payment) {
-          const currentDebt = debtMap.get(order.customerId) || 0;
-          (order.Customer.payment as any).setDataValue("debtCurrent", Math.round(currentDebt));
-        }
-        (order as any).setDataValue("approvedDeposit", depositMap.get(order.orderId) || 0);
-        (order as any).setDataValue("hasOverdueDebt", overdueCustomerSet.has(order.customerId));
-      }
+      const data = orders.map((order) => ({
+        ...order.toJSON(),
+        Customer: order.Customer
+          ? {
+              ...order.Customer.toJSON(),
+              payment: order.Customer.payment
+                ? {
+                    ...order.Customer.payment.toJSON(),
+                    debtCurrent: Math.round(debtMap.get(order.customerId) ?? 0),
+                  }
+                : null,
+            }
+          : null,
+        approvedDeposit: depositMap.get(order.orderId) ?? 0,
+        hasOverdueDebt: overdueCustomerSet.has(order.customerId),
+      }));
 
       return { message: "get all order have status:pending", data };
     } catch (error) {
+      if (error instanceof AppError) throw error;
       console.error("failed to get order pending", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -363,10 +201,7 @@ export const adminService = {
           throw AppError.NotFound("Order not found", "ORDER_NOT_FOUND");
         }
         if (order.status !== "pending") {
-          throw AppError.BadRequest(
-            "Đơn hàng không ở trạng thái chờ duyệt",
-            "ORDER_NOT_PENDING",
-          );
+          throw AppError.BadRequest("Đơn hàng không ở trạng thái chờ duyệt", "ORDER_NOT_PENDING");
         }
 
         const ownerId = order.userId;
@@ -416,8 +251,7 @@ export const adminService = {
         } else {
           const isAdmin = req.user.role === "admin";
           const isSalesManager =
-            req.user.role === "manager" &&
-            (req.user.department ?? "").toLowerCase() === "sale";
+            req.user.role === "manager" && (req.user.department ?? "").toLowerCase() === "sale";
 
           if (!isAdmin) {
             if (!isSalesManager) {
@@ -437,6 +271,7 @@ export const adminService = {
                 totalPriceVAT: number;
                 price: number;
               };
+
               try {
                 otpData = JSON.parse(rawOtp);
               } catch {
@@ -458,7 +293,6 @@ export const adminService = {
 
               shouldDeleteOtp = true;
             } else {
-              // Khóa hàng đợi theo khách hàng để chống race condition trên PM2 cluster
               await Customer.findByPk(order.customerId, {
                 attributes: ["customerId"],
                 transaction,
@@ -537,7 +371,7 @@ export const adminService = {
     } catch (error) {
       console.error("failed to update order", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -579,7 +413,9 @@ export const adminService = {
 
       const evaluation = await evaluateOrderApprovalRules({ order });
       if (evaluation.metrics.hasCredit && evaluation.metrics.currentDebt === 0) {
-        evaluation.metrics.currentDebt = await debtRepository.getCustomerCurrentDebt(order.customerId);
+        evaluation.metrics.currentDebt = await debtRepository.getCustomerCurrentDebt(
+          order.customerId,
+        );
       }
 
       const otp = Math.floor(1000 + Math.random() * 9000);
@@ -604,7 +440,6 @@ export const adminService = {
         debtLimit: evaluation.metrics.debtLimit,
         paymentTermDays: evaluation.metrics.paymentTermDays,
         approvedDeposit: evaluation.metrics.approvedDeposit,
-        requiredDeposit: evaluation.metrics.requiredDeposit,
         hasCredit: evaluation.metrics.hasCredit,
         otp,
       });
@@ -617,17 +452,11 @@ export const adminService = {
     } catch (error) {
       console.error("Lỗi gửi OTP Telegram:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
-  escalateOrderToAdmin: async ({
-    req,
-    orderId,
-  }: {
-    req: Request;
-    orderId: string;
-  }) => {
+  escalateOrderToAdmin: async ({ req, orderId }: { req: Request; orderId: string }) => {
     try {
       const order = await runInTransaction(async (transaction) => {
         const foundOrder = await Order.findByPk(orderId, {
@@ -695,7 +524,7 @@ export const adminService = {
     } catch (error) {
       console.error("Error in escalateOrderToAdmin:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -706,7 +535,7 @@ export const adminService = {
       return { message: "Get all users successfully (excluding admin)", data: data };
     } catch (error) {
       console.error("Error fetching users:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -745,7 +574,7 @@ export const adminService = {
     } catch (error) {
       console.error("Error updating user role:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -780,7 +609,7 @@ export const adminService = {
     } catch (error) {
       console.error("Error updating permissions:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -800,7 +629,7 @@ export const adminService = {
     } catch (error) {
       console.error("Error updating user department:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -836,7 +665,7 @@ export const adminService = {
     } catch (error) {
       console.error("Error resetting passwords:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -864,7 +693,7 @@ export const adminService = {
     } catch (error) {
       console.error("Error deleting user:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

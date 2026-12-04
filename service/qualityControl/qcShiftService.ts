@@ -15,7 +15,7 @@ export const qcShiftService = {
       return { isOnDuty: !!activeShift, shiftInfo: response ?? null };
     } catch (error) {
       console.error("get current QC shift failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -47,7 +47,7 @@ export const qcShiftService = {
     } catch (error) {
       console.error("start QC shift failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -73,7 +73,7 @@ export const qcShiftService = {
     } catch (error) {
       console.error("end QC shift failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

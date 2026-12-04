@@ -153,7 +153,7 @@ export const planningServiceNotification = {
     } catch (error) {
       console.log("Error in confirm request change info order:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

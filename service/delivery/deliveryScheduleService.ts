@@ -68,7 +68,7 @@ export const deliveryScheduleService = {
     } catch (error) {
       console.error("❌ get schedule delivery failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -80,7 +80,7 @@ export const deliveryScheduleService = {
     } catch (error) {
       console.error("❌ get delivery items by orderId failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -91,7 +91,7 @@ export const deliveryScheduleService = {
     } catch (error) {
       console.error("❌ get delivery items by deliveryItemId failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
   //end auto complete
@@ -285,7 +285,7 @@ export const deliveryScheduleService = {
     } catch (error) {
       console.error("❌ get schedule delivery failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -305,7 +305,7 @@ export const deliveryScheduleService = {
     } catch (error) {
       console.error("❌ get schedule delivery failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -324,7 +324,7 @@ export const deliveryScheduleService = {
     } catch (error) {
       console.error("❌ Export Excel error:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -342,7 +342,7 @@ export const deliveryScheduleService = {
     } catch (error) {
       console.error("❌ Get request prepare goods failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -421,7 +421,7 @@ export const deliveryScheduleService = {
     } catch (error) {
       console.error("❌ request prepare goods failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -446,7 +446,7 @@ export const deliveryScheduleService = {
     } catch (error) {
       console.error("❌ update license plate failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -462,7 +462,7 @@ export const deliveryScheduleService = {
     } catch (error) {
       console.error("❌Lỗi khi gửi socket:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

@@ -3,14 +3,22 @@ export class AppError extends Error {
   public readonly status: "fail" | "error";
   public readonly isOperational: boolean;
   public readonly errorCode?: string;
+  public readonly cause?: unknown;
 
-  constructor(message: string, statusCode: number, errorCode?: string, isOperational = true) {
+  constructor(
+    message: string,
+    statusCode: number,
+    errorCode?: string,
+    isOperational = true,
+    cause?: unknown,
+  ) {
     super(message);
 
     this.statusCode = statusCode;
     this.status = statusCode >= 500 ? "error" : "fail";
     this.isOperational = isOperational;
     this.errorCode = errorCode;
+    this.cause = cause;
 
     Object.setPrototypeOf(this, new.target.prototype);
 
@@ -52,7 +60,29 @@ export class AppError extends Error {
     return new AppError(message, 409, errorCode);
   }
 
-  static ServerError(message = "Server error", errorCode?: string) {
-    return new AppError(message, 500, errorCode, false);
+  static ServerError(
+    messageOrError: string | unknown = "Server error",
+    errorCode?: string,
+    cause?: unknown,
+  ) {
+    if (messageOrError instanceof Error) {
+      return new AppError(
+        messageOrError.message || "Server error",
+        500,
+        errorCode ?? (messageOrError as any).code,
+        false,
+        messageOrError,
+      );
+    }
+
+    if (typeof messageOrError === "string") {
+      return new AppError(messageOrError, 500, errorCode, false, cause);
+    }
+
+    const fallbackMsg =
+      typeof (messageOrError as any)?.message === "string"
+        ? (messageOrError as any).message
+        : "Server error";
+    return new AppError(fallbackMsg, 500, errorCode, false, messageOrError);
   }
 }

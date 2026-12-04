@@ -80,7 +80,7 @@ export const reportPlanningService = {
     } catch (error) {
       console.error("get all reportPaper failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -174,7 +174,7 @@ export const reportPlanningService = {
     } catch (error) {
       console.error(`Failed to get report paper by ${field}:`, error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -218,7 +218,7 @@ export const reportPlanningService = {
     } catch (error) {
       console.error("get all reportBox failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -307,7 +307,7 @@ export const reportPlanningService = {
     } catch (error) {
       console.error(`Failed to get report paper by ${field}:`, error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -361,7 +361,7 @@ export const reportPlanningService = {
     } catch (error) {
       console.error("Export Excel error:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -411,7 +411,7 @@ export const reportPlanningService = {
     } catch (error) {
       console.error("Export Excel error:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

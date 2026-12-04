@@ -69,7 +69,7 @@ export const orderService = {
     } catch (error) {
       console.error("Error get order acceptted:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -109,7 +109,7 @@ export const orderService = {
     } catch (error) {
       console.error("Error in getOrderPendingAndReject:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -161,7 +161,7 @@ export const orderService = {
     } catch (error) {
       console.error(`❌ Failed to get orders by ${field}:`, error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -178,7 +178,23 @@ export const orderService = {
     } catch (error) {
       console.error("Error in getOrderIdRaw:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
+    }
+  },
+
+  getPendingOrdersByCustomer: async (customerId: string) => {
+    try {
+      const trimmedId = customerId?.trim();
+      if (!trimmedId) {
+        return { message: "No pending orders found", data: [] };
+      }
+
+      const data = await orderRepository.getPendingOrdersByCustomer(trimmedId);
+      return { message: "Get pending orders by customer successfully", data };
+    } catch (error) {
+      console.error("Error in getPendingOrdersByCustomer:", error);
+      if (error instanceof AppError) throw error;
+      throw AppError.ServerError(error);
     }
   },
 
@@ -194,7 +210,7 @@ export const orderService = {
     } catch (error) {
       console.error("Error in getOrderAutocomplete:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -271,7 +287,7 @@ export const orderService = {
           } catch (error) {
             console.error("Error creating related data:", error);
             if (error instanceof AppError) throw error;
-            throw AppError.ServerError();
+            throw AppError.ServerError(error);
           }
         }
 
@@ -294,7 +310,7 @@ export const orderService = {
     } catch (error) {
       console.error("Error in getOrderPendingAndReject:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -390,7 +406,7 @@ export const orderService = {
     } catch (error) {
       console.error("Error in getOrderPendingAndReject:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -420,7 +436,7 @@ export const orderService = {
     } catch (error) {
       console.error("Error in getOrderPendingAndReject:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -440,7 +456,7 @@ export const orderService = {
       return { message: "Successfully retrieved master data for structure", data: papers };
     } catch (error) {
       console.error("get master data for structure failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

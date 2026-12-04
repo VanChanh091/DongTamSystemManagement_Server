@@ -77,7 +77,7 @@ export const qcSubmitService = {
       });
     } catch (error) {
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

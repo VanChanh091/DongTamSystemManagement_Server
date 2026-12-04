@@ -233,7 +233,7 @@ export const statisticRevenueService = {
       };
     } catch (error) {
       console.error("Error getting daily revenue report:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -407,7 +407,7 @@ export const statisticRevenueService = {
       return reportData;
     } catch (error) {
       console.error("Error getting monthly revenue report:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -624,7 +624,7 @@ export const statisticRevenueService = {
     } catch (error) {
       console.error("Error getting multi-year revenue report:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

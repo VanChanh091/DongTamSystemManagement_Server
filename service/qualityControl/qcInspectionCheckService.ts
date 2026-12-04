@@ -74,7 +74,7 @@ export const qcInspectionService = {
       return responseData;
     } catch (error) {
       console.error("get all Qc Inspection Paper failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -134,7 +134,7 @@ export const qcInspectionService = {
       };
     } catch (error) {
       console.error("Failed to get Qc Inspection Paper by field:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -148,7 +148,7 @@ export const qcInspectionService = {
       return { message: "get inspection paper errors successfully", data: inspectionPaper };
     } catch (error) {
       console.error("get inspection paper errors failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -259,7 +259,7 @@ export const qcInspectionService = {
     } catch (error) {
       console.error("Error checking inspection paper:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -362,7 +362,7 @@ export const qcInspectionService = {
     } catch (error) {
       console.error("Error summing errors in inspection:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -410,7 +410,7 @@ export const qcInspectionService = {
       return responseData;
     } catch (error) {
       console.error("get all Qc Inspection Box failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -470,7 +470,7 @@ export const qcInspectionService = {
       };
     } catch (error) {
       console.error("Failed to get Qc Inspection Box by field:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -495,7 +495,7 @@ export const qcInspectionService = {
       return { message: "get inspection box errors successfully", data: inspectionBox };
     } catch (error) {
       console.error("get inspection box errors failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -596,7 +596,7 @@ export const qcInspectionService = {
     } catch (error) {
       console.error("Error checking inspection box:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

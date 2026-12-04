@@ -17,6 +17,19 @@ import { PlanningBoxTime } from "../../models/planning/planningBoxMachineTime";
 import { meiliTransformer } from "../../assets/configs/meilisearch/meiliTransformer";
 import { planningPaperRepository } from "../../repository/planning/planningPaperRepository";
 
+const sortPlanningEstimates = (plannings: any[]) => {
+  return [...plannings].sort((a, b) => {
+    const nameA = (a.Order?.Customer?.customerName ?? "").toString();
+    const nameB = (b.Order?.Customer?.customerName ?? "").toString();
+    const nameCompare = nameA.localeCompare(nameB, "vi");
+    if (nameCompare !== 0) return nameCompare;
+
+    const sortA = Number(a.Order?.orderSortValue ?? 0);
+    const sortB = Number(b.Order?.orderSortValue ?? 0);
+    return sortA - sortB;
+  });
+};
+
 export const deliveryEstimateService = {
   getPlanningEstimateTime: async ({
     page = 1,
@@ -70,14 +83,16 @@ export const deliveryEstimateService = {
         estimateTime,
       });
 
+      const sorted = sortPlanningEstimates(filtered);
+
       //PAGING DATA
-      const totalPlannings = filtered.length;
+      const totalPlannings = sorted.length;
       const totalPages = Math.ceil(totalPlannings / pageSize);
 
       const startIndex = (page - 1) * pageSize;
       const endIndex = startIndex + pageSize;
 
-      const pageData = filtered.slice(startIndex, endIndex);
+      const pageData = sorted.slice(startIndex, endIndex);
 
       const responseData = {
         message: "get all data paper from db",
@@ -92,7 +107,7 @@ export const deliveryEstimateService = {
       return responseData;
     } catch (error) {
       console.error("❌ get planning estimate time failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -170,11 +185,13 @@ export const deliveryEstimateService = {
         .map((id) => filtered.find((p) => p.planningId === id))
         .filter(Boolean);
 
-      const finalData = data.map((p: any) => {
-        const plain = typeof p.get === "function" ? p.get({ plain: true }) : p;
-        delete plain.PlanningBox;
-        return plain;
-      });
+      const finalData = sortPlanningEstimates(
+        data.map((p: any) => {
+          const plain = typeof p.get === "function" ? p.get({ plain: true }) : p;
+          delete plain.PlanningBox;
+          return plain;
+        }),
+      );
 
       return {
         message: `Search by ${field} from Meilisearch & DB`,
@@ -186,7 +203,7 @@ export const deliveryEstimateService = {
     } catch (error) {
       console.error(`Failed to get planning estimate by ${field}`, error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -338,7 +355,7 @@ export const deliveryEstimateService = {
     } catch (error) {
       console.error("❌ confirm ready delivery planning failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -499,7 +516,7 @@ export const deliveryEstimateService = {
     } catch (error) {
       console.error("❌ Close planning failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

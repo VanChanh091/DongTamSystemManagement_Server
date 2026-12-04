@@ -6,7 +6,7 @@ import { Request, Response } from "express";
 import { meiliService } from "../system/meiliService";
 import { AppError } from "../../utils/appError";
 import { Order } from "../../models/order/order";
-import { MEILI_INDEX } from "../../assets/labelFields";
+import { isRollPaperMachine, MEILI_INDEX } from "../../assets/labelFields";
 import { CacheKey } from "../../utils/helper/cache/cacheKey";
 import { normalizeVN } from "../../utils/helper/normalizeVN";
 import { MachinePaper } from "../../models/admin/machine/machinePaper";
@@ -81,7 +81,7 @@ export const planningPaperService = {
     } catch (error) {
       console.error("❌ get planning paper by machine failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -96,7 +96,7 @@ export const planningPaperService = {
       return allPlannings;
     } catch (error) {
       console.error("Error fetching planning by machine:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -194,7 +194,7 @@ export const planningPaperService = {
     } catch (error) {
       console.error(`Failed to get planning paper by ${field}`, error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -215,10 +215,24 @@ export const planningPaperService = {
           throw AppError.BadRequest(`Invalid machine: ${newMachine}`, "INVALID_MACHINE");
         }
 
-        const plannings = await planningPaperRepository.getPapersById({ planningIds, transaction });
+        const plannings = await planningPaperRepository.getPapersById({
+          planningIds,
+          options: { include: [{ model: Order, attributes: ["flute"] }] },
+          transaction,
+        });
 
         if (plannings.length === 0) {
           throw AppError.NotFound("planning not found", "PLANNING_NOT_FOUND");
+        }
+
+        const hasOneLayer = plannings.some((p) =>
+          (p.Order?.flute ?? "").trim().startsWith("1"),
+        );
+        if (hasOneLayer && !isRollPaperMachine(targetMachine)) {
+          throw AppError.BadRequest(
+            "Đơn 1 lớp chỉ được chạy ở Máy Quấn Cuồn",
+            "INVALID_MACHINE_FOR_FLUTE",
+          );
         }
 
         for (const planning of plannings) {
@@ -246,7 +260,7 @@ export const planningPaperService = {
     } catch (error) {
       console.error("❌ change machine failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -578,7 +592,7 @@ export const planningPaperService = {
     } catch (error) {
       console.log("error pause or accept planning", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -647,7 +661,7 @@ export const planningPaperService = {
     } catch (error) {
       console.log("Error in updateIndex_TimeRunning:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -664,7 +678,7 @@ export const planningPaperService = {
     } catch (error) {
       console.log("Error in addNoteToPlanning:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -702,7 +716,7 @@ export const planningPaperService = {
     } catch (error) {
       console.error("❌Lỗi khi gửi socket:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -733,7 +747,7 @@ export const planningPaperService = {
     } catch (error) {
       console.error("Error create inventory:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

@@ -91,7 +91,7 @@ export const OrderServiceNotification = {
     } catch (error) {
       console.error("Error in request change info order:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

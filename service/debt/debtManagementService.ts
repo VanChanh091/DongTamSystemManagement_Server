@@ -89,7 +89,7 @@ export const debtManagementService = {
     } catch (error) {
       console.error("Error in getCustomerDebtSummary:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -151,7 +151,7 @@ export const debtManagementService = {
     } catch (error) {
       console.error("Error occurred while closing debt for single customer:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -216,7 +216,7 @@ export const debtManagementService = {
     } catch (error) {
       console.error("Error in process auto debt closing:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -373,7 +373,7 @@ export const debtManagementService = {
     } catch (error) {
       console.error("Error occurred while processing customer payment:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -451,7 +451,7 @@ export const debtManagementService = {
     } catch (error) {
       console.error("Error occurred while importing payment amounts from Excel:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -492,7 +492,7 @@ export const debtManagementService = {
     } catch (error) {
       console.error("Error occurred while writing off debt:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

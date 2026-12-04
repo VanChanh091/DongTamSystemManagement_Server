@@ -110,7 +110,6 @@ export const orderApprovalReasonOtpTemplate = ({
   debtLimit,
   paymentTermDays,
   approvedDeposit,
-  requiredDeposit,
   hasCredit,
   otp,
 }: {
@@ -123,7 +122,6 @@ export const orderApprovalReasonOtpTemplate = ({
   debtLimit: number;
   paymentTermDays: number;
   approvedDeposit: number;
-  requiredDeposit: number;
   hasCredit: boolean;
   otp: number;
 }): string => {
@@ -140,7 +138,7 @@ export const orderApprovalReasonOtpTemplate = ({
       ].join("\n")
     : [
         `💰 <b>Đơn (VAT):</b> ${formatVnd(orderPrice)}`,
-        `💵 <b>Cọc đã duyệt:</b> ${formatVnd(approvedDeposit)} / ${formatVnd(requiredDeposit)} (30%)`,
+        `💵 <b>Cọc đã duyệt:</b> ${formatVnd(approvedDeposit)}`,
         `⚠️ <b>Lý do:</b> ${escapeHtml(reasonSummary)}`,
       ].join("\n");
 

@@ -59,7 +59,7 @@ export const planningBoxService = {
     } catch (error) {
       console.error("❌ get planning box failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -183,7 +183,7 @@ export const planningBoxService = {
     } catch (error) {
       console.error(`Failed to get customers by ${field}`, error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -338,7 +338,7 @@ export const planningBoxService = {
     } catch (error) {
       console.error("❌ accept lack qty failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -423,7 +423,7 @@ export const planningBoxService = {
     } catch (error) {
       console.error("❌ update index & time running failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

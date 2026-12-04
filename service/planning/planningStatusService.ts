@@ -76,7 +76,7 @@ export const planningStatusService = {
       return { message: "get order accept successfully", data: result };
     } catch (error) {
       console.error("❌ get all order accept failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -112,7 +112,7 @@ export const planningStatusService = {
     } catch (error) {
       console.error(`Failed to get orders by ${field}:`, error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -125,6 +125,14 @@ export const planningStatusService = {
         const { chooseMachine, runningPlan, ghepKho } = planningData;
         if (!chooseMachine?.trim()) {
           throw AppError.BadRequest("chooseMachine is required", "INVALID_MACHINE");
+        }
+
+        const isOneLayer = (order.flute ?? "").trim().startsWith("1");
+        if (isOneLayer && !isRollPaperMachine(chooseMachine)) {
+          throw AppError.BadRequest(
+            "Đơn 1 lớp chỉ được chạy ở Máy Quấn Cuồn",
+            "INVALID_MACHINE_FOR_FLUTE",
+          );
         }
 
         // Lấy thông số định mức và hệ số sóng cho máy đã chọn
@@ -227,7 +235,7 @@ export const planningStatusService = {
     } catch (error) {
       console.error("planningOrder error:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -321,7 +329,7 @@ export const planningStatusService = {
     } catch (error) {
       console.error("back order failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -370,7 +378,7 @@ export const planningStatusService = {
       return responseData;
     } catch (error) {
       console.error("Error fetching planning stop:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -424,7 +432,7 @@ export const planningStatusService = {
     } catch (error) {
       console.error("error to cancel or continue planning stop:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

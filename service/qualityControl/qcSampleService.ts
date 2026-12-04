@@ -13,7 +13,7 @@ export const qcSampleService = {
       return { message: `get QC Result successfully`, data };
     } catch (error) {
       console.error("get all Qc Result failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -115,7 +115,7 @@ export const qcSampleService = {
     } catch (error) {
       console.error("create Qc Sample Result failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -202,7 +202,7 @@ export const qcSampleService = {
     } catch (error) {
       console.error("update Qc Result failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

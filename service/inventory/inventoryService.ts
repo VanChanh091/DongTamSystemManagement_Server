@@ -66,7 +66,7 @@ export const inventoryService = {
       return responseData;
     } catch (error) {
       console.error("Failed to get inventory:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -125,7 +125,7 @@ export const inventoryService = {
       };
     } catch (error) {
       console.error("Failed to get inventory:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -149,7 +149,7 @@ export const inventoryService = {
     } catch (error) {
       console.error("Failed to create inventory:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -342,7 +342,7 @@ export const inventoryService = {
     } catch (error) {
       console.log("err to transfer qty: ", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -447,7 +447,7 @@ export const inventoryService = {
     } catch (error) {
       console.log("err to transfer qty to liquidation inventory: ", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -495,7 +495,7 @@ export const inventoryService = {
     } catch (error) {
       console.log("err to transfer qty to liquidation inventory: ", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -529,7 +529,7 @@ export const inventoryService = {
     } catch (error) {
       console.error("Error create inventory:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

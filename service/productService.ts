@@ -82,7 +82,7 @@ export const productService = {
       return responseData;
     } catch (error) {
       console.error("❌ get all product failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -111,7 +111,7 @@ export const productService = {
     } catch (error) {
       console.error(`❌ Failed to get product by ${field}:`, error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -165,7 +165,7 @@ export const productService = {
     } catch (error) {
       console.error("❌ add product failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -204,7 +204,7 @@ export const productService = {
     } catch (error) {
       console.error("❌ Update product error:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -222,7 +222,7 @@ export const productService = {
     } catch (error) {
       console.error("❌ sync product failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -266,7 +266,7 @@ export const productService = {
     } catch (error) {
       console.error("❌ Delete product error:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -298,7 +298,7 @@ export const productService = {
       });
     } catch (error) {
       console.error("❌ Export Excel error:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

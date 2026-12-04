@@ -18,7 +18,7 @@ export const deliveryRequestService = {
       return { message: "get delivery request successfully", data: request };
     } catch (error) {
       console.error("❌ get delivery request failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -59,7 +59,7 @@ export const deliveryRequestService = {
       };
     } catch (error) {
       console.error("❌ get delivery request failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -78,7 +78,7 @@ export const deliveryRequestService = {
     } catch (error) {
       console.error("❌ get delivery plan detail for edit:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -218,7 +218,7 @@ export const deliveryRequestService = {
     } catch (error) {
       console.error("❌ Sync delivery plan failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -256,7 +256,7 @@ export const deliveryRequestService = {
     } catch (error) {
       console.error("❌ confirm delivery planning failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -309,7 +309,7 @@ export const deliveryRequestService = {
     } catch (error) {
       console.error("❌ Back delivery request to planning failed:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

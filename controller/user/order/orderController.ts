@@ -17,6 +17,21 @@ export const getOrderIdRaw = async (req: Request, res: Response, next: NextFunct
   }
 };
 
+export const getPendingOrdersByCustomer = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  const { customerId } = req.query as { customerId?: string };
+
+  try {
+    const response = await orderService.getPendingOrdersByCustomer(customerId || "");
+    return res.status(200).json(response);
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const getOrderDetail = async (req: Request, res: Response, next: NextFunction) => {
   const { orderId } = req.query as { orderId: string };
 

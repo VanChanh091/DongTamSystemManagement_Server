@@ -84,6 +84,14 @@ export const orderRepository = {
     });
   },
 
+  getPendingOrdersByCustomer: async (customerId: string) => {
+    return await Order.findAll({
+      where: { customerId, status: "pending" },
+      attributes: ["orderId", "totalPriceVAT"],
+      order: [["createdAt", "DESC"]],
+    });
+  },
+
   getOrderDetail: async (orderId: string) => {
     return await Order.findOne({
       where: { orderId },

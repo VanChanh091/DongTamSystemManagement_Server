@@ -10,10 +10,7 @@ import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { NotificationModel } from "../../models/notification/notification";
 import { CrudHelper } from "../../repository/helper/crud.helper.repository";
 import { sendTelegramAlertOtp } from "../../utils/telegram/telegramSendAlert";
-import {
-  DebtDeductionRequest,
-  DebtRequestType,
-} from "../../models/debt/debtDeductionRequest";
+import { DebtDeductionRequest, DebtRequestType } from "../../models/debt/debtDeductionRequest";
 import { PaymentAllocation } from "../../models/warehouse/payment/paymentAllocation";
 import { UserNotifications } from "../../models/notification/userNotifications";
 import { debtDeductionRepository } from "../../repository/debt/debtDeductionRepository";
@@ -120,7 +117,7 @@ export const debtDeductionService = {
     } catch (error) {
       console.error("Error in getRequests:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -233,7 +230,7 @@ export const debtDeductionService = {
     } catch (error) {
       console.error("Error in createRequest:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -334,7 +331,7 @@ export const debtDeductionService = {
     } catch (error) {
       console.error("Error in updateRequest:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -372,7 +369,7 @@ export const debtDeductionService = {
     } catch (error) {
       console.error("Error in deleteRequest:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -566,7 +563,7 @@ export const debtDeductionService = {
     } catch (error) {
       console.error("Error in updateRequestStatus:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -640,7 +637,7 @@ export const debtDeductionService = {
     } catch (error) {
       console.error("Error in requestUrgentOtp:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -723,7 +720,7 @@ export const debtDeductionService = {
     } catch (error) {
       console.error("Error in verifyUrgentOtpAndApprove:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -765,10 +762,7 @@ export const debtDeductionService = {
         if (request.status === "pending") {
           const isOwner = request.userId === currentUser.userId;
           if (!isAdminOrAccountant && !isManagerSale && !isOwner) {
-            throw AppError.Forbidden(
-              "Bạn không có quyền hủy phiếu cọc này",
-              "FORBIDDEN_ACTION",
-            );
+            throw AppError.Forbidden("Bạn không có quyền hủy phiếu cọc này", "FORBIDDEN_ACTION");
           }
         } else if (request.status === "approved") {
           if (!isAdminOrAccountant) {
@@ -791,9 +785,8 @@ export const debtDeductionService = {
         }
 
         request.status = "cancelled";
-        if (reason?.trim()) {
-          request.rejectReason = reason.trim();
-        }
+
+        if (reason?.trim()) request.rejectReason = reason.trim();
         await request.save({ transaction });
 
         return {
@@ -804,7 +797,7 @@ export const debtDeductionService = {
     } catch (error) {
       console.error("Error in cancelDepositRequest:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -850,7 +843,7 @@ export const debtDeductionService = {
     } catch (error) {
       console.error("Export Excel error:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };
@@ -935,7 +928,7 @@ const notifySaleManagersDepositApproved = async ({
     if (saleManagers.length === 0) return;
 
     const notif = await NotificationModel.create({
-      title: `Đơn hàng ${orderId} đã được Kế toán xác nhận cọc ${amountRequested.toLocaleString()}đ`,
+      title: `Đơn hàng ${orderId} đã được xác nhận tiền cọc`,
       type: RequestType.ORDER_DEPOSIT_APPROVED,
       targetType: "user",
       senderId: sender.userId,

@@ -24,7 +24,7 @@ export const paymentAllocationService = {
     } catch (error) {
       console.error("get outbound allocation history failed", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 

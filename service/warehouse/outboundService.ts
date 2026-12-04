@@ -93,7 +93,7 @@ export const outboundService = {
       return responseData;
     } catch (error) {
       console.error("Failed to get all outbound history:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -113,7 +113,7 @@ export const outboundService = {
       return { message: "get outbound detail successfully", data: details };
     } catch (error) {
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -215,7 +215,7 @@ export const outboundService = {
       };
     } catch (error) {
       console.error(`Failed to get outbound history by ${field}:`, error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -227,7 +227,7 @@ export const outboundService = {
       return { message: "Get orderId suggestions successfully", data: orders };
     } catch (error) {
       console.error("Error search orderIds:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -250,7 +250,7 @@ export const outboundService = {
       };
     } catch (error) {
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -534,7 +534,7 @@ export const outboundService = {
     } catch (error) {
       console.log("err to create outbound: ", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -782,7 +782,7 @@ export const outboundService = {
     } catch (error) {
       console.log("err to update outbound: ", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -919,7 +919,7 @@ export const outboundService = {
     } catch (error) {
       console.log("err to delete outbound: ", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -929,7 +929,7 @@ export const outboundService = {
     } catch (error) {
       console.error("Error export file outbound:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -1002,7 +1002,7 @@ export const outboundService = {
     } catch (error) {
       console.error("Error export Excel outbound detail:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };
@@ -1061,7 +1061,7 @@ const syncDataOutbound = async (
     }
   } catch (error) {
     console.log("err to sync data outbound: ", error);
-    throw AppError.ServerError();
+    throw AppError.ServerError(error);
   }
 };
 

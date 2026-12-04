@@ -1,6 +1,9 @@
 import { PaymentType } from "../../models/customer/customerPayment";
 import { AppError } from "../appError";
 
+export const getManagerCreditLimitThreshold = (): number =>
+  Number(process.env.MANAGER_CREDIT_LIMIT_THRESHOLD) || 50_000_000;
+
 export interface NormalizedPaymentConfig {
   debtLimit: number;
   paymentType: PaymentType;

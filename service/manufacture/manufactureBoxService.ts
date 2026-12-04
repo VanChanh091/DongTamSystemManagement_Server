@@ -94,7 +94,7 @@ export const manuBoxService = {
     } catch (error) {
       console.error("Failed to get planning box", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -255,7 +255,7 @@ export const manuBoxService = {
     } catch (error) {
       console.error("Error add Report Production:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -361,7 +361,7 @@ export const manuBoxService = {
     } catch (error) {
       console.error("Error update Report box:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -399,7 +399,7 @@ export const manuBoxService = {
     } catch (error) {
       console.error("Error update meilisearch for box:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -482,7 +482,7 @@ export const manuBoxService = {
     } catch (error) {
       console.error("Error confirming producing box:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -521,7 +521,7 @@ export const manuBoxService = {
     } catch (error) {
       console.error("Error confirming producing box:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -579,7 +579,7 @@ export const manuBoxService = {
     } catch (error) {
       console.error("Error confirming fixed error:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

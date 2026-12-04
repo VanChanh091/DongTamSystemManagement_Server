@@ -56,7 +56,7 @@ export const paperRequirementService = {
       return responseData;
     } catch (error) {
       console.error("❌ get paper requirements failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -119,7 +119,7 @@ export const paperRequirementService = {
     } catch (error) {
       console.error(`Failed to get paper requirements by ${field}`, error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -133,7 +133,7 @@ export const paperRequirementService = {
       return { message: "Get layers by requirementId successfully", data: layers };
     } catch (error) {
       console.error("❌ get layers by requirement id failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -160,7 +160,7 @@ export const paperRequirementService = {
       };
     } catch (error) {
       console.error("❌ calculate summary by ghepKho failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 };

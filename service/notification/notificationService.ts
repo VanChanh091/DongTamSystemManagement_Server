@@ -27,7 +27,7 @@ export const notificationService = {
       return { message: "Lấy thông báo thành công.", data: formattedData };
     } catch (error) {
       console.error("❌ Get my notifications failed:", error);
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 
@@ -85,7 +85,7 @@ export const notificationService = {
     } catch (error) {
       console.error("Error in confirm request change info order:", error);
       if (error instanceof AppError) throw error;
-      throw AppError.ServerError();
+      throw AppError.ServerError(error);
     }
   },
 

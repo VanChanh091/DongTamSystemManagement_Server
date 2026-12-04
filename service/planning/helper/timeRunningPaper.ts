@@ -101,7 +101,7 @@ export const calculateTimeRunning = async ({
     return updated;
   } catch (error) {
     if (error instanceof AppError) throw error;
-    throw AppError.ServerError("Failed to calculate time running");
+    throw AppError.ServerError("Failed to calculate time running", undefined, error);
   }
 };
 
@@ -292,7 +292,7 @@ const calculateTimeForOnePlanning = async ({
     return { result, nextTime: result.nextTime, nextDay: result.nextDay, ghepKho };
   } catch (error) {
     if (error instanceof AppError) throw error;
-    throw AppError.ServerError();
+    throw AppError.ServerError(error);
   }
 };
 
