@@ -4,6 +4,9 @@ import { OutboundHistory } from "../../models/warehouse/outbound/outboundHistory
 import { Customer } from "../../models/customer/customer";
 import { PaymentAllocation } from "../../models/warehouse/payment/paymentAllocation";
 import { DebtDeductionRequest } from "../../models/debt/debtDeductionRequest";
+import { Order } from "../../models/order/order";
+import { Inventory } from "../../models/warehouse/inventory/inventory";
+import { extractOrderGroupPrefix } from "../../utils/helper/modelHelper/orderHelpers";
 import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
 
 export const debtRepository = {
@@ -221,42 +224,145 @@ export const debtRepository = {
     return new Set((rows as any[]).map((r) => r.customerId));
   },
 
-  getApprovedDepositByOrderId: async (
-    orderId: string,
+  getCustomersPendingOutboundDebt: async (
+    customerIds: string[],
     transaction?: Transaction,
-  ): Promise<number> => {
-    const total = await DebtDeductionRequest.sum("amountRequested", {
+  ): Promise<Map<string, number>> => {
+    const map = new Map<string, number>();
+    if (customerIds.length === 0) return map;
+
+    const approvedOrders = await Order.findAll({
       where: {
-        orderId,
-        requestType: "ORDER_DEPOSIT",
-        status: "approved",
+        customerId: { [Op.in]: customerIds },
+        status: { [Op.in]: ["accept", "planning", "completed"] },
       },
+      attributes: ["customerId", "quantityCustomer", "totalPriceVAT"],
+      include: [
+        {
+          model: Inventory,
+          attributes: ["totalQtyOutbound"],
+          required: false,
+        },
+      ],
       transaction,
     });
-    return Math.round(Number(total || 0));
+
+    for (const order of approvedOrders as any[]) {
+      const qtyCustomer = Number(order.quantityCustomer || 0);
+      const totalPriceVAT = Number(order.totalPriceVAT || 0);
+      const exportedQty = Number(order.Inventory?.totalQtyOutbound || 0);
+
+      let unexportedValue = 0;
+      if (qtyCustomer > 0) {
+        const remainingRatio = Math.max(0, (qtyCustomer - exportedQty) / qtyCustomer);
+        unexportedValue = totalPriceVAT * remainingRatio;
+      } else if (exportedQty <= 0) {
+        unexportedValue = totalPriceVAT;
+      }
+
+      if (unexportedValue > 0) {
+        map.set(order.customerId, (map.get(order.customerId) || 0) + unexportedValue);
+      }
+    }
+
+    for (const [custId, val] of map.entries()) {
+      map.set(custId, Math.round(val));
+    }
+    return map;
   },
 
-  getApprovedDepositsByOrderIds: async (orderIds: string[]): Promise<Map<string, number>> => {
+  getCustomerPendingOutboundDebt: async (
+    customerId: string,
+    transaction?: Transaction,
+  ): Promise<number> => {
+    const map = await debtRepository.getCustomersPendingOutboundDebt([customerId], transaction);
+    return map.get(customerId) || 0;
+  },
+
+  getGroupTotalsByOrderGroups: async (
+    groupPrefixes: string[],
+    transaction?: Transaction,
+  ): Promise<Map<string, { totalPriceVAT: number; itemCount: number }>> => {
+    const map = new Map<string, { totalPriceVAT: number; itemCount: number }>();
+    const uniquePrefixes = [...new Set(groupPrefixes.map(extractOrderGroupPrefix).filter(Boolean))];
+    if (uniquePrefixes.length === 0) return map;
+
+    const orders = await Order.findAll({
+      where: {
+        [Op.or]: uniquePrefixes.map((prefix) => ({ orderId: { [Op.like]: `${prefix}%` } })),
+        status: { [Op.notIn]: ["reject", "stop"] },
+      },
+      attributes: ["orderId", "totalPriceVAT"],
+      raw: true,
+      transaction,
+    });
+
+    const prefixSet = new Set(uniquePrefixes);
+    for (const row of orders as any[]) {
+      const prefix = extractOrderGroupPrefix(row.orderId);
+      if (!prefixSet.has(prefix)) continue;
+
+      const current = map.get(prefix) ?? { totalPriceVAT: 0, itemCount: 0 };
+      current.totalPriceVAT += Number(row.totalPriceVAT || 0);
+      current.itemCount += 1;
+      map.set(prefix, current);
+    }
+
+    for (const [prefix, group] of map.entries()) {
+      map.set(prefix, {
+        totalPriceVAT: Math.round(group.totalPriceVAT),
+        itemCount: group.itemCount,
+      });
+    }
+    return map;
+  },
+
+  getGroupTotalByOrderGroup: async (
+    groupPrefix: string,
+    transaction?: Transaction,
+  ): Promise<{ totalPriceVAT: number; itemCount: number }> => {
+    const normalized = extractOrderGroupPrefix(groupPrefix);
+    const map = await debtRepository.getGroupTotalsByOrderGroups([normalized], transaction);
+    return map.get(normalized) ?? { totalPriceVAT: 0, itemCount: 0 };
+  },
+
+  getApprovedDepositsByOrderGroups: async (
+    groupPrefixes: string[],
+    transaction?: Transaction,
+  ): Promise<Map<string, number>> => {
     const map = new Map<string, number>();
-    if (orderIds.length === 0) return map;
+    const uniquePrefixes = [...new Set(groupPrefixes.map(extractOrderGroupPrefix).filter(Boolean))];
+    if (uniquePrefixes.length === 0) return map;
 
     const rows = await DebtDeductionRequest.findAll({
       attributes: [
-        "orderId",
+        "orderGroupCode",
         [Sequelize.fn("SUM", Sequelize.col("amountRequested")), "totalDeposit"],
       ],
       where: {
-        orderId: { [Op.in]: orderIds },
+        orderGroupCode: { [Op.in]: uniquePrefixes },
         requestType: "ORDER_DEPOSIT",
         status: "approved",
       },
-      group: ["orderId"],
+      group: ["orderGroupCode"],
       raw: true,
+      transaction,
     });
 
     for (const r of rows as any[]) {
-      if (r.orderId) map.set(r.orderId, Math.round(Number(r.totalDeposit || 0)));
+      if (r.orderGroupCode) {
+        map.set(r.orderGroupCode, Math.round(Number(r.totalDeposit || 0)));
+      }
     }
     return map;
+  },
+
+  getApprovedDepositByOrderGroup: async (
+    groupPrefix: string,
+    transaction?: Transaction,
+  ): Promise<number> => {
+    const normalized = extractOrderGroupPrefix(groupPrefix);
+    const map = await debtRepository.getApprovedDepositsByOrderGroups([normalized], transaction);
+    return map.get(normalized) || 0;
   },
 };

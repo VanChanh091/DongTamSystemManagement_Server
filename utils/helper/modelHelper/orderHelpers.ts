@@ -268,3 +268,14 @@ export const getOrderByStatus = async ({
   const rows = await Order.findAll(queryOptions);
   return { data: rows };
 };
+
+/**
+ * Cắt phần prefix đơn tổng (vd: "100/26/11/D001" -> "100/26/11/D").
+ */
+export const extractOrderGroupPrefix = (orderId: string): string => {
+  const trimmed = (orderId || "").trim();
+  if (!trimmed) return "";
+  const match = trimmed.match(/^(.+\/D)\d*$/);
+  if (match) return match[1];
+  return trimmed.replace(/\d{3}$/, "");
+};

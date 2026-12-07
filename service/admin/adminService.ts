@@ -20,9 +20,11 @@ import { adminRepository } from "../../repository/admin/adminRepository";
 import { NotificationModel } from "../../models/notification/notification";
 import { CrudHelper } from "../../repository/helper/crud.helper.repository";
 import { sendTelegramAlertOtp } from "../../utils/telegram/telegramSendAlert";
+import { getMinDepositRate } from "../../utils/helper/paymentConfigValidator";
 import { UserNotifications } from "../../models/notification/userNotifications";
 import { inventoryRepository } from "../../repository/warehouse/inventoryRepository";
 import { meiliTransformer } from "../../assets/configs/meilisearch/meiliTransformer";
+import { extractOrderGroupPrefix } from "../../utils/helper/modelHelper/orderHelpers";
 import { orderApprovalReasonOtpTemplate } from "../../utils/telegram/telegramTemplates";
 import { REQUEST_CONFIG, RequestAction, RequestType } from "../notification/requestType";
 import { evaluateOrderApprovalRules } from "../../utils/helper/modelHelper/orderApprovalHelper";
@@ -134,34 +136,54 @@ export const adminService = {
       }
 
       const customerIds = [...new Set(orders.map((o) => o.customerId).filter(Boolean))];
-      const orderIds = orders.map((o) => o.orderId).filter(Boolean);
+      const groupPrefixes = [
+        ...new Set(orders.map((o) => extractOrderGroupPrefix(o.orderId)).filter(Boolean)),
+      ];
+      const minDepositRate = getMinDepositRate();
 
-      const [debtMap, overdueCustomerSet, depositMap] = await Promise.all([
-        customerIds.length
-          ? debtRepository.getCustomersCurrentDebt(customerIds)
-          : new Map<string, number>(),
-        customerIds.length ? debtRepository.getOverdueCustomerIds(customerIds) : new Set<string>(),
-        orderIds.length
-          ? debtRepository.getApprovedDepositsByOrderIds(orderIds)
-          : new Map<string, number>(),
-      ]);
+      const [debtMap, pendingOutboundDebtMap, overdueCustomerSet, groupTotalsMap, depositMap] =
+        await Promise.all([
+          customerIds.length
+            ? debtRepository.getCustomersCurrentDebt(customerIds)
+            : new Map<string, number>(),
+          customerIds.length
+            ? debtRepository.getCustomersPendingOutboundDebt(customerIds)
+            : new Map<string, number>(),
+          customerIds.length
+            ? debtRepository.getOverdueCustomerIds(customerIds)
+            : new Set<string>(),
+          groupPrefixes.length
+            ? debtRepository.getGroupTotalsByOrderGroups(groupPrefixes)
+            : new Map<string, { totalPriceVAT: number; itemCount: number }>(),
+          groupPrefixes.length
+            ? debtRepository.getApprovedDepositsByOrderGroups(groupPrefixes)
+            : new Map<string, number>(),
+        ]);
 
-      const data = orders.map((order) => ({
-        ...order.toJSON(),
-        Customer: order.Customer
-          ? {
-              ...order.Customer.toJSON(),
-              payment: order.Customer.payment
-                ? {
-                    ...order.Customer.payment.toJSON(),
-                    debtCurrent: Math.round(debtMap.get(order.customerId) ?? 0),
-                  }
-                : null,
-            }
-          : null,
-        approvedDeposit: depositMap.get(order.orderId) ?? 0,
-        hasOverdueDebt: overdueCustomerSet.has(order.customerId),
-      }));
+      const data = orders.map((order) => {
+        const prefix = extractOrderGroupPrefix(order.orderId);
+        const groupInfo = groupTotalsMap.get(prefix);
+
+        return {
+          ...order.toJSON(),
+          Customer: order.Customer
+            ? {
+                ...order.Customer.toJSON(),
+                payment: order.Customer.payment
+                  ? {
+                      ...order.Customer.payment.toJSON(),
+                      debtCurrent: Math.round(debtMap.get(order.customerId) ?? 0),
+                      pendingOutboundDebt: pendingOutboundDebtMap.get(order.customerId) ?? 0,
+                    }
+                  : null,
+              }
+            : null,
+          groupTotalPriceVAT: groupInfo?.totalPriceVAT ?? Number(order.totalPriceVAT || 0),
+          approvedDeposit: depositMap.get(prefix) ?? 0,
+          minDepositRate,
+          hasOverdueDebt: overdueCustomerSet.has(order.customerId),
+        };
+      });
 
       return { message: "get all order have status:pending", data };
     } catch (error) {
@@ -384,7 +406,7 @@ export const adminService = {
   }) => {
     try {
       const order = await Order.findByPk(orderId, {
-        attributes: ["orderId", "price", "totalPriceVAT", "customerId"],
+        attributes: ["orderId", "price", "totalPrice", "totalPriceVAT", "customerId"],
         include: [
           {
             model: Customer,
@@ -413,9 +435,14 @@ export const adminService = {
 
       const evaluation = await evaluateOrderApprovalRules({ order });
       if (evaluation.metrics.hasCredit && evaluation.metrics.currentDebt === 0) {
-        evaluation.metrics.currentDebt = await debtRepository.getCustomerCurrentDebt(
-          order.customerId,
-        );
+        const [currentDebt, pendingOutboundDebt] = await Promise.all([
+          debtRepository.getCustomerCurrentDebt(order.customerId),
+          evaluation.metrics.pendingOutboundDebt === 0
+            ? debtRepository.getCustomerPendingOutboundDebt(order.customerId)
+            : Promise.resolve(evaluation.metrics.pendingOutboundDebt),
+        ]);
+        evaluation.metrics.currentDebt = currentDebt;
+        evaluation.metrics.pendingOutboundDebt = pendingOutboundDebt;
       }
 
       const otp = Math.floor(1000 + Math.random() * 9000);
@@ -437,9 +464,12 @@ export const adminService = {
         reasonSummary: evaluation.otpReasonSummary,
         orderPrice: evaluation.metrics.orderPrice,
         currentDebt: evaluation.metrics.currentDebt,
+        pendingOutboundDebt: evaluation.metrics.pendingOutboundDebt,
         debtLimit: evaluation.metrics.debtLimit,
         paymentTermDays: evaluation.metrics.paymentTermDays,
         approvedDeposit: evaluation.metrics.approvedDeposit,
+        requiredDeposit: evaluation.metrics.requiredDeposit,
+        minDepositRate: getMinDepositRate(),
         hasCredit: evaluation.metrics.hasCredit,
         otp,
       });

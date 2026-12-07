@@ -36,10 +36,10 @@ function handleClientReady(name: string) {
   // Khi cả 3 client đều đã sẵn sàng thì mới log 1 dòng duy nhất
   if (connectedClients.size === 3) {
     if (isRedisDown) {
-      console.log(`[${getTimestamp()}] ✅ Redis đã kết nối lại thành công! (Cache, Pub, Sub)`);
+      console.log(`✅ Redis đã kết nối lại thành công! (Cache, Pub, Sub) [${getTimestamp()}]`);
       isRedisDown = false;
     } else {
-      console.log(`[${getTimestamp()}] ✅ Redis connected! (Cache, Pub, Sub)`);
+      console.log(`✅ Redis connected! (Cache, Pub, Sub) [${getTimestamp()}]`);
     }
   }
 }

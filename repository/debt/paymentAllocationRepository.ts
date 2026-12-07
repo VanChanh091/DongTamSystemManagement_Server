@@ -1,4 +1,4 @@
-import { FindOptions, Op, WhereOptions } from "sequelize";
+import { FindOptions, Op, Sequelize, Transaction, WhereOptions } from "sequelize";
 import { PaymentAllocation } from "../../models/warehouse/payment/paymentAllocation";
 import { OutboundHistory } from "../../models/warehouse/outbound/outboundHistory";
 import { Customer } from "../../models/customer/customer";
@@ -78,5 +78,55 @@ export const paymentAllocationRepository = {
     }
 
     return queryOptions;
+  },
+
+  getPaymentAllocationById: async ({
+    requestIds,
+    transaction,
+  }: {
+    requestIds: number[];
+    transaction: Transaction;
+  }) => {
+    return await PaymentAllocation.findAll({
+      attributes: [
+        "requestId",
+        [Sequelize.fn("SUM", Sequelize.col("amountAllocation")), "totalAllocated"],
+      ],
+      where: { requestId: { [Op.in]: requestIds } },
+      group: ["requestId"],
+      raw: true,
+      transaction,
+    });
+  },
+
+  getAllocationsByOutboundId: async ({
+    outboundId,
+    transaction,
+    lock,
+  }: {
+    outboundId: number;
+    transaction?: Transaction;
+    lock?: FindOptions["lock"];
+  }) => {
+    return await PaymentAllocation.findAll({
+      where: { outboundId },
+      attributes: ["allocationId", "requestId", "amountAllocation"],
+      transaction,
+      lock,
+    });
+  },
+
+  deleteAllocationsByIds: async ({
+    allocationIds,
+    transaction,
+  }: {
+    allocationIds: number[];
+    transaction?: Transaction;
+  }) => {
+    if (allocationIds.length === 0) return 0;
+    return await PaymentAllocation.destroy({
+      where: { allocationId: { [Op.in]: allocationIds } },
+      transaction,
+    });
   },
 };

@@ -86,9 +86,13 @@ export const orderRepository = {
 
   getPendingOrdersByCustomer: async (customerId: string) => {
     return await Order.findAll({
-      where: { customerId, status: "pending" },
-      attributes: ["orderId", "totalPriceVAT"],
+      where: {
+        customerId,
+        status: { [Op.notIn]: ["reject", "stop"] },
+      },
+      attributes: ["orderId", "totalPriceVAT", "status"],
       order: [["createdAt", "DESC"]],
+      raw: true,
     });
   },
 

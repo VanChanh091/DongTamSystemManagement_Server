@@ -2,8 +2,11 @@ import { Transaction } from "sequelize";
 import { debtRepository } from "../../../repository/debt/debtRepository";
 import {
   getManagerCreditLimitThreshold,
+  getManagerMaxPaymentTermDays,
+  getMinDepositRate,
   isCustomerPaymentConfigValid,
 } from "../paymentConfigValidator";
+import { extractOrderGroupPrefix } from "./orderHelpers";
 
 export interface OrderApprovalEvaluation {
   allowed: boolean;
@@ -23,8 +26,11 @@ export interface OrderApprovalEvaluation {
     debtLimit: number;
     paymentTermDays: number;
     currentDebt: number;
+    pendingOutboundDebt: number;
     debtToCheck: number;
     approvedDeposit: number;
+    requiredDeposit: number;
+    groupTotalPrice: number;
   };
 }
 
@@ -42,6 +48,9 @@ export const evaluateOrderApprovalRules = async ({
   const paymentTermDays = Number(payment?.paymentTermDays || 0);
   const orderPrice = Number(order.totalPriceVAT || 0);
   const managerLimit = getManagerCreditLimitThreshold();
+  const maxTermDays = getManagerMaxPaymentTermDays();
+  const minDepositRate = getMinDepositRate();
+  const depositPercent = Math.round(minDepositRate * 100);
 
   const metrics = {
     orderPrice,
@@ -49,12 +58,28 @@ export const evaluateOrderApprovalRules = async ({
     debtLimit,
     paymentTermDays,
     currentDebt: 0,
+    pendingOutboundDebt: 0,
     debtToCheck: orderPrice,
     approvedDeposit: 0,
+    requiredDeposit: 0,
+    groupTotalPrice: orderPrice,
   };
 
-  // 1. Đơn giá 0đ -> Bắt buộc OTP
-  if (Number(order.price ?? 0) <= 0) {
+  // Quá hạn thanh toán (áp dụng chung cho cả khách mới và khách cũ)
+  const isOverdue = await debtRepository.hasOverdueOutbound(order.customerId, transaction);
+  if (isOverdue) {
+    return {
+      allowed: false,
+      code: "CUSTOMER_PAYMENT_OVERDUE",
+      httpStatus: 400,
+      message: "Khách hàng đang có công nợ quá hạn thanh toán, không thể duyệt đơn!",
+      otpReasonSummary: "Khách hàng có công nợ quá hạn thanh toán",
+      metrics,
+    };
+  }
+
+  // Đơn giá 0đ -> Bắt buộc OTP
+  if (Number(order.totalPrice ?? 0) <= 0 || Number(order.totalPriceVAT ?? 0) <= 0) {
     return {
       allowed: false,
       code: "REQUIRE_OTP_CONFIRMATION",
@@ -65,34 +90,28 @@ export const evaluateOrderApprovalRules = async ({
     };
   }
 
-  // 2. CASE 4c: Khách hàng mới (hasCredit == false) -> Có cọc > 0đ + còn lại <= managerLimit
+  // Khách hàng mới -> Tính cọc theo tổng đơn nhóm
   if (!hasCredit) {
-    const approvedDeposit = await debtRepository.getApprovedDepositByOrderId(
-      order.orderId,
-      transaction,
-    );
-    metrics.approvedDeposit = approvedDeposit;
+    const groupPrefix = extractOrderGroupPrefix(order.orderId);
+    const [groupInfo, approvedDeposit] = await Promise.all([
+      debtRepository.getGroupTotalByOrderGroup(groupPrefix, transaction),
+      debtRepository.getApprovedDepositByOrderGroup(groupPrefix, transaction),
+    ]);
 
-    if (approvedDeposit <= 0) {
+    const groupTotalPrice = groupInfo.totalPriceVAT > 0 ? groupInfo.totalPriceVAT : orderPrice;
+    const requiredDeposit = Math.round(groupTotalPrice * minDepositRate);
+
+    metrics.groupTotalPrice = groupTotalPrice;
+    metrics.approvedDeposit = approvedDeposit;
+    metrics.requiredDeposit = requiredDeposit;
+
+    if (approvedDeposit <= 0 || approvedDeposit < requiredDeposit) {
       return {
         allowed: false,
         code: "ORDER_DEPOSIT_REQUIRED",
         httpStatus: 400,
-        message: "Khách hàng mới chưa có công nợ. Cần duyệt tiền cọc trước khi duyệt đơn!",
-        otpReasonSummary: "Khách mới chưa có tiền cọc được duyệt",
-        metrics,
-      };
-    }
-
-    const remainingOrderAmount = Math.max(0, orderPrice - approvedDeposit);
-    if (remainingOrderAmount > managerLimit) {
-      const formattedLimit = `${managerLimit.toLocaleString()}đ`;
-      return {
-        allowed: false,
-        code: "EXCEED_MANAGER_APPROVAL_LIMIT",
-        httpStatus: 403,
-        message: `Số tiền còn lại của đơn vượt quá quyền hạn duyệt đơn (> ${formattedLimit}). Vui lòng gửi lên Admin duyệt hoặc nhập OTP!`,
-        otpReasonSummary: `Vượt quá quyền hạn duyệt (KH mới, còn phải thu ${remainingOrderAmount.toLocaleString()}đ > ${formattedLimit})`,
+        message: `Khách hàng mới chưa có công nợ. Cần cọc tiền trước khi duyệt đơn.`,
+        otpReasonSummary: `Khách mới chưa đủ cọc ${depositPercent}% đơn ${groupPrefix} (đã cọc ${approvedDeposit.toLocaleString()}đ)`,
         metrics,
       };
     }
@@ -100,7 +119,7 @@ export const evaluateOrderApprovalRules = async ({
     return { allowed: true, otpReasonSummary: "Đủ điều kiện duyệt", metrics };
   }
 
-  // 3. CASE 4a & 4b: Khách hàng cũ (hasCredit == true)
+  // Khách hàng cũ thiếu cấu hình thanh toán
   if (!isCustomerPaymentConfigValid(payment)) {
     return {
       allowed: false,
@@ -112,48 +131,15 @@ export const evaluateOrderApprovalRules = async ({
     };
   }
 
-  // Rule 1 Hướng B: paymentTermDays <= 3 VÀ (debtLimit > 0 ? debtLimit : orderPrice) <= managerLimit
-  const amountToCheck = debtLimit > 0 ? debtLimit : orderPrice;
-  if (paymentTermDays > 3 || amountToCheck > managerLimit) {
-    const formattedLimit = `${managerLimit.toLocaleString()}đ`;
-    const reasons: string[] = [];
-    if (paymentTermDays > 3) reasons.push(`hạn thanh toán ${paymentTermDays} ngày > 3 ngày`);
-    if (amountToCheck > managerLimit) {
-      reasons.push(
-        debtLimit > 0
-          ? `hạn mức ${debtLimit.toLocaleString()}đ > ${formattedLimit}`
-          : `giá trị đơn ${orderPrice.toLocaleString()}đ > ${formattedLimit}`,
-      );
-    }
-
-    return {
-      allowed: false,
-      code: "EXCEED_MANAGER_APPROVAL_LIMIT",
-      httpStatus: 403,
-      message: `Đơn hàng vượt quá quyền hạn duyệt đơn (${reasons.join(", ")}). Vui lòng gửi lên Admin duyệt hoặc nhập OTP!`,
-      otpReasonSummary: `Vượt quá quyền hạn duyệt đơn (${reasons.join(", ")})`,
-      metrics,
-    };
-  }
-
-  // Rule 4a & 4b: Quá hạn thanh toán (dueDate < 00:00 hôm nay giờ VN)
-  const isOverdue = await debtRepository.hasOverdueOutbound(order.customerId, transaction);
-  if (isOverdue) {
-    return {
-      allowed: false,
-      code: "CUSTOMER_PAYMENT_OVERDUE",
-      httpStatus: 400,
-      message: "Khách hàng có đơn hàng đã quá hạn thanh toán chưa tất toán. Không thể duyệt đơn!",
-      otpReasonSummary: "Khách hàng có công nợ quá hạn thanh toán chưa tất toán",
-      metrics,
-    };
-  }
-
-  // Rule 4b: Trần hạn mức (chỉ check khi debtLimit > 0)
+  // Trần hạn mức: tính cả nợ PXK hiện tại + các đơn đã duyệt nhưng chưa xuất kho + đơn đang duyệt
   if (debtLimit > 0) {
-    const currentDebt = await debtRepository.getCustomerCurrentDebt(order.customerId, transaction);
-    const debtToCheck = currentDebt + orderPrice;
+    const [currentDebt, pendingOutboundDebt] = await Promise.all([
+      debtRepository.getCustomerCurrentDebt(order.customerId, transaction),
+      debtRepository.getCustomerPendingOutboundDebt(order.customerId, transaction),
+    ]);
+    const debtToCheck = Math.round(currentDebt + pendingOutboundDebt + orderPrice);
     metrics.currentDebt = currentDebt;
+    metrics.pendingOutboundDebt = pendingOutboundDebt;
     metrics.debtToCheck = debtToCheck;
 
     if (debtToCheck > debtLimit) {
@@ -166,6 +152,19 @@ export const evaluateOrderApprovalRules = async ({
         metrics,
       };
     }
+  }
+
+  // Quyền hạn QLKD: paymentTermDays <= maxTermDays VÀ (debtLimit > 0 ? debtLimit : orderPrice) <= managerLimit
+  const amountToCheck = debtLimit > 0 ? debtLimit : orderPrice;
+  if (paymentTermDays > maxTermDays || amountToCheck > managerLimit) {
+    return {
+      allowed: false,
+      code: "EXCEED_MANAGER_APPROVAL_LIMIT",
+      httpStatus: 403,
+      message: `Đơn hàng vượt quá quyền hạn duyệt đơn. Vui lòng gửi lên Admin duyệt hoặc xin công nợ mới!`,
+      otpReasonSummary: `Vượt quá quyền hạn duyệt đơn`,
+      metrics,
+    };
   }
 
   return { allowed: true, otpReasonSummary: "Đủ điều kiện duyệt", metrics };

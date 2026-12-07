@@ -89,13 +89,6 @@ export default function customerOrderAssociations(models: any) {
     as: "debtDeduction",
   });
 
-  Order.hasMany(DebtDeductionRequest, {
-    foreignKey: "orderId",
-    as: "depositRequests",
-    onDelete: "SET NULL",
-  });
-  DebtDeductionRequest.belongsTo(Order, { foreignKey: "orderId" });
-
   // CUSTOMER CREDIT REQUEST
   Customer.hasMany(CustomerCreditRequest, {
     foreignKey: "customerId",

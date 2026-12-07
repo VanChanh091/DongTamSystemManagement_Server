@@ -1,7 +1,6 @@
 import { FindOptions, Includeable, Op, Transaction } from "sequelize";
 import { DebtDeductionRequest } from "../../models/debt/debtDeductionRequest";
 import { Customer } from "../../models/customer/customer";
-import { Order } from "../../models/order/order";
 
 export const debtDeductionRepository = {
   buildDebtDeductionOptions: ({
@@ -12,7 +11,7 @@ export const debtDeductionRepository = {
     filterUserId,
     customerId,
     requestType,
-    orderId,
+    orderGroupCode,
   }: {
     page?: number;
     pageSize?: number;
@@ -21,26 +20,19 @@ export const debtDeductionRepository = {
     filterUserId?: number;
     customerId?: string;
     requestType?: string;
-    orderId?: string;
+    orderGroupCode?: string;
   }) => {
     const debtCondition: any = { status: { [Op.in]: status } };
 
     if (customerId) debtCondition.customerId = customerId;
     if (filterUserId) debtCondition.userId = filterUserId;
     if (requestType) debtCondition.requestType = requestType;
-    if (orderId) debtCondition.orderId = orderId;
+    if (orderGroupCode) debtCondition.orderGroupCode = orderGroupCode;
 
     const queryOptions: FindOptions = {
       where: debtCondition,
       attributes: { exclude: ["updatedAt"] },
-      include: [
-        { model: Customer, attributes: ["customerId", "customerName", "companyName"] },
-        {
-          model: Order,
-          attributes: ["orderId", "totalPriceVAT", "status", "isEscalated"],
-          required: false,
-        },
-      ],
+      include: [{ model: Customer, attributes: ["customerId", "customerName", "companyName"] }],
     };
 
     if (!isExport && page && pageSize) {
@@ -115,5 +107,50 @@ export const debtDeductionRepository = {
       where: { requestId },
       transaction,
     });
+  },
+
+  getDebtDeductionByOrderGroup: async ({
+    customerId,
+    groupCodes,
+    transaction,
+  }: {
+    customerId: string;
+    groupCodes: string[];
+    transaction: Transaction;
+  }) => {
+    return await DebtDeductionRequest.findAll({
+      where: {
+        customerId,
+        orderGroupCode: { [Op.in]: groupCodes },
+        requestType: "ORDER_DEPOSIT",
+        status: "approved",
+      },
+      order: [
+        ["createdAt", "ASC"],
+        ["requestId", "ASC"],
+      ],
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+  },
+
+  getDepositRequestIdsByIds: async ({
+    requestIds,
+    transaction,
+  }: {
+    requestIds: number[];
+    transaction?: Transaction;
+  }): Promise<number[]> => {
+    if (requestIds.length === 0) return [];
+    const rows = await DebtDeductionRequest.findAll({
+      where: {
+        requestId: { [Op.in]: requestIds },
+        requestType: "ORDER_DEPOSIT",
+      },
+      attributes: ["requestId"],
+      raw: true,
+      transaction,
+    });
+    return rows.map((r) => r.requestId);
   },
 };

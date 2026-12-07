@@ -107,9 +107,12 @@ export const orderApprovalReasonOtpTemplate = ({
   reasonSummary,
   orderPrice,
   currentDebt,
+  pendingOutboundDebt = 0,
   debtLimit,
   paymentTermDays,
   approvedDeposit,
+  requiredDeposit = 0,
+  minDepositRate = 0.3,
   hasCredit,
   otp,
 }: {
@@ -119,9 +122,12 @@ export const orderApprovalReasonOtpTemplate = ({
   reasonSummary: string;
   orderPrice: number;
   currentDebt: number;
+  pendingOutboundDebt?: number;
   debtLimit: number;
   paymentTermDays: number;
   approvedDeposit: number;
+  requiredDeposit?: number;
+  minDepositRate?: number;
   hasCredit: boolean;
   otp: number;
 }): string => {
@@ -129,16 +135,20 @@ export const orderApprovalReasonOtpTemplate = ({
     ? undefined
     : `🆕 <b>Phân loại:</b> Khách mới (chưa cấu hình công nợ)`;
 
+  const depositPercent = Math.round(minDepositRate * 100);
   const reasonDetails = hasCredit
     ? [
         `💰 <b>Đơn (VAT):</b> ${formatVnd(orderPrice)}`,
         `📊 <b>Nợ hiện tại:</b> ${formatVnd(currentDebt)}`,
+        ...(pendingOutboundDebt > 0
+          ? [`📦 <b>Đã duyệt chưa xuất:</b> ${formatVnd(pendingOutboundDebt)}`]
+          : []),
         `🎯 <b>Hạn mức:</b> ${formatVnd(debtLimit)} (${paymentTermDays} ngày)`,
         `⚠️ <b>Lý do:</b> ${escapeHtml(reasonSummary)}`,
       ].join("\n")
     : [
         `💰 <b>Đơn (VAT):</b> ${formatVnd(orderPrice)}`,
-        `💵 <b>Cọc đã duyệt:</b> ${formatVnd(approvedDeposit)}`,
+        `💵 <b>Cọc đã duyệt:</b> ${formatVnd(approvedDeposit)} / ${formatVnd(requiredDeposit)} (${depositPercent}%)`,
         `⚠️ <b>Lý do:</b> ${escapeHtml(reasonSummary)}`,
       ].join("\n");
 

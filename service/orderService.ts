@@ -19,11 +19,13 @@ import {
   cachedStatus,
   calculateOrderMetrics,
   createDataTable,
+  extractOrderGroupPrefix,
   generateOrderId,
   getOrderByStatus,
   updateChildTable,
   validateCustomerAndProduct,
 } from "../utils/helper/modelHelper/orderHelpers";
+import { getMinDepositRate } from "../utils/helper/paymentConfigValidator";
 import { meiliTransformer } from "../assets/configs/meilisearch/meiliTransformer";
 import { searchFieldAtribute } from "../interface/types";
 import { MEILI_INDEX } from "../assets/labelFields";
@@ -189,7 +191,39 @@ export const orderService = {
         return { message: "No pending orders found", data: [] };
       }
 
-      const data = await orderRepository.getPendingOrdersByCustomer(trimmedId);
+      const orders = await orderRepository.getPendingOrdersByCustomer(trimmedId);
+      const minDepositRate = getMinDepositRate();
+
+      // Gom các mã hàng thành đơn tổng (prefix) — chỉ giữ nhóm có ít nhất 1 mã pending
+      const groupMap = new Map<
+        string,
+        { totalPriceVAT: number; itemCount: number; hasPending: boolean }
+      >();
+
+      for (const item of orders as any[]) {
+        const prefix = extractOrderGroupPrefix(item.orderId);
+        if (!prefix) continue;
+
+        const existing = groupMap.get(prefix) ?? {
+          totalPriceVAT: 0,
+          itemCount: 0,
+          hasPending: false,
+        };
+        existing.totalPriceVAT += Number(item.totalPriceVAT || 0);
+        existing.itemCount += 1;
+        if (item.status === "pending") existing.hasPending = true;
+        groupMap.set(prefix, existing);
+      }
+
+      const data = Array.from(groupMap.entries())
+        .filter(([, group]) => group.hasPending)
+        .map(([prefix, group]) => ({
+          orderId: prefix,
+          totalPriceVAT: Math.round(group.totalPriceVAT),
+          itemCount: group.itemCount,
+          minDepositRate,
+        }));
+
       return { message: "Get pending orders by customer successfully", data };
     } catch (error) {
       console.error("Error in getPendingOrdersByCustomer:", error);

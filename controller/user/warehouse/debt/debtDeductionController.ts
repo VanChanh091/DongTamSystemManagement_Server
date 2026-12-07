@@ -3,15 +3,17 @@ import { DebtRequestType } from "../../../../models/debt/debtDeductionRequest";
 import { debtDeductionService } from "../../../../service/debt/debtDeductionService";
 
 export const getDebtDeductionRequests = async (req: Request, res: Response, next: NextFunction) => {
-  const { page, pageSize, status, customerId, userId, requestType, orderId } = req.query as {
-    page: string;
-    pageSize: string;
-    status: string[];
-    customerId?: string;
-    userId?: string;
-    requestType?: string;
-    orderId?: string;
-  };
+  const { page, pageSize, status, customerId, userId, requestType, orderGroupCode, orderId } =
+    req.query as {
+      page: string;
+      pageSize: string;
+      status: string[];
+      customerId?: string;
+      userId?: string;
+      requestType?: string;
+      orderGroupCode?: string;
+      orderId?: string;
+    };
 
   try {
     if (!page || !pageSize) {
@@ -30,7 +32,7 @@ export const getDebtDeductionRequests = async (req: Request, res: Response, next
       targetUserId: userId ? Number(userId) : undefined,
       customerId: customerId ? customerId : undefined,
       requestType: requestType || undefined,
-      orderId: orderId || undefined,
+      orderGroupCode: orderGroupCode || orderId || undefined,
     });
 
     return res.status(200).json(result);
@@ -40,14 +42,16 @@ export const getDebtDeductionRequests = async (req: Request, res: Response, next
 };
 
 export const createDebtDeduction = async (req: Request, res: Response, next: NextFunction) => {
-  const { customerId, amountRequested, paymentMethod, requestType, orderId, note } = req.body as {
-    customerId: string;
-    amountRequested: number;
-    paymentMethod: string;
-    requestType?: DebtRequestType;
-    orderId?: string;
-    note?: string;
-  };
+  const { customerId, amountRequested, paymentMethod, requestType, orderGroupCode, orderId, note } =
+    req.body as {
+      customerId: string;
+      amountRequested: number;
+      paymentMethod: string;
+      requestType?: DebtRequestType;
+      orderGroupCode?: string;
+      orderId?: string;
+      note?: string;
+    };
 
   try {
     const result = await debtDeductionService.createRequest({
@@ -56,7 +60,7 @@ export const createDebtDeduction = async (req: Request, res: Response, next: Nex
       amountRequested: Number(amountRequested),
       paymentMethod,
       requestType,
-      orderId,
+      orderGroupCode: orderGroupCode || orderId,
       note,
     });
 

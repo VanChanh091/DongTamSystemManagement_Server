@@ -4,6 +4,14 @@ import { AppError } from "../appError";
 export const getManagerCreditLimitThreshold = (): number =>
   Number(process.env.MANAGER_CREDIT_LIMIT_THRESHOLD) || 50_000_000;
 
+export const getManagerMaxPaymentTermDays = (): number =>
+  Number(process.env.MANAGER_MAX_PAYMENT_TERM_DAYS) || 3;
+
+export const getMinDepositRate = (): number => {
+  const rate = Number(process.env.MIN_DEPOSIT_RATE);
+  return Number.isFinite(rate) && rate > 0 && rate <= 1 ? rate : 0.3;
+};
+
 export interface NormalizedPaymentConfig {
   debtLimit: number;
   paymentType: PaymentType;

@@ -1,6 +1,5 @@
 import { DataTypes, Model, Optional, Sequelize } from "sequelize";
 import { Customer } from "../customer/customer";
-import { Order } from "../order/order";
 import { User } from "../user/user";
 
 export type DebtDeductionRequestStatus = "pending" | "approved" | "rejected" | "cancelled";
@@ -19,9 +18,11 @@ interface DebtDeductionRequestAttributes {
   isUrgent: boolean;
   status: DebtDeductionRequestStatus;
 
+  // Mã đơn tổng (prefix tới /D, vd: 100/26/11/D) cho phiếu cọc - không FK cứng tới Order
+  orderGroupCode?: string | null;
+
   //FK
   customerId: string;
-  orderId?: string | null;
   userId: number;
 
   createdAt?: Date;
@@ -37,7 +38,7 @@ export type DebtDeductionRequestCreationAttributes = Optional<
   | "approvedBy"
   | "rejectReason"
   | "note"
-  | "orderId"
+  | "orderGroupCode"
   | "isUrgent"
   | "createdAt"
   | "updatedAt"
@@ -58,13 +59,11 @@ export class DebtDeductionRequest
   declare note?: string | null;
   declare isUrgent: boolean;
   declare status: DebtDeductionRequestStatus;
+  declare orderGroupCode?: string | null;
 
   //FK
   declare customerId: string;
   declare Customer: Customer;
-
-  declare orderId?: string | null;
-  declare Order?: Order;
 
   declare userId: number;
   declare User: User;
@@ -110,9 +109,14 @@ export function initdebtDeductionRequestModel(sequelize: Sequelize): typeof Debt
         },
       },
 
+      orderGroupCode: {
+        type: DataTypes.STRING(30),
+        allowNull: true,
+        comment: "Mã đơn hàng tổng (prefix tới /D, vd: 100/26/11/D) cho phiếu cọc",
+      },
+
       //FK
       customerId: { type: DataTypes.STRING, allowNull: false },
-      orderId: { type: DataTypes.STRING(15), allowNull: true },
       userId: { type: DataTypes.INTEGER, allowNull: false },
     },
     {
@@ -129,7 +133,10 @@ export function initdebtDeductionRequestModel(sequelize: Sequelize): typeof Debt
 
         //composite index
         { fields: ["status", "createdAt"] },
-        { name: "idx_debt_deduction_type_order", fields: ["requestType", "orderId"] },
+        {
+          name: "idx_debt_deduction_group_type_status",
+          fields: ["orderGroupCode", "requestType", "status", "customerId"],
+        },
       ],
     },
   );
