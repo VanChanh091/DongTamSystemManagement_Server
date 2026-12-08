@@ -8,7 +8,7 @@ const dotenv_1 = __importDefault(require("dotenv"));
 const appError_1 = require("../../utils/appError");
 const inventory_wip_sheets_1 = require("../../models/warehouse/inventory/inventory_wip_sheets");
 const inventoryRepository_1 = require("../../repository/warehouse/inventoryRepository");
-const redis_connect_1 = __importDefault(require("../../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const cacheKey_1 = require("../../utils/helper/cache/cacheKey");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
@@ -28,7 +28,7 @@ exports.invWipSheetService = {
                 await cacheManager_1.CacheManager.clear("inventory_wip");
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data Inventory Wip from Redis");
@@ -51,14 +51,14 @@ exports.invWipSheetService = {
                 currentPage: page,
                 totalValueInventory: totals?.totalValueInventory || 0,
             };
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
             return responseData;
         }
         catch (error) {
             console.error("get all inventory wip sheets failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getInvWipSheetByFields: async ({ page, pageSize, field, keyword, }) => {
@@ -109,7 +109,7 @@ exports.invWipSheetService = {
         }
         catch (error) {
             console.error("Failed to get inventory wip sheets:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     exportInventoryWipSheets: async ({ res, userName, fromDate, toDate, }) => {
@@ -140,7 +140,7 @@ exports.invWipSheetService = {
             console.error("export inventory wip sheets failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

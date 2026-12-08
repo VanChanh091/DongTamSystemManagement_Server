@@ -45,7 +45,7 @@ exports.inventoryLogService = {
             console.error("Failed to migrate initial inventory logs:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     followInventoryChange: async ({ items, type, transaction, }) => {
@@ -80,7 +80,7 @@ exports.inventoryLogService = {
             console.error("Failed to handle inventory change:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     exportInventoryByDate: async (res, userName, targetDate) => {
@@ -153,7 +153,7 @@ exports.inventoryLogService = {
         }
         catch (error) {
             console.error("Failed to get inventory logs by date:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

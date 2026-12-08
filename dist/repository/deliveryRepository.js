@@ -2,19 +2,19 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.deliveryRepository = void 0;
 const user_1 = require("../models/user/user");
-const sequelize_1 = require("sequelize");
 const order_1 = require("../models/order/order");
 const vehicle_1 = require("../models/admin/vehicle");
 const product_1 = require("../models/product/product");
 const customer_1 = require("../models/customer/customer");
+const sequelize_1 = require("sequelize");
 const planningBox_1 = require("../models/planning/planningBox");
 const deliveryPlan_1 = require("../models/delivery/deliveryPlan");
 const planningPaper_1 = require("../models/planning/planningPaper");
 const inventory_1 = require("../models/warehouse/inventory/inventory");
 const planningBoxMachineTime_1 = require("../models/planning/planningBoxMachineTime");
+const outboundDetail_1 = require("../models/warehouse/outbound/outboundDetail");
 const deliveryItem_1 = require("../models/delivery/deliveryItem");
 const deliveryRequest_1 = require("../models/delivery/deliveryRequest");
-const outboundDetail_1 = require("../models/warehouse/outbound/outboundDetail");
 exports.deliveryRepository = {
     //================================PLANNING ESTIMATE TIME==================================
     buildPlanningEstimateOptions: ({ whereCondition, userId, all = "false", dayStart, isSearch, }) => {
@@ -44,6 +44,7 @@ exports.deliveryRepository = {
             include: [
                 {
                     model: order_1.Order,
+                    required: true,
                     attributes: [
                         "orderId",
                         "dayReceiveOrder",
@@ -58,6 +59,7 @@ exports.deliveryRepository = {
                         "instructSpecial",
                         "orderIdCustomer",
                         "note",
+                        "orderSortValue",
                         "customerId",
                         "productId",
                         "userId",
@@ -78,7 +80,7 @@ exports.deliveryRepository = {
                             model: planningBoxMachineTime_1.PlanningBoxTime,
                             as: "boxTimes",
                             attributes: ["timeRunning", "dayStart", "qtyProduced", "machine"],
-                            required: false,
+                            separate: true,
                             where: {
                                 dayStart: { [sequelize_1.Op.lte]: dayStart },
                                 timeRunning: { [sequelize_1.Op.ne]: null },
@@ -91,8 +93,9 @@ exports.deliveryRepository = {
         if (!isSearch) {
             queryOptions.order = [
                 [{ model: order_1.Order, as: "Order" }, { model: customer_1.Customer, as: "Customer" }, "customerName", "ASC"],
+                [{ model: order_1.Order, as: "Order" }, "orderSortValue", "ASC"],
             ];
-            queryOptions.limit = 600;
+            queryOptions.limit = 500;
         }
         return queryOptions;
     },

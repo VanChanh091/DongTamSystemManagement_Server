@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sendTelegramAlertOtp = exports.sendTelegramAlertError = exports.cleanStackTrace = void 0;
+exports.sendTelegramAlertOtp = exports.sendTelegramAlertError = exports.buildProcessCrashAlertMessage = exports.buildServerErrorAlertMessage = exports.cleanStackTrace = void 0;
 const dotenv_1 = __importDefault(require("dotenv"));
 dotenv_1.default.config();
 const axios_1 = __importDefault(require("axios"));
@@ -13,29 +13,194 @@ const TELEGRAM_TOKEN = process.env.TELEGRAM_TOKEN;
 const TELEGRAM_OTP_TOKEN = process.env.TELEGRAM_OTP_TOKEN;
 const TELEGRAM_GROUP_CHAT_ID = process.env.TELEGRAM_GROUP_CHAT_ID;
 const devEnvironment = process.env.NODE_ENV !== "production";
-const cleanStackTrace = (stack) => {
+const SENSITIVE_KEYS = new Set([
+    "password",
+    "oldpassword",
+    "newpassword",
+    "confirmpassword",
+    "token",
+    "accesstoken",
+    "refreshtoken",
+    "otp",
+    "secret",
+    "authorization",
+]);
+const MAX_TELEGRAM_LENGTH = 3900;
+const escapeHtml = (value) => String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+const truncate = (text, maxLen) => {
+    if (text.length <= maxLen)
+        return text;
+    return `${text.slice(0, maxLen)}\n... (truncated ${text.length - maxLen} chars)`;
+};
+const sanitizeData = (data, depth = 0) => {
+    if (data === null || data === undefined)
+        return data;
+    if (depth > 4)
+        return "[Max Depth]";
+    if (Array.isArray(data)) {
+        const sliced = data.slice(0, 10).map((item) => sanitizeData(item, depth + 1));
+        if (data.length > 10)
+            sliced.push(`... (+${data.length - 10} items)`);
+        return sliced;
+    }
+    if (typeof data === "object") {
+        const result = {};
+        const entries = Object.entries(data).slice(0, 25);
+        for (const [key, val] of entries) {
+            if (SENSITIVE_KEYS.has(key.toLowerCase())) {
+                result[key] = "***";
+            }
+            else {
+                result[key] = sanitizeData(val, depth + 1);
+            }
+        }
+        return result;
+    }
+    if (typeof data === "string" && data.length > 300) {
+        return `${data.slice(0, 300)}... (${data.length} chars)`;
+    }
+    return data;
+};
+const formatJsonBlock = (label, value, maxLen = 700) => {
+    if (!value || (typeof value === "object" && Object.keys(value).length === 0)) {
+        return null;
+    }
+    try {
+        const json = JSON.stringify(sanitizeData(value), null, 2);
+        return `<b>${label}:</b>\n<pre><code>${escapeHtml(truncate(json, maxLen))}</code></pre>`;
+    }
+    catch {
+        return `<b>${label}:</b> <code>[Unserializable]</code>`;
+    }
+};
+const cleanStackTrace = (stack, maxLines = 12) => {
     if (!stack)
         return "No stack trace available";
-    return stack
+    const escapedCwd = process.cwd().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const cwdRegex = new RegExp(escapedCwd, "gi");
+    const lines = stack
         .split("\n")
-        .filter((line) => !line.includes("node_modules") && // Loại bỏ lỗi từ thư viện bên thứ 3
-        !line.includes("node:internal"))
-        .map((line) => line.replace(/.*\\src\\/g, "..\\src\\")) // Rút ngắn đường dẫn (thay src bằng folder chính của bạn)
-        .slice(0, 4) // Chỉ lấy 4 dòng đầu tiên quan trọng nhất
-        .join("\n");
+        .filter((line) => !line.includes("node_modules") &&
+        !line.includes("node:internal") &&
+        !line.includes("internal/modules"))
+        .map((line) => line.replace(cwdRegex, "."))
+        .slice(0, maxLines);
+    return lines.length > 0 ? lines.join("\n") : stack.split("\n").slice(0, maxLines).join("\n");
 };
 exports.cleanStackTrace = cleanStackTrace;
+const extractErrorDetails = (err) => {
+    const root = err?.cause instanceof Error || (err?.cause && typeof err.cause === "object")
+        ? err.cause
+        : err;
+    const message = root?.message || err?.message || String(err);
+    const code = err?.errorCode || root?.code || root?.original?.code || root?.parent?.code;
+    const stack = root?.stack || err?.stack;
+    // Sequelize / MySQL details
+    const sqlMessage = root?.original?.sqlMessage || root?.parent?.sqlMessage;
+    const sql = root?.original?.sql || root?.parent?.sql || root?.sql;
+    const validationErrors = Array.isArray(root?.errors)
+        ? root.errors.map((e) => `${e.path}: ${e.message}`).slice(0, 5)
+        : undefined;
+    // Axios external API details
+    const axiosStatus = root?.response?.status;
+    const axiosUrl = root?.config?.url;
+    return {
+        message,
+        code,
+        stack,
+        sqlMessage,
+        sql,
+        validationErrors,
+        axiosStatus,
+        axiosUrl,
+    };
+};
+const buildServerErrorAlertMessage = (err, req) => {
+    const envLabel = devEnvironment ? "DEV" : "PROD";
+    const timeStr = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+    const user = req.user;
+    const userLine = user?.email
+        ? `👤 <b>User:</b> <code>${escapeHtml(user.email)}</code>`
+        : `👤 <b>User:</b> Anonymous`;
+    const details = extractErrorDetails(err);
+    const errorBlock = [
+        `📝 <b>Message:</b> <code>${escapeHtml(truncate(details.message, 500))}</code>${details.code ? ` (<code>${escapeHtml(details.code)}</code>)` : ""}`,
+    ];
+    if (details.sqlMessage) {
+        errorBlock.push(`🗄️ <b>SQL Error:</b> <code>${escapeHtml(truncate(details.sqlMessage, 400))}</code>`);
+    }
+    if (details.sql) {
+        errorBlock.push(`🧾 <b>SQL:</b> <code>${escapeHtml(truncate(details.sql, 300))}</code>`);
+    }
+    if (details.validationErrors?.length) {
+        errorBlock.push(`⚠️ <b>Validation:</b>\n<code>${escapeHtml(details.validationErrors.join("\n"))}</code>`);
+    }
+    if (details.axiosStatus || details.axiosUrl) {
+        errorBlock.push(`🔗 <b>External API:</b> <code>${escapeHtml(details.axiosStatus ?? "ERR")}</code> ${escapeHtml(details.axiosUrl ?? "")}`);
+    }
+    const requestParts = [
+        formatJsonBlock("Params", req.params, 300),
+        formatJsonBlock("Query", req.query, 400),
+        formatJsonBlock("Body", req.body, 700),
+    ].filter(Boolean);
+    const cleanedStack = (0, exports.cleanStackTrace)(details.stack, 12);
+    const sections = [
+        `🚨 <b>SERVER ERROR (500)</b> [<code>${envLabel}</code>]`,
+        `🕒 <b>Time:</b> <code>${escapeHtml(timeStr)}</code>`,
+        userLine,
+        `📍 <b>Route:</b> <code>${escapeHtml(req.method)} ${escapeHtml(req.originalUrl)}</code>`,
+        ``,
+        `<blockquote>${errorBlock.join("\n")}</blockquote>`,
+        ...requestParts,
+        `🔍 <b>Stack Trace:</b>\n<pre><code>${escapeHtml(truncate(cleanedStack, 1400))}</code></pre>`,
+    ];
+    return truncate(sections.join("\n"), MAX_TELEGRAM_LENGTH);
+};
+exports.buildServerErrorAlertMessage = buildServerErrorAlertMessage;
+const buildProcessCrashAlertMessage = (source, error) => {
+    const envLabel = devEnvironment ? "DEV" : "PROD";
+    const timeStr = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+    const details = extractErrorDetails(error);
+    const cleanedStack = (0, exports.cleanStackTrace)(details.stack, 15);
+    const sections = [
+        `💀 <b>PROCESS CRASH (${escapeHtml(source)})</b> [<code>${envLabel}</code>]`,
+        `🕒 <b>Time:</b> <code>${escapeHtml(timeStr)}</code>`,
+        `📝 <b>Message:</b> <code>${escapeHtml(truncate(details.message, 500))}</code>${details.code ? ` (<code>${escapeHtml(details.code)}</code>)` : ""}`,
+        details.sqlMessage
+            ? `🗄️ <b>SQL Error:</b> <code>${escapeHtml(truncate(details.sqlMessage, 400))}</code>`
+            : null,
+        `🔍 <b>Stack Trace:</b>\n<pre><code>${escapeHtml(truncate(cleanedStack, 1800))}</code></pre>`,
+    ].filter(Boolean);
+    return truncate(sections.join("\n"), MAX_TELEGRAM_LENGTH);
+};
+exports.buildProcessCrashAlertMessage = buildProcessCrashAlertMessage;
 const sendTelegramAlertError = async (message) => {
+    if (!TELEGRAM_TOKEN || !CHAT_ID) {
+        console.error("Missing TELEGRAM_TOKEN or CHAT_ID in .env");
+        return;
+    }
+    const url = `https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage`;
     try {
-        const url = `https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage`;
         await axios_1.default.post(url, {
             chat_id: CHAT_ID,
             text: message,
-            parse_mode: "Markdown", // Để tin nhắn trông đẹp hơn
+            parse_mode: "HTML",
         });
     }
     catch (error) {
-        console.error("Lỗi khi gửi tin nhắn Telegram:", error);
+        console.error("Lỗi khi gửi tin nhắn Telegram (HTML), thử gửi plain text:", error);
+        try {
+            await axios_1.default.post(url, {
+                chat_id: CHAT_ID,
+                text: message.replace(/<[^>]+>/g, "").slice(0, MAX_TELEGRAM_LENGTH),
+            });
+        }
+        catch (fallbackError) {
+            console.error("Lỗi khi gửi tin nhắn Telegram fallback:", fallbackError);
+        }
     }
 };
 exports.sendTelegramAlertError = sendTelegramAlertError;

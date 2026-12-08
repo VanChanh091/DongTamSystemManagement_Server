@@ -13,7 +13,7 @@ const labelFields_1 = require("../../assets/labelFields");
 const machineBox_1 = require("../../models/admin/machine/machineBox");
 const cacheKey_1 = require("../../utils/helper/cache/cacheKey");
 const planningBox_1 = require("../../models/planning/planningBox");
-const redis_connect_1 = __importDefault(require("../../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const timeRunningBox_1 = require("./helper/timeRunningBox");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
@@ -39,7 +39,7 @@ exports.planningBoxService = {
                 await cacheManager_1.CacheManager.clear("planningBox");
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data PlanningBox from Redis");
@@ -50,14 +50,14 @@ exports.planningBoxService = {
                 }
             }
             const planning = await exports.planningBoxService.getPlanningBoxSorted(machine);
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(planning), "EX", 1800);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(planning), "EX", 1800);
             return { message: `get planning by machine: ${machine}`, data: planning };
         }
         catch (error) {
             console.error("❌ get planning box failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //sort planning
@@ -163,7 +163,7 @@ exports.planningBoxService = {
             console.error(`Failed to get customers by ${field}`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     completePlanningBox: async (planningBoxId, machine) => {
@@ -280,7 +280,7 @@ exports.planningBoxService = {
             console.error("❌ accept lack qty failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     updateIndex_TimeRunningBox: async ({ machine, updateIndex, dayStart, timeStart, totalTimeWorking, isNewDay, }) => {
@@ -341,7 +341,7 @@ exports.planningBoxService = {
             console.error("❌ update index & time running failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

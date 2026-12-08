@@ -1,7 +1,4 @@
 "use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.productionReportService = void 0;
 const appError_1 = require("../../../utils/appError");
@@ -10,7 +7,7 @@ const productionReportHelper_1 = require("../../../utils/helper/modelHelper/prod
 const productionRevenueRule_1 = require("../../../utils/helper/modelHelper/productionRevenueRule");
 const dayjs_config_1 = require("../../../assets/configs/dayjs/dayjs.config");
 const cacheKey_1 = require("../../../utils/helper/cache/cacheKey");
-const redis_connect_1 = __importDefault(require("../../../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../../../assets/configs/connect/redis.connect");
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { reports } = cacheKey_1.CacheKey.synthetic;
 const VN_TZ = "Asia/Ho_Chi_Minh";
@@ -23,7 +20,7 @@ exports.productionReportService = {
             const { startDateTime } = (0, productionReportHelper_1.getProductionDayBounds)(startDate);
             const { endDateTime } = (0, productionReportHelper_1.getProductionDayBounds)(finalEndDate);
             const cacheKey = reports.report_production(startDate, finalEndDate);
-            const cached = await redis_connect_1.default.get(cacheKey);
+            const cached = await redis_connect_1.safeRedis.get(cacheKey);
             if (cached) {
                 if (devEnvironment)
                     console.log("✅ Data Report Paper Production from Redis");
@@ -88,6 +85,7 @@ exports.productionReportService = {
             const machineGroupMap = new Map();
             const workerGroupMap = new Map();
             let totalAllPaperKg = 0;
+            let totalAllRevenue = 0;
             for (const report of reportPapers) {
                 const planning = report.PlanningPaper;
                 const runningPlan = Number(planning?.runningPlan || 0);
@@ -104,7 +102,14 @@ exports.productionReportService = {
                     fallbackSpeed: Number(report.averageSpeed || 0),
                 });
                 const reportQcErrors = reportQcMap.get(report.reportPaperId) || 0;
-                const paperStageRevenue = (0, productionRevenueRule_1.calcPaperStageRevenue)(report.totalPrice, planning?.Order?.isBox);
+                const paperStageRevenue = (0, productionRevenueRule_1.calcPaperStageRevenue)({
+                    rawTotalPrice: report.totalPrice,
+                    isBox: planning?.Order?.isBox,
+                    qtyProduced: report.qtyProduced,
+                    runningPlan: planning?.runningPlan,
+                    orderTotalPrice: planning?.Order?.totalPrice,
+                });
+                totalAllRevenue += paperStageRevenue;
                 // 1. Gom theo Máy
                 const machineKey = planning?.chooseMachine || "Chưa xác định";
                 if (!machineGroupMap.has(machineKey)) {
@@ -147,25 +152,25 @@ exports.productionReportService = {
                 const scrap = workerScrapMap.get(key) || 0;
                 workerRows.push((0, productionReportHelper_1.finalizeReportRow)(data, scrap, undefined));
             }
-            // Cân bằng làm tròn tổng tấn giấy (tránh lệch 0.01 do rounding giữa 2 bảng)
-            const totalTargetPaperTon = Math.round((totalAllPaperKg / 1000) * 100) / 100;
-            const reconcileTon = (rows) => {
-                const currentSum = Math.round(rows.reduce((s, r) => s + r.totalPaperTon, 0) * 100) / 100;
-                const diff = Math.round((totalTargetPaperTon - currentSum) * 100) / 100;
-                if (diff !== 0 && rows.length > 0) {
-                    const maxRow = rows.reduce((max, r) => (r.totalPaperTon > max.totalPaperTon ? r : max), rows[0]);
-                    maxRow.totalPaperTon = Math.round((maxRow.totalPaperTon + diff) * 100) / 100;
-                }
+            // Cân bằng làm tròn tổng tấn giấy & doanh thu (tránh lệch giữa Máy, Thợ và báo cáo tháng)
+            const totalTargetPaperTon = totalAllPaperKg / 1000;
+            const reconcileReportMetrics = (rows) => {
+                (0, productionRevenueRule_1.reconcileRoundedTotal)(rows, (r) => r.totalPaperTon, (r, val) => {
+                    r.totalPaperTon = val;
+                }, totalTargetPaperTon, 100);
+                (0, productionRevenueRule_1.reconcileRoundedTotal)(rows, (r) => r.totalRevenue, (r, val) => {
+                    r.totalRevenue = val;
+                }, totalAllRevenue, 1);
             };
-            reconcileTon(machineRows);
-            reconcileTon(workerRows);
+            reconcileReportMetrics(machineRows);
+            reconcileReportMetrics(workerRows);
             const resultData = {
                 machines: machineRows,
                 workers: workerRows,
             };
             // Lưu vào cache
             const ttl = getReportCacheTTL(finalEndDate);
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(resultData), "EX", ttl);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(resultData), "EX", ttl);
             return {
                 message: "Lấy báo cáo sản xuất công đoạn 1 thành công",
                 data: resultData,
@@ -175,7 +180,7 @@ exports.productionReportService = {
             console.error("❌ Lỗi tính báo cáo sản xuất công đoạn 1:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getProductionMultiYearComparison: async ({ years, target = "machine", dimensionKey, }) => {
@@ -190,7 +195,7 @@ exports.productionReportService = {
             await Promise.all(validYears.map(async (year) => {
                 const cacheKey = reports.report_production_compare(year, targetMode, filterKey);
                 // Kiểm tra Cache Redis
-                const cached = await redis_connect_1.default.get(cacheKey);
+                const cached = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cached) {
                     resultByYear[year] = JSON.parse(cached);
                     return;
@@ -267,7 +272,13 @@ exports.productionReportService = {
                         fallbackSpeed: Number(report.averageSpeed || 0),
                     });
                     const reportQcErrors = reportQcMap.get(report.reportPaperId) || 0;
-                    const paperStageRevenue = (0, productionRevenueRule_1.calcPaperStageRevenue)(report.totalPrice, planning?.Order?.isBox);
+                    const paperStageRevenue = (0, productionRevenueRule_1.calcPaperStageRevenue)({
+                        rawTotalPrice: report.totalPrice,
+                        isBox: planning?.Order?.isBox,
+                        qtyProduced: report.qtyProduced,
+                        runningPlan: planning?.runningPlan,
+                        orderTotalPrice: planning?.Order?.totalPrice,
+                    });
                     (0, productionReportHelper_1.accumulateReportData)(acc, {
                         paperKg: usedKg,
                         length: Number(report.totalLength || 0),
@@ -308,7 +319,7 @@ exports.productionReportService = {
                 // Cài đặt Cache: 30 ngày cho năm cũ, 5 phút (300s) cho năm hiện tại
                 const isPastYear = year < currentYear;
                 const cacheDuration = isPastYear ? 86400 * 30 : 300;
-                await redis_connect_1.default.set(cacheKey, JSON.stringify(monthsData), "EX", cacheDuration);
+                await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(monthsData), "EX", cacheDuration);
             }));
             return {
                 message: "Lấy báo cáo so sánh sản xuất thành công",
@@ -324,7 +335,7 @@ exports.productionReportService = {
             console.error("❌ Lỗi tính báo cáo so sánh sản xuất đa năm:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

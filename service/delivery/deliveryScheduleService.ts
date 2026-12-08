@@ -12,7 +12,7 @@ import { QcSession } from "../../models/qualityControl/qcSession";
 import { DeliveryPlan } from "../../models/delivery/deliveryPlan";
 import { DeliveryItem } from "../../models/delivery/deliveryItem";
 import { orderRepository } from "../../repository/orderRepository";
-import redisCache from "../../assets/configs/connect/redis.connect";
+import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { PlanningPaper } from "../../models/planning/planningPaper";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { OutboundDetail } from "../../models/warehouse/outbound/outboundDetail";
@@ -45,7 +45,7 @@ export const deliveryScheduleService = {
       if (isChanged) {
         await CacheManager.clear("schedule");
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ get schedule delivery from cache");
           const parsedData = JSON.parse(cachedData);
@@ -62,7 +62,7 @@ export const deliveryScheduleService = {
       sortDeliveryPlanItems(finalData);
 
       //save
-      await redisCache.set(cacheKey, JSON.stringify(finalData), "EX", 3600);
+      await safeRedis.set(cacheKey, JSON.stringify(finalData), "EX", 3600);
 
       return { message: "get schedule delivery successfully", data: finalData };
     } catch (error) {

@@ -2,7 +2,7 @@ import dotenv from "dotenv";
 dotenv.config();
 
 import { Op } from "sequelize";
-import redisCache from "../assets/configs/connect/redis.connect";
+import { safeRedis } from "../assets/configs/connect/redis.connect";
 import { Request, Response } from "express";
 import { Order } from "../models/order/order";
 import { Product } from "../models/product/product";
@@ -46,7 +46,7 @@ export const productService = {
       if (isChanged) {
         await CacheManager.clear("product");
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data Product from Redis");
           const parsed = JSON.parse(cachedData);
@@ -77,7 +77,7 @@ export const productService = {
         currentPage: noPagingMode ? 1 : page,
       };
 
-      await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+      await safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
 
       return responseData;
     } catch (error) {

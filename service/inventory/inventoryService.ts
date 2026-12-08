@@ -11,7 +11,7 @@ import { MEILI_INDEX } from "../../assets/labelFields";
 import { searchFieldAtribute } from "../../interface/types";
 import { CacheKey } from "../../utils/helper/cache/cacheKey";
 import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
-import redisCache from "../../assets/configs/connect/redis.connect";
+import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { Inventory } from "../../models/warehouse/inventory/inventory";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
@@ -40,7 +40,7 @@ export const inventoryService = {
       if (isChanged) {
         await CacheManager.clear(cachName);
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data inventory from Redis");
           return { ...JSON.parse(cachedData), message: `Get all inventory from cache` };
@@ -61,7 +61,7 @@ export const inventoryService = {
         totalValueInventory: totals?.totalValueInventory || 0,
       };
 
-      await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+      await safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
 
       return responseData;
     } catch (error) {

@@ -2,7 +2,7 @@ import bcrypt from "bcrypt";
 import { Request } from "express";
 import { AppError } from "../utils/appError";
 import { userRepository } from "../repository/userRepository";
-import redisCache from "../assets/configs/connect/redis.connect";
+import { safeRedis } from "../assets/configs/connect/redis.connect";
 import { convertToWebp, uploadImageToCloudinary } from "../utils/image/converToWebp";
 
 export const userService = {
@@ -57,7 +57,7 @@ export const userService = {
       const updatedUser = await userRepository.findUserById(userId);
       const { password, ...sanitizedUser } = updatedUser!.toJSON();
 
-      await redisCache.del("users:all");
+      await safeRedis.del("users:all");
 
       return { message: "Update profile user successfully", data: sanitizedUser };
     } catch (error) {

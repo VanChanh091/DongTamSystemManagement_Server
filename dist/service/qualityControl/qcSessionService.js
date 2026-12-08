@@ -15,7 +15,7 @@ exports.qcSessionService = {
         }
         catch (error) {
             console.error("get all QC session failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getSessionByFk: async ({ planningId, planningBoxId, }) => {
@@ -32,7 +32,7 @@ exports.qcSessionService = {
         }
         catch (error) {
             console.error("get all QC session failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     createNewSession: async ({ processType, planningId, planningBoxId, totalSample = 3, transaction, user, }) => {
@@ -67,7 +67,7 @@ exports.qcSessionService = {
             console.error("create QC session failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     updateSession: async ({ qcSessionId, status, totalSample, }) => {
@@ -91,7 +91,7 @@ exports.qcSessionService = {
             console.error("update QC session failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

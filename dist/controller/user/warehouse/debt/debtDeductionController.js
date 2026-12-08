@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.exportExcelReportDebt = exports.cancelOrderDepositRequest = exports.updateDebtDeductionStatus = exports.requestOrVerifyUrgentOtp = exports.deleteDebtDeduction = exports.updateDebtDeduction = exports.createDebtDeduction = exports.getDebtDeductionRequests = void 0;
 const debtDeductionService_1 = require("../../../../service/debt/debtDeductionService");
 const getDebtDeductionRequests = async (req, res, next) => {
-    const { page, pageSize, status, customerId, userId, requestType, orderId } = req.query;
+    const { page, pageSize, status, customerId, userId, requestType, orderGroupCode, orderId } = req.query;
     try {
         if (!page || !pageSize) {
             return res
@@ -19,7 +19,7 @@ const getDebtDeductionRequests = async (req, res, next) => {
             targetUserId: userId ? Number(userId) : undefined,
             customerId: customerId ? customerId : undefined,
             requestType: requestType || undefined,
-            orderId: orderId || undefined,
+            orderGroupCode: orderGroupCode || orderId || undefined,
         });
         return res.status(200).json(result);
     }
@@ -29,7 +29,7 @@ const getDebtDeductionRequests = async (req, res, next) => {
 };
 exports.getDebtDeductionRequests = getDebtDeductionRequests;
 const createDebtDeduction = async (req, res, next) => {
-    const { customerId, amountRequested, paymentMethod, requestType, orderId, note } = req.body;
+    const { customerId, amountRequested, paymentMethod, requestType, orderGroupCode, orderId, note } = req.body;
     try {
         const result = await debtDeductionService_1.debtDeductionService.createRequest({
             currentUser: req.user,
@@ -37,7 +37,7 @@ const createDebtDeduction = async (req, res, next) => {
             amountRequested: Number(amountRequested),
             paymentMethod,
             requestType,
-            orderId,
+            orderGroupCode: orderGroupCode || orderId,
             note,
         });
         return res.status(201).json(result);

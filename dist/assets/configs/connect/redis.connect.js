@@ -36,34 +36,74 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.subClient = exports.pubClient = exports.redisConfig = void 0;
+exports.subClient = exports.pubClient = exports.safeRedis = exports.isRedisCacheReady = exports.redisConfig = exports.bullmqWorkerConfig = exports.bullmqQueueConfig = exports.redisPubSubConfig = exports.redisCacheConfig = void 0;
+exports.execRedisOtp = execRedisOtp;
 const RedisImport = __importStar(require("ioredis"));
 const Redis = RedisImport.default || RedisImport;
 const dayjs_config_1 = require("../dayjs/dayjs.config");
+const appError_1 = require("../../../utils/appError");
 const dotenv_1 = __importDefault(require("dotenv"));
 dotenv_1.default.config();
-exports.redisConfig = {
+const baseHostPort = {
     host: process.env.REDIS_HOST,
     port: Number(process.env.REDIS_PORT) || 6379,
     db: Number(process.env.REDIS_DB) || 0,
-    keepAlive: 10000, // Gửi TCP keepalive probe mỗi 10 giây
-    connectTimeout: 10000, // Chờ kết nối tối đa 10s
-    maxRetriesPerRequest: null, // BẮT BUỘC đối với BullMQ
-    enableReadyCheck: false,
-    retryStrategy(times) {
-        // Giãn cách thời gian thử lại: 1s, 2s, 3s... tối đa 15s (tránh spam CPU và console)
-        const delay = Math.min(times * 1000, 15000);
-        return delay;
-    },
 };
-const redisCache = new Redis(exports.redisConfig);
-const pubClient = new Redis(exports.redisConfig);
+const defaultRetryStrategy = (times) => Math.min(times * 500, 10000);
+// 1. Config cho API Cache & OTP: FAIL-FAST, tuyệt đối không treo HTTP request
+exports.redisCacheConfig = {
+    ...baseHostPort,
+    keepAlive: 5000, // Gửi TCP keepalive probe mỗi 5 giây
+    connectTimeout: 5000, // Chờ kết nối tối đa 5s
+    commandTimeout: 2000, // Ngắt lệnh sau 2s nếu socket bị treo/half-open
+    maxRetriesPerRequest: 1,
+    enableOfflineQueue: false, // Không xếp hàng lệnh khi Redis đang mất kết nối
+    enableReadyCheck: true,
+    retryStrategy: defaultRetryStrategy,
+};
+// 2. Config cho Socket.IO Redis Adapter (pub/sub): giữ enableOfflineQueue: true
+// vì @socket.io/redis-adapter gọi pubClient.publish() không await/catch
+exports.redisPubSubConfig = {
+    ...baseHostPort,
+    keepAlive: 5000,
+    connectTimeout: 10000,
+    maxRetriesPerRequest: null,
+    enableOfflineQueue: true,
+    enableReadyCheck: true,
+    retryStrategy: defaultRetryStrategy,
+};
+// 3. Config cho BullMQ Queue (producer từ HTTP API): fail-fast nếu Redis mất kết nối
+exports.bullmqQueueConfig = {
+    ...baseHostPort,
+    keepAlive: 5000,
+    connectTimeout: 5000,
+    commandTimeout: 2000,
+    maxRetriesPerRequest: 1,
+    enableOfflineQueue: false,
+    enableReadyCheck: true,
+    retryStrategy: defaultRetryStrategy,
+};
+// 4. Config cho BullMQ Worker (background consumer): chờ tự động kết nối lại
+exports.bullmqWorkerConfig = {
+    ...baseHostPort,
+    keepAlive: 5000,
+    connectTimeout: 10000,
+    maxRetriesPerRequest: null, // BẮT BUỘC đối với BullMQ Worker
+    enableOfflineQueue: true,
+    enableReadyCheck: true,
+    retryStrategy: defaultRetryStrategy,
+};
+// Giữ alias tương thích ngược cho BullMQ Worker
+exports.redisConfig = exports.bullmqWorkerConfig;
+const redisCache = new Redis(exports.redisCacheConfig);
+const pubClient = new Redis(exports.redisPubSubConfig);
 exports.pubClient = pubClient;
 const subClient = pubClient.duplicate();
 exports.subClient = subClient;
 // Gộp log của cả 3 client vào 1 dòng duy nhất
 const connectedClients = new Set();
 let isRedisDown = false;
+let lastSafeWarnAt = 0;
 const getTimestamp = () => dayjs_config_1.dayjsUtc.tz(new Date(), dayjs_config_1.VN_TZ).format("YYYY-MM-DD HH:mm:ss");
 function handleClientReady(name) {
     connectedClients.add(name);
@@ -85,11 +125,83 @@ function handleClientError(name, err) {
         console.warn(`[${getTimestamp()}] ⚠️ Mất kết nối tới Redis (${err?.address || process.env.REDIS_HOST}:${err?.port || 6379} - ${err?.code || err?.message}). Đang tự động kết nối lại ngầm...`);
     }
 }
+function handleClientClose(name) {
+    connectedClients.delete(name);
+}
 redisCache.on("ready", () => handleClientReady("Cache"));
 pubClient.on("ready", () => handleClientReady("Pub"));
 subClient.on("ready", () => handleClientReady("Sub"));
 redisCache.on("error", (err) => handleClientError("Cache", err));
 pubClient.on("error", (err) => handleClientError("Pub", err));
 subClient.on("error", (err) => handleClientError("Sub", err));
+redisCache.on("close", () => handleClientClose("Cache"));
+pubClient.on("close", () => handleClientClose("Pub"));
+subClient.on("close", () => handleClientClose("Sub"));
+const isRedisCacheReady = () => redisCache.status === "ready";
+exports.isRedisCacheReady = isRedisCacheReady;
+function logSafeRedisWarning(op, err) {
+    const now = Date.now();
+    if (now - lastSafeWarnAt > 15000) {
+        lastSafeWarnAt = now;
+        console.warn(`[${getTimestamp()}] ⚠️ [SafeRedis] Bỏ qua lệnh ${op} do Redis chưa sẵn sàng (${err?.code || err?.message || redisCache.status}). App fallback về DB.`);
+    }
+}
+/**
+ * Wrapper an toàn cho tầng Cache:
+ * - Nếu Redis chưa sẵn sàng hoặc lỗi/timeout -> trả về null/false/0 để service tự fallback sang DB.
+ */
+exports.safeRedis = {
+    async get(key) {
+        if (!(0, exports.isRedisCacheReady)())
+            return null;
+        try {
+            return await redisCache.get(key);
+        }
+        catch (err) {
+            logSafeRedisWarning(`GET ${key}`, err);
+            return null;
+        }
+    },
+    async set(key, value, ...args) {
+        if (!(0, exports.isRedisCacheReady)())
+            return false;
+        try {
+            await redisCache.set(key, value, ...args);
+            return true;
+        }
+        catch (err) {
+            logSafeRedisWarning(`SET ${key}`, err);
+            return false;
+        }
+    },
+    async del(...keys) {
+        if (!keys.length || !(0, exports.isRedisCacheReady)())
+            return 0;
+        try {
+            return await redisCache.del(...keys);
+        }
+        catch (err) {
+            logSafeRedisWarning(`DEL ${keys[0]}`, err);
+            return 0;
+        }
+    },
+};
+/**
+ * Wrapper cho các thao tác OTP bắt buộc cần Redis:
+ * - Fail-fast với HTTP 503 ServiceUnavailable thay vì treo hoặc văng lỗi thô ioredis (500).
+ */
+async function execRedisOtp(fn) {
+    if (!(0, exports.isRedisCacheReady)()) {
+        throw appError_1.AppError.ServiceUnavailable("Hệ thống xác thực OTP đang tạm gián đoạn do mất kết nối máy chủ bộ nhớ đệm, vui lòng thử lại sau ít giây.");
+    }
+    try {
+        return await fn();
+    }
+    catch (err) {
+        if (err instanceof appError_1.AppError)
+            throw err;
+        throw appError_1.AppError.ServiceUnavailable("Hệ thống xác thực OTP đang tạm gián đoạn do mất kết nối máy chủ bộ nhớ đệm, vui lòng thử lại sau ít giây.", "REDIS_UNAVAILABLE", err);
+    }
+}
 exports.default = redisCache;
 //# sourceMappingURL=redis.connect.js.map

@@ -17,19 +17,6 @@ import { PlanningBoxTime } from "../../models/planning/planningBoxMachineTime";
 import { meiliTransformer } from "../../assets/configs/meilisearch/meiliTransformer";
 import { planningPaperRepository } from "../../repository/planning/planningPaperRepository";
 
-const sortPlanningEstimates = (plannings: any[]) => {
-  return [...plannings].sort((a, b) => {
-    const nameA = (a.Order?.Customer?.customerName ?? "").toString();
-    const nameB = (b.Order?.Customer?.customerName ?? "").toString();
-    const nameCompare = nameA.localeCompare(nameB, "vi");
-    if (nameCompare !== 0) return nameCompare;
-
-    const sortA = Number(a.Order?.orderSortValue ?? 0);
-    const sortB = Number(b.Order?.orderSortValue ?? 0);
-    return sortA - sortB;
-  });
-};
-
 export const deliveryEstimateService = {
   getPlanningEstimateTime: async ({
     page = 1,
@@ -46,21 +33,7 @@ export const deliveryEstimateService = {
     userId: number;
     all: string;
   }) => {
-    // const cacheKey = estimate.page(page);
-
     try {
-      // const { isChanged } = await CacheManager.check(PlanningPaper, "estimate");
-
-      // if (isChanged) {
-      //   await CacheManager.clear("estimate");
-      // } else {
-      //   const cachedData = await redisCache.get(cacheKey);
-      //   if (cachedData) {
-      //     if (devEnvironment) console.log("✅ get planning estimate time from cache");
-      //     return { ...JSON.parse(cachedData), message: "get all planning estimate from cache" };
-      //   }
-      // }
-
       const [endHour, endMinute] = estimateTime.split(":").map(Number);
 
       if (
@@ -519,4 +492,17 @@ export const deliveryEstimateService = {
       throw AppError.ServerError(error);
     }
   },
+};
+
+const sortPlanningEstimates = (plannings: any[]) => {
+  return [...plannings].sort((a, b) => {
+    const nameA = (a.Order?.Customer?.customerName ?? "").toString();
+    const nameB = (b.Order?.Customer?.customerName ?? "").toString();
+    const nameCompare = nameA.localeCompare(nameB, "vi");
+    if (nameCompare !== 0) return nameCompare;
+
+    const sortA = Number(a.Order?.orderSortValue ?? 0);
+    const sortB = Number(b.Order?.orderSortValue ?? 0);
+    return sortA - sortB;
+  });
 };

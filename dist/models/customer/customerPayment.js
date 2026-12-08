@@ -36,7 +36,7 @@ function initCustomerPaymentModel(sequelize) {
             type: sequelize_1.DataTypes.BOOLEAN,
             allowNull: false,
             defaultValue: false,
-            comment: "false: KH mới (cần cọc >= 30%), true: KH đã được duyệt công nợ",
+            comment: "false: KH mới (cần có cọc > 0đ), true: KH đã được duyệt công nợ",
         },
         //FK
         customerId: { type: sequelize_1.DataTypes.STRING, allowNull: false },

@@ -8,7 +8,7 @@ import { Product } from "../../models/product/product";
 import { CacheKey } from "../../utils/helper/cache/cacheKey";
 import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
 import { orderRepository } from "../../repository/orderRepository";
-import redisCache from "../../assets/configs/connect/redis.connect";
+import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { PlanningPaper } from "../../models/planning/planningPaper";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { Inventory } from "../../models/warehouse/inventory/inventory";
@@ -70,7 +70,7 @@ export const syntheticOrderService = {
       if (isChanged) {
         await CacheManager.clear("syntheticOrder");
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data PlanningPaper from Redis");
           return {
@@ -95,7 +95,7 @@ export const syntheticOrderService = {
         currentPage: page,
       };
 
-      await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
+      await safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
 
       return responseData;
     } catch (error) {

@@ -20,7 +20,7 @@ exports.liquidationInvService = {
         }
         catch (error) {
             console.error("Failed to get liquidation inventory:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

@@ -19,6 +19,18 @@ const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.
 const planningBoxMachineTime_1 = require("../../models/planning/planningBoxMachineTime");
 const meiliTransformer_1 = require("../../assets/configs/meilisearch/meiliTransformer");
 const planningPaperRepository_1 = require("../../repository/planning/planningPaperRepository");
+const sortPlanningEstimates = (plannings) => {
+    return [...plannings].sort((a, b) => {
+        const nameA = (a.Order?.Customer?.customerName ?? "").toString();
+        const nameB = (b.Order?.Customer?.customerName ?? "").toString();
+        const nameCompare = nameA.localeCompare(nameB, "vi");
+        if (nameCompare !== 0)
+            return nameCompare;
+        const sortA = Number(a.Order?.orderSortValue ?? 0);
+        const sortB = Number(b.Order?.orderSortValue ?? 0);
+        return sortA - sortB;
+    });
+};
 exports.deliveryEstimateService = {
     getPlanningEstimateTime: async ({ page = 1, pageSize = 20, dayStart, estimateTime, userId, all = "false", }) => {
         // const cacheKey = estimate.page(page);
@@ -49,12 +61,13 @@ exports.deliveryEstimateService = {
                 dayStart,
                 estimateTime,
             });
+            const sorted = sortPlanningEstimates(filtered);
             //PAGING DATA
-            const totalPlannings = filtered.length;
+            const totalPlannings = sorted.length;
             const totalPages = Math.ceil(totalPlannings / pageSize);
             const startIndex = (page - 1) * pageSize;
             const endIndex = startIndex + pageSize;
-            const pageData = filtered.slice(startIndex, endIndex);
+            const pageData = sorted.slice(startIndex, endIndex);
             const responseData = {
                 message: "get all data paper from db",
                 data: pageData,
@@ -67,7 +80,7 @@ exports.deliveryEstimateService = {
         }
         catch (error) {
             console.error("❌ get planning estimate time failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getPlanningEstimateByField: async ({ page = 1, pageSize = 20, dayStart, estimateTime, userId, all = "false", field, keyword, }) => {
@@ -115,11 +128,11 @@ exports.deliveryEstimateService = {
             const data = planningIds
                 .map((id) => filtered.find((p) => p.planningId === id))
                 .filter(Boolean);
-            const finalData = data.map((p) => {
+            const finalData = sortPlanningEstimates(data.map((p) => {
                 const plain = typeof p.get === "function" ? p.get({ plain: true }) : p;
                 delete plain.PlanningBox;
                 return plain;
-            });
+            }));
             return {
                 message: `Search by ${field} from Meilisearch & DB`,
                 data: finalData,
@@ -132,7 +145,7 @@ exports.deliveryEstimateService = {
             console.error(`Failed to get planning estimate by ${field}`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     filterPlanningEstimateTime: ({ plannings, dayStart, estimateTime, }) => {
@@ -241,7 +254,7 @@ exports.deliveryEstimateService = {
             console.error("❌ confirm ready delivery planning failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     closePlanning: async ({ planningIds, isPaper = true, }) => {
@@ -349,7 +362,7 @@ exports.deliveryEstimateService = {
             console.error("❌ Close planning failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

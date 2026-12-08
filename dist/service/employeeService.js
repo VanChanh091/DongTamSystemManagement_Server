@@ -11,7 +11,7 @@ const appError_1 = require("../utils/appError");
 const meiliService_1 = require("./system/meiliService");
 const labelFields_1 = require("../assets/labelFields");
 const cacheKey_1 = require("../utils/helper/cache/cacheKey");
-const redis_connect_1 = __importDefault(require("../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../assets/configs/connect/redis.connect");
 const cacheManager_1 = require("../utils/helper/cache/cacheManager");
 const excelExporter_1 = require("../utils/helper/excelExporter");
 const transactionHelper_1 = require("../utils/helper/transactionHelper");
@@ -34,7 +34,7 @@ exports.employeeService = {
                 await cacheManager_1.CacheManager.clear("employee");
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data Employees from Redis");
@@ -62,12 +62,12 @@ exports.employeeService = {
                 totalPages,
                 currentPage: page,
             };
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
             return responseData;
         }
         catch (error) {
             console.error("get all employees failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getEmployeesByField: async ({ field, keyword, page, pageSize }) => {
@@ -114,7 +114,7 @@ exports.employeeService = {
             console.error(`Failed to get employees by ${field}:`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //this func use to get list shift management for report manufacture
@@ -127,7 +127,7 @@ exports.employeeService = {
             console.error(`Failed to get employees by position`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     createEmployee: async (data) => {
@@ -165,7 +165,7 @@ exports.employeeService = {
             console.error("create employee failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     updateEmployee: async (employeeId, data) => {
@@ -196,7 +196,7 @@ exports.employeeService = {
             console.error("updated employees failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     syncEmployeeForMeili: async (employeeId, transaction) => {
@@ -215,7 +215,7 @@ exports.employeeService = {
             console.error("❌ sync employee failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     deleteEmployee: async (employeeId) => {
@@ -240,7 +240,7 @@ exports.employeeService = {
             console.error("delete employees failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     exportExcelEmployee: async (res, { status, joinDate, all = false }) => {
@@ -276,7 +276,7 @@ exports.employeeService = {
             console.error("export excel employee failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

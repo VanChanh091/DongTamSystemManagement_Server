@@ -1,7 +1,4 @@
 "use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.actionPlanService = void 0;
 const actionPlanRepository_1 = require("../../repository/admin/actionPlanRepository");
@@ -11,7 +8,7 @@ const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 const actionPlanHelper_1 = require("../../utils/helper/modelHelper/actionPlanHelper");
 const core_debt_helper_1 = require("../../utils/helper/core_debt_helper");
 const cacheKey_1 = require("../../utils/helper/cache/cacheKey");
-const redis_connect_1 = __importDefault(require("../../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { actionPlan } = cacheKey_1.CacheKey.synthetic;
 const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
@@ -21,7 +18,7 @@ exports.actionPlanService = {
     getYearlyActionPlan: async ({ year }) => {
         // Kiểm tra xem có phải là năm cũ hay không
         const cacheKey = actionPlan.yearly(year);
-        const cachedData = await redis_connect_1.default.get(cacheKey);
+        const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
         if (cachedData) {
             if (devEnvironment)
                 console.log("✅ Data action plan from Redis cache");
@@ -52,7 +49,7 @@ exports.actionPlanService = {
         // Lưu kết quả vào Redis cache
         const currentVnYear = dayjs_config_1.dayjsUtc.tz(new Date(), dayjs_config_1.VN_TZ).year();
         const ttl = year < currentVnYear ? TIMETTL : CACHETTL;
-        await redis_connect_1.default.set(cacheKey, JSON.stringify(result), "EX", ttl);
+        await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(result), "EX", ttl);
         return result;
     },
     // Lưu hoặc cập nhật cấu hình mục tiêu 12 tháng
@@ -78,7 +75,7 @@ exports.actionPlanService = {
             ],
         });
         // Xóa cache để lượt xem kế hoạch tiếp theo tải dữ liệu mục tiêu mới nhất
-        await redis_connect_1.default.del(actionPlan.yearly(year));
+        await redis_connect_1.safeRedis.del(actionPlan.yearly(year));
         return { message: "Lưu mục tiêu kế hoạch thành công" };
     },
     // Chụp snapshot công nợ (hỗ trợ cả cronjob tự động và chốt thủ công từ API)
@@ -113,7 +110,7 @@ exports.actionPlanService = {
             customerCount: summary.customerCount,
         });
         // Xóa cache của năm tương ứng để cập nhật số liệu công nợ tức thì
-        await redis_connect_1.default.del(actionPlan.yearly(targetYear));
+        await redis_connect_1.safeRedis.del(actionPlan.yearly(targetYear));
         return {
             message: `Đã lưu snapshot công nợ kỳ ngày ${targetClosingDay}/${targetMonth}/${targetYear}`,
             data: {

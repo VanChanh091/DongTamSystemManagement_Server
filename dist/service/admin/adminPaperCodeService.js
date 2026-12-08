@@ -76,7 +76,7 @@ exports.adminPaperCodeService = {
             console.error("Update supplier failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     toggleActiveSupplier: async ({ supplierId }) => {
@@ -99,7 +99,7 @@ exports.adminPaperCodeService = {
             console.error("Toggle active supplier failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //=============================== SUPPLIER PAPER CODES =================================
@@ -110,7 +110,7 @@ exports.adminPaperCodeService = {
         }
         catch (error) {
             console.error("get all supplier paper codes failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     createSupplierPaperCode: async (items) => {
@@ -144,7 +144,7 @@ exports.adminPaperCodeService = {
             console.error("create supplier paper codes failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     updateSupplierPaperCode: async (items) => {
@@ -202,7 +202,7 @@ exports.adminPaperCodeService = {
             console.error("update supplier paper codes failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //=============================== PAPER CLASSIFICATIONS =================================
@@ -220,7 +220,7 @@ exports.adminPaperCodeService = {
         }
         catch (error) {
             console.error("get all paper classifications failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     createPaperClassification: async (items) => {
@@ -257,7 +257,7 @@ exports.adminPaperCodeService = {
             console.error("create paper classification failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     updatePaperClassification: async (items) => {
@@ -322,7 +322,7 @@ exports.adminPaperCodeService = {
             console.error("update paper classification failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

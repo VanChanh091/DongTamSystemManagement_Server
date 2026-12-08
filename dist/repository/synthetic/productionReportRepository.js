@@ -45,7 +45,7 @@ exports.productionReportRepository = {
                     include: [
                         {
                             model: order_1.Order,
-                            attributes: ["isBox", "status"],
+                            attributes: ["isBox", "status", "totalPrice"],
                             where: {
                                 status: { [sequelize_1.Op.in]: [...productionRevenueRule_1.PRODUCTION_ACTIVE_ORDER_STATUSES] },
                             },

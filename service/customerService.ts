@@ -11,7 +11,7 @@ import { Customer } from "../models/customer/customer";
 import { searchFieldAtribute } from "../interface/types";
 import { CacheKey } from "../utils/helper/cache/cacheKey";
 import { dayjsUtc, VN_TZ } from "../assets/configs/dayjs/dayjs.config";
-import redisCache from "../assets/configs/connect/redis.connect";
+import { safeRedis } from "../assets/configs/connect/redis.connect";
 import { CacheManager } from "../utils/helper/cache/cacheManager";
 import { CustomerPayment } from "../models/customer/customerPayment";
 import { runInTransaction } from "../utils/helper/transactionHelper";
@@ -50,7 +50,7 @@ export const customerService = {
       if (isChanged) {
         await CacheManager.clear("customer");
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data Customer from Redis");
           return { ...JSON.parse(cachedData), message: `Get all customers from cache` };
@@ -91,7 +91,7 @@ export const customerService = {
         currentPage: noPagingMode ? 1 : page,
       };
 
-      await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+      await safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
 
       return responseData;
     } catch (error) {
@@ -229,13 +229,9 @@ export const customerService = {
         closingDays: payment.closingDays,
         paymentTermDays: payment.paymentTermDays,
       });
-      const hasConfig =
-        normalized.debtLimit > 0 ||
-        normalized.paymentTermDays > 0 ||
-        normalized.paymentType !== "daily";
       initialPayment = {
         ...normalized,
-        hasCredit: payment.hasCredit !== undefined ? Boolean(payment.hasCredit) : hasConfig,
+        hasCredit: false,
       };
     }
 
@@ -308,7 +304,7 @@ export const customerService = {
       return await runInTransaction(async (transaction) => {
         const customer = await customerRepository.findCustomerByPk({
           customerId,
-          options: { transaction },
+          options: { transaction, includePayment: true },
         });
         if (!customer) {
           throw AppError.NotFound("Customer not found", "CUSTOMER_NOT_FOUND");
@@ -316,7 +312,7 @@ export const customerService = {
 
         await customer.update({ userId, ...restCustomerData }, { transaction });
 
-        // Sale/Manager bị khóa sửa trực tiếp CustomerPayment; Admin sửa qua validate & mặc định hasCredit = true
+        // Sale/Manager bị khóa sửa trực tiếp CustomerPayment; Admin sửa qua validate & giữ nguyên hasCredit hiện tại
         if (isAdmin && payment) {
           const normalized = validateAndNormalizePaymentConfig({
             debtLimit: payment.debtLimit,
@@ -324,12 +320,12 @@ export const customerService = {
             closingDays: payment.closingDays,
             paymentTermDays: payment.paymentTermDays,
           });
-          const nextHasCredit = payment.hasCredit !== undefined ? Boolean(payment.hasCredit) : true;
+          const currentHasCredit = Boolean(customer.payment?.hasCredit);
 
           await updateChildTable({
             model: CustomerPayment,
             where: { customerId },
-            data: { customerId, ...normalized, hasCredit: nextHasCredit },
+            data: { customerId, ...normalized, hasCredit: currentHasCredit },
             transaction,
           });
         }

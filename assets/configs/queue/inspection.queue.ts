@@ -1,11 +1,11 @@
 import { Queue } from "bullmq";
-import { redisConfig } from "../connect/redis.connect";
+import { bullmqQueueConfig, isRedisCacheReady } from "../connect/redis.connect";
 import { dayjsUtc, VN_TZ } from "../dayjs/dayjs.config";
 
 export const inspectionQueue = new Queue<{
   inspectionId: number;
 }>("INSPECTION_TIMER_QUEUE", {
-  connection: redisConfig,
+  connection: bullmqQueueConfig,
 });
 
 let isQueueErrorLogged = false;
@@ -22,19 +22,40 @@ inspectionQueue.on("error", (err: any) => {
 
 // Hàm tạo 2 mốc đếm giờ: 3 phút (nhắc nhở) và 5 phút (hết hạn)
 export async function scheduleInspectionTimers(inspectionId: number) {
+  if (!isRedisCacheReady()) {
+    console.warn(`[BullMQ Queue] Bỏ qua scheduleInspectionTimers(${inspectionId}) vì Redis chưa sẵn sàng.`);
+    return;
+  }
+
   const payload = { inspectionId };
 
-  // Nhắc nhở sau 3 phút
-  await inspectionQueue.add("REMIND_QC", payload, {
-    delay: 3 * 60 * 1000,
-    jobId: `remind_${inspectionId}`,
-    removeOnComplete: true,
-    removeOnFail: true,
-  });
+  try {
+    // Nhắc nhở sau 3 phút
+    await inspectionQueue.add("REMIND_QC", payload, {
+      delay: 3 * 60 * 1000,
+      jobId: `remind_${inspectionId}`,
+      removeOnComplete: true,
+      removeOnFail: true,
+    });
+  } catch (err: any) {
+    console.warn(
+      `[BullMQ Queue] Không thể thêm job remind_${inspectionId} do lỗi Redis:`,
+      err?.code || err?.message || err,
+    );
+  }
 }
 
 // Hàm hủy bộ đếm giờ khi QC đã tới kiểm hoặc Sản xuất tự hủy
 export async function cancelInspectionTimers(requestId: number) {
-  const remindJob = await inspectionQueue.getJob(`remind_${requestId}`);
-  if (remindJob) await remindJob.remove();
+  if (!isRedisCacheReady()) return;
+
+  try {
+    const remindJob = await inspectionQueue.getJob(`remind_${requestId}`);
+    if (remindJob) await remindJob.remove();
+  } catch (err: any) {
+    console.warn(
+      `[BullMQ Queue] Không thể hủy job remind_${requestId} do lỗi Redis:`,
+      err?.code || err?.message || err,
+    );
+  }
 }

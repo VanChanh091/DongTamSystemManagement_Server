@@ -19,7 +19,7 @@ exports.deliveryRequestService = {
         }
         catch (error) {
             console.error("❌ get delivery request failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getDeliveryRequestByField: async (field, keyword) => {
@@ -54,7 +54,7 @@ exports.deliveryRequestService = {
         }
         catch (error) {
             console.error("❌ get delivery request failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //using for re-order when hasn't confirm delivery
@@ -73,7 +73,7 @@ exports.deliveryRequestService = {
             console.error("❌ get delivery plan detail for edit:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //lưu kế hoạch giao hàng
@@ -165,7 +165,7 @@ exports.deliveryRequestService = {
             console.error("❌ Sync delivery plan failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //triển khai kế hoạch giao hàng
@@ -196,7 +196,7 @@ exports.deliveryRequestService = {
             console.error("❌ confirm delivery planning failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     backDeliveryRequest: async (requestIds) => {
@@ -236,7 +236,7 @@ exports.deliveryRequestService = {
             console.error("❌ Back delivery request to planning failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

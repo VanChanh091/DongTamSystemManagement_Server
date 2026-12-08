@@ -12,7 +12,7 @@ import { PlanningBox } from "../../models/planning/planningBox";
 import { WasteNormPaper } from "../../models/admin/waste/wasteNormPaper";
 import { MachinePaper } from "../../models/admin/machine/machinePaper";
 import { isRollPaperMachine, machineMap, MEILI_INDEX } from "../../assets/labelFields";
-import redisCache from "../../assets/configs/connect/redis.connect";
+import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { Inventory } from "../../models/warehouse/inventory/inventory";
@@ -349,7 +349,7 @@ export const planningStatusService = {
       if (isChanged) {
         await CacheManager.clear("planningStop");
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data PlanningPaper from Redis");
           return { ...JSON.parse(cachedData), message: `get all cache planning stop` };
@@ -373,7 +373,7 @@ export const planningStatusService = {
         currentPage: page,
       };
 
-      await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
+      await safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
 
       return responseData;
     } catch (error) {

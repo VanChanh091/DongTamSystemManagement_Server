@@ -74,3 +74,30 @@ export const calcBoxInboundStageRevenue = (
 
   return amount * PRODUCTION_REVENUE_RATIOS.BOX_INBOUND_STAGE;
 };
+
+/**
+ * Reconciles per-row rounded values so their sum matches `Math.round(targetTotal)`
+ * (avoiding ±1-2 VND / 0.01 ton cumulative rounding drift across groupings).
+ * Adjusts the largest-value row by the residual difference.
+ */
+export const reconcileRoundedTotal = <T>(
+  rows: T[],
+  getValue: (row: T) => number,
+  setValue: (row: T, value: number) => void,
+  targetTotal: number,
+  precisionFactor = 1,
+): number => {
+  const roundVal = (v: number) => Math.round(v * precisionFactor) / precisionFactor;
+  const roundedTarget = roundVal(targetTotal);
+  if (rows.length === 0) return roundedTarget;
+
+  const currentSum = roundVal(rows.reduce((sum, r) => sum + getValue(r), 0));
+  const diff = roundVal(roundedTarget - currentSum);
+
+  if (diff !== 0) {
+    const maxRow = rows.reduce((max, r) => (getValue(r) > getValue(max) ? r : max), rows[0]);
+    setValue(maxRow, roundVal(getValue(maxRow) + diff));
+  }
+
+  return roundedTarget;
+};

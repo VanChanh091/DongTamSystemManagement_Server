@@ -1,4 +1,4 @@
-import redisCache from "../../../assets/configs/connect/redis.connect";
+import { safeRedis } from "../../../assets/configs/connect/redis.connect";
 import dotenv from "dotenv";
 dotenv.config();
 
@@ -41,11 +41,11 @@ export const checkLastChange = async (models: any, cacheKey: string, { setCache 
   const combinedSignature = lastChanges.join("|");
 
   //So sánh với cache Redis
-  const lastCached = await redisCache.get(cacheKey);
+  const lastCached = await safeRedis.get(cacheKey);
   const isChanged = lastCached !== combinedSignature;
 
   if (setCache && isChanged) {
-    await redisCache.set(cacheKey, combinedSignature);
+    await safeRedis.set(cacheKey, combinedSignature);
   }
 
   // 5️⃣ Log debug cho dev mode

@@ -45,13 +45,20 @@ const syncFunctions: Record<string, (options?: any) => Promise<any>> = {
   dashboard: syncDashboardToMeili,
 };
 
+const parseSyncQuery = (query: Record<string, any>) => {
+  const { isDeleteAll, isResync, mode } = query;
+  return {
+    isDeleteAll: isDeleteAll === "true" || mode === "delete",
+    isResync: isResync === "true" || mode === "resync",
+  };
+};
+
 router.get("/:entity", authenticate, async (req, res, next) => {
   try {
     const { entity } = req.params;
-    const { isDeleteAll, isResync, mode } = req.query;
-
-    const shouldDeleteOnly = isDeleteAll === "true" || mode === "delete";
-    const shouldResync = isResync === "true" || mode === "resync";
+    const { isDeleteAll: shouldDeleteOnly, isResync: shouldResync } = parseSyncQuery(
+      req.query as Record<string, any>,
+    );
 
     const syncFn = syncFunctions[entity as string];
     if (!syncFn) {
@@ -92,10 +99,16 @@ router.delete("/", authenticate, async (req, res, next) => {
 
 router.delete("/all", authenticate, async (req, res, next) => {
   try {
-    const { isDeleteAll } = req.query as { isDeleteAll: string };
-    await syncOrDeleteAllDataToMeili(isDeleteAll);
+    const { isDeleteAll, isResync } = parseSyncQuery(req.query as Record<string, any>);
+    await syncOrDeleteAllDataToMeili({ isDeleteAll, isResync });
 
-    return res.status(200).json({ message: "Delete all data from Meilisearch successfully" });
+    const actionMessage = isDeleteAll
+      ? "Delete all data from Meilisearch successfully"
+      : isResync
+        ? "Reset and re-sync all data to Meilisearch successfully"
+        : "Sync all data to Meilisearch successfully";
+
+    return res.status(200).json({ message: actionMessage });
   } catch (error) {
     next(error);
   }

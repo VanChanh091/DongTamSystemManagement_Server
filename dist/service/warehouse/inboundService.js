@@ -15,7 +15,7 @@ const cacheKey_1 = require("../../utils/helper/cache/cacheKey");
 const planningBox_1 = require("../../models/planning/planningBox");
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 const planningPaper_1 = require("../../models/planning/planningPaper");
-const redis_connect_1 = __importDefault(require("../../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const inboundHistory_1 = require("../../models/warehouse/inboundHistory");
 const inventory_1 = require("../../models/warehouse/inventory/inventory");
@@ -46,7 +46,7 @@ exports.inboundService = {
                 await cacheManager_1.CacheManager.clear("checkPaper");
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data waiting check paper from Redis");
@@ -83,12 +83,12 @@ exports.inboundService = {
                 message: "get planning paper waiting check successfully",
                 data: allPlannings,
             };
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
             return responseData;
         }
         catch (error) {
             console.error("Failed to get paper waiting checked:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getBoxWaitingChecked: async () => {
@@ -99,7 +99,7 @@ exports.inboundService = {
                 await cacheManager_1.CacheManager.clear("checkBox");
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data waiting check box from Redis");
@@ -111,14 +111,14 @@ exports.inboundService = {
             }
             const planning = await warehouseRepository_1.warehouseRepository.getBoxWaitingChecked();
             const responseData = { message: `get planning box waiting check`, data: planning };
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
             return responseData;
         }
         catch (error) {
             console.error("Failed to get box waiting checked", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getBoxCheckedDetail: async (planningBoxId) => {
@@ -140,7 +140,7 @@ exports.inboundService = {
             console.error("Failed to get box waiting checked", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //inbound paper
@@ -255,7 +255,7 @@ exports.inboundService = {
             console.error("Error inbound paper:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //inbound box
@@ -373,7 +373,7 @@ exports.inboundService = {
             console.error("Error inbound box:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     syncInboundAndInventoryToMeili: async ({ inboundId, orderId, transaction, }) => {
@@ -397,7 +397,7 @@ exports.inboundService = {
         }
         catch (error) {
             console.error("Error sync inbound & inventory box:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //====================================INBOUND HISTORY========================================
@@ -409,7 +409,7 @@ exports.inboundService = {
                 await cacheManager_1.CacheManager.clear("inbound");
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data inbound from Redis");
@@ -427,14 +427,14 @@ exports.inboundService = {
                 totalPages,
                 currentPage: page,
             };
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
             return responseData;
         }
         catch (error) {
             console.error("get all inbound history failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getInboundByField: async ({ field, keyword, page, pageSize, startDate, endDate, }) => {
@@ -497,7 +497,7 @@ exports.inboundService = {
             console.error(`get inbound history by ${field} failed:`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     exportExcelInboundHistory: async (res, { fromDate, toDate }, userName) => {
@@ -526,7 +526,7 @@ exports.inboundService = {
         }
         catch (error) {
             console.error("❌ Export Excel error:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

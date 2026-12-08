@@ -9,7 +9,7 @@ import { MEILI_INDEX } from "../../assets/labelFields";
 import { MachineBox } from "../../models/admin/machine/machineBox";
 import { CacheKey } from "../../utils/helper/cache/cacheKey";
 import { PlanningBox } from "../../models/planning/planningBox";
-import redisCache from "../../assets/configs/connect/redis.connect";
+import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { calTimeRunningPlanningBox } from "./helper/timeRunningBox";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
@@ -41,7 +41,7 @@ export const planningBoxService = {
       if (isChanged) {
         await CacheManager.clear("planningBox");
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data PlanningBox from Redis");
           return {
@@ -53,7 +53,7 @@ export const planningBoxService = {
 
       const planning = await planningBoxService.getPlanningBoxSorted(machine);
 
-      await redisCache.set(cacheKey, JSON.stringify(planning), "EX", 1800);
+      await safeRedis.set(cacheKey, JSON.stringify(planning), "EX", 1800);
 
       return { message: `get planning by machine: ${machine}`, data: planning };
     } catch (error) {

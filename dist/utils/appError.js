@@ -2,12 +2,13 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AppError = void 0;
 class AppError extends Error {
-    constructor(message, statusCode, errorCode, isOperational = true) {
+    constructor(message, statusCode, errorCode, isOperational = true, cause) {
         super(message);
         this.statusCode = statusCode;
         this.status = statusCode >= 500 ? "error" : "fail";
         this.isOperational = isOperational;
         this.errorCode = errorCode;
+        this.cause = cause;
         Object.setPrototypeOf(this, new.target.prototype);
         Error.captureStackTrace(this, this.constructor);
     }
@@ -36,8 +37,20 @@ class AppError extends Error {
     static Conflict(message = "Conflict", errorCode) {
         return new AppError(message, 409, errorCode);
     }
-    static ServerError(message = "Server error", errorCode) {
-        return new AppError(message, 500, errorCode, false);
+    static ServerError(messageOrError = "Server error", errorCode, cause) {
+        if (messageOrError instanceof Error) {
+            return new AppError(messageOrError.message || "Server error", 500, errorCode ?? messageOrError.code, false, messageOrError);
+        }
+        if (typeof messageOrError === "string") {
+            return new AppError(messageOrError, 500, errorCode, false, cause);
+        }
+        const fallbackMsg = typeof messageOrError?.message === "string"
+            ? messageOrError.message
+            : "Server error";
+        return new AppError(fallbackMsg, 500, errorCode, false, messageOrError);
+    }
+    static ServiceUnavailable(message = "Service temporarily unavailable", errorCode = "REDIS_UNAVAILABLE", cause) {
+        return new AppError(message, 503, errorCode, true, cause);
     }
 }
 exports.AppError = AppError;

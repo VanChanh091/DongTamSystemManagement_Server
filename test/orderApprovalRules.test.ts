@@ -1,13 +1,23 @@
 import { jest, describe, it, expect, beforeEach, afterEach, afterAll } from "@jest/globals";
 
-jest.mock("../assets/configs/connect/redis.connect", () => ({
-  __esModule: true,
-  default: {
+jest.mock("../assets/configs/connect/redis.connect", () => {
+  const client = {
     get: jest.fn(),
     set: jest.fn(),
     del: jest.fn(),
-  },
-}));
+  };
+
+  return {
+    __esModule: true,
+    default: client,
+    execRedisOtp: jest.fn(async (fn: () => Promise<any>) => fn()),
+    safeRedis: {
+      get: (...args: any[]) => client.get(...args),
+      set: (...args: any[]) => client.set(...args),
+      del: (...args: any[]) => client.del(...args),
+    },
+  };
+});
 
 jest.mock("../repository/debt/debtRepository", () => ({
   debtRepository: {
@@ -476,8 +486,8 @@ describe("evaluateOrderApprovalRules - 7 trạng thái, ưu tiên & giá trị b
       expect(item2.metrics.debtToCheck).toBe(115_000_000);
     });
 
-    it("chặn ở biên vượt +1đ và ưu tiên DEBT_LIMIT_EXCEEDED trước EXCEED_MANAGER_APPROVAL_LIMIT", async () => {
-      // debtLimit = 100tr (> 50tr ngưỡng QLKD), tổng nợ = 100,000,001 (> 100tr)
+    it("chặn ở biên vượt +1đ (DEBT_LIMIT_EXCEEDED)", async () => {
+      // debtLimit = 100tr, tổng nợ = 100,000,001 (> 100tr)
       mockedDebtRepo.getCustomerCurrentDebt.mockResolvedValue(80_000_000);
       mockedDebtRepo.getCustomerPendingOutboundDebt.mockResolvedValue(0);
 
@@ -499,63 +509,27 @@ describe("evaluateOrderApprovalRules - 7 trạng thái, ưu tiên & giá trị b
     });
   });
 
-  describe("Ưu tiên 6: Quyền hạn QLKD (EXCEED_MANAGER_APPROVAL_LIMIT) & Case hợp lệ", () => {
-    it("kiểm tra biên paymentTermDays (3 vs 4) và biên debtLimit (50tr vs 50tr + 1đ)", async () => {
-      const term3Pass = await evaluateOrderApprovalRules({
+  describe("Ưu tiên 6: Case hợp lệ (không còn giới hạn quyền hạn QLKD khi duyệt đơn)", () => {
+    it("cho phép duyệt đơn khi paymentTermDays > 3 hoặc debtLimit > 50tr nếu trong hạn mức nợ", async () => {
+      const res = await evaluateOrderApprovalRules({
         order: makeOrder({
           totalPriceVAT: 20_000_000,
           payment: {
             hasCredit: true,
             paymentType: "weekly",
             closingDays: [1],
-            paymentTermDays: 3,
-            debtLimit: 50_000_000,
+            paymentTermDays: 10,
+            debtLimit: 100_000_000,
           },
         }),
       });
-      expect(term3Pass.allowed).toBe(true);
-
-      const term4Fail = await evaluateOrderApprovalRules({
-        order: makeOrder({
-          totalPriceVAT: 20_000_000,
-          payment: {
-            hasCredit: true,
-            paymentType: "weekly",
-            closingDays: [1],
-            paymentTermDays: 4,
-            debtLimit: 50_000_000,
-          },
-        }),
-      });
-      expect(term4Fail).toMatchObject({
-        allowed: false,
-        code: "EXCEED_MANAGER_APPROVAL_LIMIT",
-        httpStatus: 403,
-      });
-
-      const limitPlus1Fail = await evaluateOrderApprovalRules({
-        order: makeOrder({
-          totalPriceVAT: 10_000_000,
-          payment: {
-            hasCredit: true,
-            paymentType: "weekly",
-            closingDays: [1],
-            paymentTermDays: 3,
-            debtLimit: 50_000_001,
-          },
-        }),
-      });
-      expect(limitPlus1Fail).toMatchObject({
-        allowed: false,
-        code: "EXCEED_MANAGER_APPROVAL_LIMIT",
-        httpStatus: 403,
-      });
+      expect(res.allowed).toBe(true);
     });
 
-    it("khi debtLimit == 0 (không giới hạn HM), kiểm tra orderPrice ở biên 50tr vs 50tr + 1đ", async () => {
-      const passAt50M = await evaluateOrderApprovalRules({
+    it("khi debtLimit == 0 (không giới hạn HM), cho phép duyệt đơn kể cả orderPrice > 50tr", async () => {
+      const res = await evaluateOrderApprovalRules({
         order: makeOrder({
-          totalPriceVAT: 50_000_000,
+          totalPriceVAT: 80_000_000,
           payment: {
             hasCredit: true,
             paymentType: "daily",
@@ -564,24 +538,7 @@ describe("evaluateOrderApprovalRules - 7 trạng thái, ưu tiên & giá trị b
           },
         }),
       });
-      expect(passAt50M.allowed).toBe(true);
-
-      const failAt50MPlus1 = await evaluateOrderApprovalRules({
-        order: makeOrder({
-          totalPriceVAT: 50_000_001,
-          payment: {
-            hasCredit: true,
-            paymentType: "daily",
-            paymentTermDays: 0,
-            debtLimit: 0,
-          },
-        }),
-      });
-      expect(failAt50MPlus1).toMatchObject({
-        allowed: false,
-        code: "EXCEED_MANAGER_APPROVAL_LIMIT",
-        httpStatus: 403,
-      });
+      expect(res.allowed).toBe(true);
     });
   });
 });

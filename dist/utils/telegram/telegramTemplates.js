@@ -58,20 +58,24 @@ exports.orderOverDebtLimitOtpTemplate = orderOverDebtLimitOtpTemplate;
 /**
  * Template tin nhắn Telegram yêu cầu OTP duyệt đơn hàng kèm lý do chi tiết
  */
-const orderApprovalReasonOtpTemplate = ({ orderId, requesterName, customerName, reasonSummary, orderPrice, currentDebt, debtLimit, paymentTermDays, approvedDeposit, requiredDeposit, hasCredit, otp, }) => {
+const orderApprovalReasonOtpTemplate = ({ orderId, requesterName, customerName, reasonSummary, orderPrice, currentDebt, pendingOutboundDebt = 0, debtLimit, paymentTermDays, approvedDeposit, requiredDeposit = 0, minDepositRate = 0.3, hasCredit, otp, }) => {
     const customerExtra = hasCredit
         ? undefined
         : `🆕 <b>Phân loại:</b> Khách mới (chưa cấu hình công nợ)`;
+    const depositPercent = Math.round(minDepositRate * 100);
     const reasonDetails = hasCredit
         ? [
             `💰 <b>Đơn (VAT):</b> ${formatVnd(orderPrice)}`,
             `📊 <b>Nợ hiện tại:</b> ${formatVnd(currentDebt)}`,
+            ...(pendingOutboundDebt > 0
+                ? [`📦 <b>Đã duyệt chưa xuất:</b> ${formatVnd(pendingOutboundDebt)}`]
+                : []),
             `🎯 <b>Hạn mức:</b> ${formatVnd(debtLimit)} (${paymentTermDays} ngày)`,
             `⚠️ <b>Lý do:</b> ${escapeHtml(reasonSummary)}`,
         ].join("\n")
         : [
             `💰 <b>Đơn (VAT):</b> ${formatVnd(orderPrice)}`,
-            `💵 <b>Cọc đã duyệt:</b> ${formatVnd(approvedDeposit)} / ${formatVnd(requiredDeposit)} (30%)`,
+            `💵 <b>Cọc đã duyệt:</b> ${formatVnd(approvedDeposit)} / ${formatVnd(requiredDeposit)} (${depositPercent}%)`,
             `⚠️ <b>Lý do:</b> ${escapeHtml(reasonSummary)}`,
         ].join("\n");
     return [

@@ -7,7 +7,7 @@ exports.userService = void 0;
 const bcrypt_1 = __importDefault(require("bcrypt"));
 const appError_1 = require("../utils/appError");
 const userRepository_1 = require("../repository/userRepository");
-const redis_connect_1 = __importDefault(require("../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../assets/configs/connect/redis.connect");
 const converToWebp_1 = require("../utils/image/converToWebp");
 exports.userService = {
     updateProfile: async ({ req, userId, newPassword, userUpdated, }) => {
@@ -42,14 +42,14 @@ exports.userService = {
             await user.update(parsedUser);
             const updatedUser = await userRepository_1.userRepository.findUserById(userId);
             const { password, ...sanitizedUser } = updatedUser.toJSON();
-            await redis_connect_1.default.del("users:all");
+            await redis_connect_1.safeRedis.del("users:all");
             return { message: "Update profile user successfully", data: sanitizedUser };
         }
         catch (error) {
             console.error("Update user error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

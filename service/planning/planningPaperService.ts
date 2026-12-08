@@ -11,7 +11,7 @@ import { CacheKey } from "../../utils/helper/cache/cacheKey";
 import { normalizeVN } from "../../utils/helper/normalizeVN";
 import { MachinePaper } from "../../models/admin/machine/machinePaper";
 import { PlanningBox } from "../../models/planning/planningBox";
-import redisCache from "../../assets/configs/connect/redis.connect";
+import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
@@ -53,7 +53,7 @@ export const planningPaperService = {
       if (isChanged) {
         await CacheManager.clear("planningPaper");
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data PlanningPaper from Redis");
           return {
@@ -75,7 +75,7 @@ export const planningPaperService = {
         data,
       };
 
-      await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
+      await safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
 
       return responseData;
     } catch (error) {

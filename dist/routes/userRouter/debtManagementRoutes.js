@@ -45,7 +45,7 @@ router.post("/deduction-requests/export", authMiddleware_1.default, debtDeductio
 router.get("/credit-requests", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Sale"], permissions: ["sale"] }), customerCreditController_1.getCustomerCreditRequests);
 router.post("/credit-requests", authMiddleware_1.default, (0, orderRoutes_1.authorizeSaleAccess)(), customerCreditController_1.createCustomerCreditRequest);
 router.put("/credit-requests", authMiddleware_1.default, (0, orderRoutes_1.authorizeSaleAccess)(), customerCreditController_1.updateCustomerCreditRequest);
+router.put("/credit-requests/status", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Sale"], roles: ["manager"], requireDept: true }), customerCreditController_1.updateCustomerCreditRequestStatus);
 router.delete("/credit-requests", authMiddleware_1.default, (0, orderRoutes_1.authorizeSaleAccess)(), customerCreditController_1.deleteCustomerCreditRequest);
-router.put("/credit-requests/status", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({}), customerCreditController_1.updateCustomerCreditRequestStatus);
 exports.default = router;
 //# sourceMappingURL=debtManagementRoutes.js.map

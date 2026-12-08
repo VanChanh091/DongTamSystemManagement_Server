@@ -4,9 +4,8 @@ exports.debtDeductionRepository = void 0;
 const sequelize_1 = require("sequelize");
 const debtDeductionRequest_1 = require("../../models/debt/debtDeductionRequest");
 const customer_1 = require("../../models/customer/customer");
-const order_1 = require("../../models/order/order");
 exports.debtDeductionRepository = {
-    buildDebtDeductionOptions: ({ page, pageSize, isExport = false, status, filterUserId, customerId, requestType, orderId, }) => {
+    buildDebtDeductionOptions: ({ page, pageSize, isExport = false, status, filterUserId, customerId, requestType, orderGroupCode, }) => {
         const debtCondition = { status: { [sequelize_1.Op.in]: status } };
         if (customerId)
             debtCondition.customerId = customerId;
@@ -14,19 +13,12 @@ exports.debtDeductionRepository = {
             debtCondition.userId = filterUserId;
         if (requestType)
             debtCondition.requestType = requestType;
-        if (orderId)
-            debtCondition.orderId = orderId;
+        if (orderGroupCode)
+            debtCondition.orderGroupCode = orderGroupCode;
         const queryOptions = {
             where: debtCondition,
             attributes: { exclude: ["updatedAt"] },
-            include: [
-                { model: customer_1.Customer, attributes: ["customerId", "customerName", "companyName"] },
-                {
-                    model: order_1.Order,
-                    attributes: ["orderId", "totalPriceVAT", "status", "isEscalated"],
-                    required: false,
-                },
-            ],
+            include: [{ model: customer_1.Customer, attributes: ["customerId", "customerName", "companyName"] }],
         };
         if (!isExport && page && pageSize) {
             queryOptions.offset = (page - 1) * pageSize;
@@ -73,6 +65,36 @@ exports.debtDeductionRepository = {
             where: { requestId },
             transaction,
         });
+    },
+    getDebtDeductionByOrderGroup: async ({ customerId, groupCodes, transaction, }) => {
+        return await debtDeductionRequest_1.DebtDeductionRequest.findAll({
+            where: {
+                customerId,
+                orderGroupCode: { [sequelize_1.Op.in]: groupCodes },
+                requestType: "ORDER_DEPOSIT",
+                status: "approved",
+            },
+            order: [
+                ["createdAt", "ASC"],
+                ["requestId", "ASC"],
+            ],
+            transaction,
+            lock: transaction.LOCK.UPDATE,
+        });
+    },
+    getDepositRequestIdsByIds: async ({ requestIds, transaction, }) => {
+        if (requestIds.length === 0)
+            return [];
+        const rows = await debtDeductionRequest_1.DebtDeductionRequest.findAll({
+            where: {
+                requestId: { [sequelize_1.Op.in]: requestIds },
+                requestType: "ORDER_DEPOSIT",
+            },
+            attributes: ["requestId"],
+            raw: true,
+            transaction,
+        });
+        return rows.map((r) => r.requestId);
     },
 };
 //# sourceMappingURL=debtDeductionRepository.js.map

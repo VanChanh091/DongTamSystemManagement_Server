@@ -16,7 +16,7 @@ import { CacheKey } from "../../utils/helper/cache/cacheKey";
 import { exportWarehouse } from "../../utils/helper/exportPDF";
 import { DeliveryItem } from "../../models/delivery/deliveryItem";
 import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
-import redisCache from "../../assets/configs/connect/redis.connect";
+import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { Inventory } from "../../models/warehouse/inventory/inventory";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
@@ -56,9 +56,9 @@ export const outboundService = {
 
       if (isChanged) {
         await CacheManager.clear("outbound");
-        await redisCache.del(globalGrandTotalKey);
+        await safeRedis.del(globalGrandTotalKey);
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data outbound from Redis");
           const parsed = JSON.parse(cachedData);
@@ -73,13 +73,13 @@ export const outboundService = {
 
       //tính tổng 3 cột tiền
       let grandTotal: any = null;
-      const cachedGrandTotal = await redisCache.get(globalGrandTotalKey);
+      const cachedGrandTotal = await safeRedis.get(globalGrandTotalKey);
 
       if (cachedGrandTotal) {
         grandTotal = JSON.parse(cachedGrandTotal);
       } else {
         grandTotal = await calculateGrandTotal();
-        await redisCache.set(globalGrandTotalKey, JSON.stringify(grandTotal), "EX", 3600);
+        await safeRedis.set(globalGrandTotalKey, JSON.stringify(grandTotal), "EX", 3600);
       }
 
       const responseData = {
@@ -92,7 +92,7 @@ export const outboundService = {
         grandTotal,
       };
 
-      await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+      await safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
 
       return responseData;
     } catch (error) {

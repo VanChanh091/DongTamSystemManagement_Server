@@ -1,4 +1,37 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -8,7 +41,7 @@ const dotenv_1 = __importDefault(require("dotenv"));
 dotenv_1.default.config();
 const cacheKey_1 = require("./cacheKey");
 const checkLastChangeHelper_1 = require("./checkLastChangeHelper");
-const redis_connect_1 = __importDefault(require("../../../assets/configs/connect/redis.connect"));
+const redis_connect_1 = __importStar(require("../../../assets/configs/connect/redis.connect"));
 const devEnvironment = process.env.NODE_ENV !== "production";
 //map cache để xóa cache theo module
 const CACHE_CONFIG = {
@@ -54,14 +87,33 @@ const CACHE_CONFIG = {
     debtDeduction: ["debt:deduction:"],
 };
 exports.CacheManager = {
-    //Xóa cache theo prefix
+    //Xóa cache theo prefix (non-blocking bằng SCAN + UNLINK, bỏ qua nếu Redis đang down)
     async clearByPrefix(prefix) {
-        const keys = await redis_connect_1.default.keys(`${prefix}*`);
-        //console.log(keys);
-        if (keys.length > 0) {
-            await redis_connect_1.default.del(...keys);
-            if (devEnvironment)
-                console.log(`🧹 Cleared ${keys.length} keys for prefix: ${prefix}`);
+        if (!(0, redis_connect_1.isRedisCacheReady)())
+            return;
+        try {
+            let totalCleared = 0;
+            await new Promise((resolve, reject) => {
+                const stream = redis_connect_1.default.scanStream({ match: `${prefix}*`, count: 200 });
+                const pending = [];
+                stream.on("data", (keys) => {
+                    if (keys.length > 0) {
+                        totalCleared += keys.length;
+                        pending.push(redis_connect_1.default.unlink(...keys).catch(() => { }));
+                    }
+                });
+                stream.on("end", async () => {
+                    await Promise.all(pending);
+                    resolve();
+                });
+                stream.on("error", reject);
+            });
+            if (totalCleared > 0 && devEnvironment) {
+                console.log(`🧹 Cleared ${totalCleared} keys for prefix: ${prefix}`);
+            }
+        }
+        catch (err) {
+            console.warn(`⚠️ [CacheManager] Bỏ qua clearByPrefix(${prefix}) do lỗi Redis:`, err?.code || err?.message || err);
         }
     },
     /**
@@ -87,7 +139,7 @@ exports.CacheManager = {
         await Promise.all(prefixes.map((p) => this.clearByPrefix(p)));
         // Thực hiện xóa các key cụ thể (nếu có)
         if (extraKeys.length > 0) {
-            await redis_connect_1.default.del(...extraKeys);
+            await redis_connect_1.safeRedis.del(...extraKeys);
         }
     },
     /** Check lastChange cho 1 module */

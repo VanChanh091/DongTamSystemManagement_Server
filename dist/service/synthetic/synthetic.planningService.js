@@ -12,7 +12,7 @@ const cacheKey_1 = require("../../utils/helper/cache/cacheKey");
 const dbPlanningRowAndColumn_1 = require("../../utils/mapping/dbPlanningRowAndColumn");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const planningPaper_1 = require("../../models/planning/planningPaper");
-const redis_connect_1 = __importDefault(require("../../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const excelExporter_1 = require("../../utils/helper/excelExporter");
 const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
 const syntheticRepository_1 = require("../../repository/synthetic/syntheticRepository");
@@ -28,7 +28,7 @@ exports.syntheticPlanningService = {
                 await cacheManager_1.CacheManager.clear("syntheticPlanning");
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Get PlanningPaper from cache");
@@ -49,12 +49,12 @@ exports.syntheticPlanningService = {
                 totalPages,
                 currentPage: page,
             };
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
             return responseData;
         }
         catch (error) {
             console.error("Error get db planning:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getSyntheticPlanningDetail: async (planningId) => {
@@ -76,7 +76,7 @@ exports.syntheticPlanningService = {
         }
         catch (error) {
             console.error("Error get db planning detail:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //get by field
@@ -127,7 +127,7 @@ exports.syntheticPlanningService = {
             console.error(`Failed to get dashboard by ${field}`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //export planning stage
@@ -161,7 +161,7 @@ exports.syntheticPlanningService = {
             console.error("❌ Export Excel error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //export excel
@@ -223,7 +223,7 @@ exports.syntheticPlanningService = {
             console.error("❌ Export Excel error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

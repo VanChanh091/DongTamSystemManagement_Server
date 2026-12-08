@@ -12,7 +12,7 @@ import {
 } from "../../utils/mapping/dbPlanningRowAndColumn";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { PlanningPaper } from "../../models/planning/planningPaper";
-import redisCache from "../../assets/configs/connect/redis.connect";
+import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { exportExcelDbPlanning } from "../../utils/helper/excelExporter";
 import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
 import { syntheticRepository } from "../../repository/synthetic/syntheticRepository";
@@ -31,7 +31,7 @@ export const syntheticPlanningService = {
       if (isChanged) {
         await CacheManager.clear("syntheticPlanning");
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Get PlanningPaper from cache");
           const parsed = JSON.parse(cachedData);
@@ -54,7 +54,7 @@ export const syntheticPlanningService = {
         currentPage: page,
       };
 
-      await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
+      await safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
 
       return responseData;
     } catch (error) {

@@ -11,7 +11,7 @@ import {
 import { AppError } from "../../../utils/appError";
 import { CacheKey } from "../../../utils/helper/cache/cacheKey";
 import { dayjsUtc } from "../../../assets/configs/dayjs/dayjs.config";
-import redisCache from "../../../assets/configs/connect/redis.connect";
+import { safeRedis } from "../../../assets/configs/connect/redis.connect";
 import { syntheticReportRepository } from "../../../repository/synthetic/synthetic.reportRepository";
 import { CriteriaPaperCheck } from "../../../models/admin/criteriaCheck/criteriaPaperCheck";
 
@@ -67,7 +67,7 @@ export const statisticErrProductionService = {
         targetEmployeeName = emp.fullName.trim().toLowerCase();
       }
 
-      const cached = await redisCache.get(cacheKey);
+      const cached = await safeRedis.get(cacheKey);
       if (cached) {
         if (devEnvironment) console.log("✅ Data Error Production Monthly from Redis");
         const masterReport: MonthlyErrorReportResponse = JSON.parse(cached);
@@ -217,7 +217,7 @@ export const statisticErrProductionService = {
         targetEmpName: null,
         targetMachine: "all",
       });
-      await redisCache.set(cacheKey, JSON.stringify(masterResponseData), "EX", ttl);
+      await safeRedis.set(cacheKey, JSON.stringify(masterResponseData), "EX", ttl);
 
       return filterAndBuildResponse({
         allRows: allDataRows,
@@ -249,7 +249,7 @@ export const statisticErrProductionService = {
       : reports.error_yearly(year, type);
 
     // 2. CHECK REDIS TRƯỚC TIÊN - Cache hit trả về ngay lập tức
-    const cached = await redisCache.get(cacheKey);
+    const cached = await safeRedis.get(cacheKey);
     if (cached) {
       if (devEnvironment) console.log("✅ Data Error Production Yearly from Redis");
       const cachedPayload = JSON.parse(cached);
@@ -452,7 +452,7 @@ export const statisticErrProductionService = {
       // 10. Cache toàn bộ payload vào Redis
       const isPastYear = year < dayjsUtc().tz(VN_TZ).year();
       const ttl = isPastYear ? TIMETTL : CACHETTL;
-      await redisCache.set(cacheKey, JSON.stringify(responsePayload), "EX", ttl);
+      await safeRedis.set(cacheKey, JSON.stringify(responsePayload), "EX", ttl);
 
       return {
         message: "Get yearly error report by criteria successfully",

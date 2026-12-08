@@ -11,7 +11,7 @@ import { CacheKey } from "../../utils/helper/cache/cacheKey";
 import { PlanningBox } from "../../models/planning/planningBox";
 import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
 import { PlanningPaper } from "../../models/planning/planningPaper";
-import redisCache from "../../assets/configs/connect/redis.connect";
+import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { InboundHistory } from "../../models/warehouse/inboundHistory";
 import { Inventory } from "../../models/warehouse/inventory/inventory";
@@ -51,7 +51,7 @@ export const inboundService = {
       if (isChanged) {
         await CacheManager.clear("checkPaper");
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data waiting check paper from Redis");
           return {
@@ -98,7 +98,7 @@ export const inboundService = {
         data: allPlannings,
       };
 
-      await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+      await safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
 
       return responseData;
     } catch (error) {
@@ -116,7 +116,7 @@ export const inboundService = {
       if (isChanged) {
         await CacheManager.clear("checkBox");
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data waiting check box from Redis");
           return {
@@ -129,7 +129,7 @@ export const inboundService = {
       const planning = await warehouseRepository.getBoxWaitingChecked();
       const responseData = { message: `get planning box waiting check`, data: planning };
 
-      await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+      await safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
 
       return responseData;
     } catch (error) {
@@ -528,7 +528,7 @@ export const inboundService = {
       if (isChanged) {
         await CacheManager.clear("inbound");
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data inbound from Redis");
           const parsed = JSON.parse(cachedData);
@@ -549,7 +549,7 @@ export const inboundService = {
         currentPage: page,
       };
 
-      await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+      await safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
 
       return responseData;
     } catch (error) {

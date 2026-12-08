@@ -7,7 +7,7 @@ exports.productService = void 0;
 const dotenv_1 = __importDefault(require("dotenv"));
 dotenv_1.default.config();
 const sequelize_1 = require("sequelize");
-const redis_connect_1 = __importDefault(require("../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../assets/configs/connect/redis.connect");
 const order_1 = require("../models/order/order");
 const product_1 = require("../models/product/product");
 const cacheKey_1 = require("../utils/helper/cache/cacheKey");
@@ -34,7 +34,7 @@ exports.productService = {
                 await cacheManager_1.CacheManager.clear("product");
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data Product from Redis");
@@ -62,12 +62,12 @@ exports.productService = {
                 totalPages,
                 currentPage: noPagingMode ? 1 : page,
             };
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
             return responseData;
         }
         catch (error) {
             console.error("❌ get all product failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getProductByField: async ({ field, keyword, page, pageSize }) => {
@@ -94,7 +94,7 @@ exports.productService = {
             console.error(`❌ Failed to get product by ${field}:`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     createProduct: async (req, data) => {
@@ -134,7 +134,7 @@ exports.productService = {
             console.error("❌ add product failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     updatedProduct: async (req, producId, productData) => {
@@ -166,7 +166,7 @@ exports.productService = {
             console.error("❌ Update product error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     syncProductForMeili: async (producId, transaction) => {
@@ -184,7 +184,7 @@ exports.productService = {
             console.error("❌ sync product failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     deletedProduct: async (productId, role) => {
@@ -221,7 +221,7 @@ exports.productService = {
             console.error("❌ Delete product error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     exportExcelProducts: async (res, { typeProduct, all }) => {
@@ -248,7 +248,7 @@ exports.productService = {
         }
         catch (error) {
             console.error("❌ Export Excel error:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

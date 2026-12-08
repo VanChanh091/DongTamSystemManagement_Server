@@ -1,9 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.updateCustomerCreditRequestStatus = exports.deleteCustomerCreditRequest = exports.updateCustomerCreditRequest = exports.createCustomerCreditRequest = exports.getCustomerCreditRequests = void 0;
+exports.deleteCustomerCreditRequest = exports.updateCustomerCreditRequestStatus = exports.updateCustomerCreditRequest = exports.createCustomerCreditRequest = exports.getCustomerCreditRequests = void 0;
 const customerCreditService_1 = require("../../../../service/debt/customerCreditService");
 const getCustomerCreditRequests = async (req, res, next) => {
-    const { page = "1", pageSize = "20", status, customerId, userId } = req.query;
+    const { page, pageSize, status, customerId, userId } = req.query;
     try {
         const arrayStatus = Array.isArray(status) ? status : status ? [status] : [];
         const result = await customerCreditService_1.customerCreditService.getCreditRequests({
@@ -60,20 +60,6 @@ const updateCustomerCreditRequest = async (req, res, next) => {
     }
 };
 exports.updateCustomerCreditRequest = updateCustomerCreditRequest;
-const deleteCustomerCreditRequest = async (req, res, next) => {
-    const { requestId } = req.query;
-    try {
-        const result = await customerCreditService_1.customerCreditService.deleteCreditRequest({
-            currentUser: req.user,
-            requestId: Number(requestId),
-        });
-        return res.status(200).json(result);
-    }
-    catch (error) {
-        next(error);
-    }
-};
-exports.deleteCustomerCreditRequest = deleteCustomerCreditRequest;
 const updateCustomerCreditRequestStatus = async (req, res, next) => {
     const { requestId } = req.query;
     const { status, rejectReason } = req.body;
@@ -91,4 +77,18 @@ const updateCustomerCreditRequestStatus = async (req, res, next) => {
     }
 };
 exports.updateCustomerCreditRequestStatus = updateCustomerCreditRequestStatus;
+const deleteCustomerCreditRequest = async (req, res, next) => {
+    const { requestId } = req.query;
+    try {
+        const result = await customerCreditService_1.customerCreditService.deleteCreditRequest({
+            currentUser: req.user,
+            requestId: Number(requestId),
+        });
+        return res.status(200).json(result);
+    }
+    catch (error) {
+        next(error);
+    }
+};
+exports.deleteCustomerCreditRequest = deleteCustomerCreditRequest;
 //# sourceMappingURL=customerCreditController.js.map

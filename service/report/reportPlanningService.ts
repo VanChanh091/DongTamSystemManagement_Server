@@ -7,7 +7,7 @@ import { AppError } from "../../utils/appError";
 import { CacheKey } from "../../utils/helper/cache/cacheKey";
 import { normalizeVN } from "../../utils/helper/normalizeVN";
 import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
-import redisCache from "../../assets/configs/connect/redis.connect";
+import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { ReportPlanningBox } from "../../models/report/reportPlanningBox";
 import { exportExcelStreamResponse } from "../../utils/helper/excelExporter";
@@ -40,7 +40,7 @@ export const reportPlanningService = {
       if (isChanged) {
         await CacheManager.clear("reportPaper");
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data Report Planning Paper from Redis");
           const parsed = JSON.parse(cachedData);
@@ -74,7 +74,7 @@ export const reportPlanningService = {
         summaryByDate,
       };
 
-      await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+      await safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
 
       return responseData;
     } catch (error) {
@@ -187,7 +187,7 @@ export const reportPlanningService = {
       if (isChanged) {
         await CacheManager.clear("reportBox");
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data Report Planning Box from Redis");
           const parsed = JSON.parse(cachedData);
@@ -212,7 +212,7 @@ export const reportPlanningService = {
         currentPage: page,
       };
 
-      await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+      await safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
 
       return responseData;
     } catch (error) {

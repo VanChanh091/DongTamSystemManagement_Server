@@ -1,6 +1,10 @@
-import { Transaction } from "sequelize";
+import { Op, Transaction } from "sequelize";
+import { User } from "../models/user/user";
 import { NotificationModel, NotiTargetType } from "../models/notification/notification";
 import { UserNotifications } from "../models/notification/userNotifications";
+
+// Danh sách userId (VD: tài khoản dev) không nhận thông báo gửi lên nhóm Admin
+export const EXCLUDED_ADMIN_NOTIFICATION_USER_IDS: number[] = [1];
 
 //==========================INTERFACE=============================
 interface userNotificationPayload {
@@ -24,6 +28,18 @@ interface notificationPayload {
 
 export const notificationRepository = {
   //==========================NOTIFICATION=============================
+  findAdminReceivers: async () => {
+    const where: Record<string, any> = { role: "admin" };
+    if (EXCLUDED_ADMIN_NOTIFICATION_USER_IDS.length > 0) {
+      where.userId = { [Op.notIn]: EXCLUDED_ADMIN_NOTIFICATION_USER_IDS };
+    }
+
+    return await User.findAll({
+      where,
+      attributes: ["userId", "department"],
+    });
+  },
+
   getMyNotifications: async (userId: number) => {
     return await UserNotifications.findAll({
       where: { receiverId: userId, isRead: false },

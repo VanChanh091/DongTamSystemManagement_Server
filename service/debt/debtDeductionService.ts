@@ -5,7 +5,7 @@ import { AppError } from "../../utils/appError";
 import { getIO } from "../../utils/socket/socket";
 import { Customer } from "../../models/customer/customer";
 import { debtRepository } from "../../repository/debt/debtRepository";
-import redisCache from "../../assets/configs/connect/redis.connect";
+import redisCache, { execRedisOtp, safeRedis } from "../../assets/configs/connect/redis.connect";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { NotificationModel } from "../../models/notification/notification";
 import { CrudHelper } from "../../repository/helper/crud.helper.repository";
@@ -633,7 +633,7 @@ export const debtDeductionService = {
 
           // save OTP code into Redis with 30 minutes expiration
           const redisKey = `debt_request_otp:${requestId}`;
-          await redisCache.set(redisKey, otp, "EX", 1800);
+          await execRedisOtp(() => redisCache.set(redisKey, otp, "EX", 1800));
 
           request.isUrgent = true;
           await request.save({ transaction });
@@ -687,15 +687,13 @@ export const debtDeductionService = {
   }) => {
     try {
       const redisKey = `debt_request_otp:${requestId}`;
-      const savedOtp = await redisCache.get(redisKey);
+      const savedOtp = await execRedisOtp(() => redisCache.get(redisKey));
 
       if (!savedOtp || Number(savedOtp) !== Number(otp)) {
         throw AppError.BadRequest("Mã OTP không hợp lệ hoặc đã hết hạn", "INVALID_OTP");
       }
 
-      await redisCache.del(redisKey);
-
-      return await runInTransaction(async (transaction: Transaction) => {
+      const txResult = await runInTransaction(async (transaction: Transaction) => {
         const request = await debtDeductionRepository.getDebtDeductionById({
           requestId,
           options: { transaction, lock: transaction.LOCK.UPDATE },
@@ -742,6 +740,9 @@ export const debtDeductionService = {
           excessAmount,
         };
       });
+
+      await safeRedis.del(redisKey);
+      return txResult;
     } catch (error) {
       console.error("Error in verifyUrgentOtpAndApprove:", error);
       if (error instanceof AppError) throw error;

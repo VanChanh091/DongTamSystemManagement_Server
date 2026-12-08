@@ -1,4 +1,4 @@
-import redisCache from "../assets/configs/connect/redis.connect";
+import redisCache, { execRedisOtp, safeRedis } from "../assets/configs/connect/redis.connect";
 import { RedisUserData } from "../interface/types";
 import generateToken from "../middlewares/jwtHelper";
 import { authRepository } from "../repository/authRepository";
@@ -19,7 +19,7 @@ const handleSendEmail = async (email: string, otp: number) => {
 };
 
 const checkExistAndMatchOtp = async (email: string, otpInput: string | number) => {
-  const redisUser = await redisCache.get(`user:${email}`);
+  const redisUser = await execRedisOtp(() => redisCache.get(`user:${email}`));
   if (!redisUser) {
     return { success: false, message: "OTP đã hết hạn" };
   }
@@ -38,9 +38,9 @@ export const authService = {
       //random code
       const otp = Math.round(1000 + Math.random() * 9000);
 
-      //save new data user into Redis in 5m
+      //save new data user into Redis in 10m
       const userData = JSON.stringify({ email, otp });
-      await redisCache.setex(`user:${email}`, 600, userData);
+      await execRedisOtp(() => redisCache.setex(`user:${email}`, 600, userData));
 
       // Send OTP email
       handleSendEmail(email, otp);
@@ -48,6 +48,7 @@ export const authService = {
       return { message: `Mã OTP đã được gửi đến bạn, mã OTP là ${otp}` };
     } catch (error) {
       console.error("❌ get otp code failed:", error);
+      if (error instanceof AppError) throw error;
       throw AppError.ServerError(error);
     }
   },
@@ -82,7 +83,7 @@ export const authService = {
 
       await authRepository.createUser({ fullName, email, password: hashedPassword });
 
-      await redisCache.del(`user:${email}`);
+      await safeRedis.del(`user:${email}`);
 
       return { message: "Đăng ký thành công!" };
     } catch (error) {
@@ -146,7 +147,7 @@ export const authService = {
 
   changePassword: async (email: string, newPassword: string, confirmNewPW: string) => {
     try {
-      const redisData = await redisCache.get(`user:${email}`);
+      const redisData = await execRedisOtp(() => redisCache.get(`user:${email}`));
       if (!redisData) {
         throw AppError.Unauthorized("Email không hợp lệ", "INVALID_EMAIL");
       }
@@ -160,7 +161,7 @@ export const authService = {
 
       await authRepository.updatePassword(email, hashedPassword);
 
-      await redisCache.del(`user:${email}`);
+      await safeRedis.del(`user:${email}`);
 
       return { message: "Cập nhật mật khẩu thành công" };
     } catch (error) {

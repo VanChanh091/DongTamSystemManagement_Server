@@ -27,7 +27,7 @@ exports.notificationService = {
         }
         catch (error) {
             console.error("❌ Get my notifications failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     // accept request from sale
@@ -67,7 +67,7 @@ exports.notificationService = {
             console.error("Error in confirm request change info order:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     // Gửi thông báo đến phòng QC khi có yêu cầu kiểm tra mới

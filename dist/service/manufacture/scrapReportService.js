@@ -17,7 +17,7 @@ const manufactureRepository_1 = require("../../repository/production/manufacture
 const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
 const meiliTransformer_1 = require("../../assets/configs/meilisearch/meiliTransformer");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
-const redis_connect_1 = __importDefault(require("../../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const cacheKey_1 = require("../../utils/helper/cache/cacheKey");
 const scrapReportRepository_1 = require("../../repository/production/scrapReportRepository");
 const reportRepository_1 = require("../../repository/production/reportRepository");
@@ -40,7 +40,7 @@ exports.scrapReportService = {
         }
         catch (error) {
             console.error("❌ get scrap reports waiting check failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getScrapReportByStatus: async ({ page, pageSize, status, machine, }) => {
@@ -51,7 +51,7 @@ exports.scrapReportService = {
                 await cacheManager_1.CacheManager.clear("reportScrap");
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data Scrap Reports from Redis");
@@ -77,7 +77,7 @@ exports.scrapReportService = {
         }
         catch (error) {
             console.error("❌ get scrap reports by status failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getScrapReportByField: async ({ page, pageSize, field, keyword, startDate, endDate, }) => {
@@ -138,7 +138,7 @@ exports.scrapReportService = {
         }
         catch (error) {
             console.error("❌ get scrap reports by field failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     createScrapReport: async ({ scrapData, wasteNormField, }) => {
@@ -178,7 +178,7 @@ exports.scrapReportService = {
             console.error("Error create scrap report:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     updateScrapReport: async ({ scrapId, updateData, wasteNormField, }) => {
@@ -224,7 +224,7 @@ exports.scrapReportService = {
             console.error("Error update scrap report:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     confirmOrRejectScrapReport: async ({ scrapId, status, rejectReason, }) => {
@@ -252,7 +252,7 @@ exports.scrapReportService = {
             console.error(`❌ ${status} scrap report failed:`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     allocateScrapReport: async ({ scrapId, machine, dayCompleted, shiftProduction, }) => {
@@ -303,7 +303,7 @@ exports.scrapReportService = {
             console.error("❌ allocate scrap report failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //helper to report waste norm paper
@@ -372,7 +372,7 @@ exports.scrapReportService = {
             console.error("Error add Report waste norm paper:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //sync meili update status scrap report
@@ -394,7 +394,7 @@ exports.scrapReportService = {
         }
         catch (error) {
             console.error("Error syncing Meili update status scrap report:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     deleteScrapReport: async ({ scrapId }) => {
@@ -412,7 +412,7 @@ exports.scrapReportService = {
             console.error("Error delete scrap report:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     exportExcelScrapReports: async (res, { fromDate, toDate }, userName) => { },

@@ -74,7 +74,7 @@ const calculateTimeRunning = async ({ plannings, machineMap, machine, dayStart, 
     catch (error) {
         if (error instanceof appError_1.AppError)
             throw error;
-        throw appError_1.AppError.ServerError("Failed to calculate time running");
+        throw appError_1.AppError.ServerError("Failed to calculate time running", undefined, error);
     }
 };
 exports.calculateTimeRunning = calculateTimeRunning;
@@ -209,7 +209,7 @@ const calculateTimeForOnePlanning = async ({ planning, machine, machineMap, curr
     catch (error) {
         if (error instanceof appError_1.AppError)
             throw error;
-        throw appError_1.AppError.ServerError();
+        throw appError_1.AppError.ServerError(error);
     }
 };
 //==================== HỖ TRỢ ====================//

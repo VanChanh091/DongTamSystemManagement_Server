@@ -1,5 +1,5 @@
 import { Request } from "express";
-import redisCache from "../../assets/configs/connect/redis.connect";
+import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { CriteriaBoxCheck } from "../../models/admin/criteriaCheck/criteriaBoxCheck";
 import { CriteriaPaperCheck } from "../../models/admin/criteriaCheck/criteriaPaperCheck";
 import { PlanningPaper } from "../../models/planning/planningPaper";
@@ -48,7 +48,7 @@ export const qcInspectionService = {
       if (isChanged) {
         await CacheManager.clear("inspectionPaper");
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data Inspection Paper from Redis");
           return {
@@ -69,7 +69,7 @@ export const qcInspectionService = {
         currentPage: page,
       };
 
-      await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
+      await safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
 
       return responseData;
     } catch (error) {
@@ -384,7 +384,7 @@ export const qcInspectionService = {
       if (isChanged) {
         await CacheManager.clear("inspectionBox");
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data Inspection Box from Redis");
           return {
@@ -405,7 +405,7 @@ export const qcInspectionService = {
         currentPage: page,
       };
 
-      await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
+      await safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
 
       return responseData;
     } catch (error) {

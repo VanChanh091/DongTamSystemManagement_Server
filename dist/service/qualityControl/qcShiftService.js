@@ -17,7 +17,7 @@ exports.qcShiftService = {
         }
         catch (error) {
             console.error("get current QC shift failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     startShift: async (user) => {
@@ -46,7 +46,7 @@ exports.qcShiftService = {
             console.error("start QC shift failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     endShift: async (userId) => {
@@ -71,7 +71,7 @@ exports.qcShiftService = {
             console.error("end QC shift failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

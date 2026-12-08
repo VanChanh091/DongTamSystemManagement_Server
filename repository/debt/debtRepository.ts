@@ -234,7 +234,7 @@ export const debtRepository = {
     const approvedOrders = await Order.findAll({
       where: {
         customerId: { [Op.in]: customerIds },
-        status: { [Op.in]: ["accept", "planning", "completed"] },
+        status: { [Op.in]: ["accept", "planning"] },
       },
       attributes: ["customerId", "quantityCustomer", "totalPriceVAT"],
       include: [

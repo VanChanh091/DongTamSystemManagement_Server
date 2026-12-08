@@ -5,7 +5,7 @@ import { Worker, Job } from "bullmq";
 import { dayjsUtc, VN_TZ } from "../dayjs/dayjs.config";
 import { User } from "../../../models/user/user";
 import { getIO } from "../../../utils/socket/socket";
-import { redisConfig } from "../connect/redis.connect";
+import { bullmqWorkerConfig } from "../connect/redis.connect";
 import { PlanningPaper } from "../../../models/planning/planningPaper";
 import { RequestType } from "../../../service/notification/requestType";
 import { NotificationModel } from "../../../models/notification/notification";
@@ -99,7 +99,7 @@ export const inspectionWorker = new Worker<InspectionJobData>(
   },
 
   {
-    connection: redisConfig,
+    connection: bullmqWorkerConfig,
     concurrency: 5, // Cho phép xử lý đồng thời tối đa 5 jobs
   },
 );

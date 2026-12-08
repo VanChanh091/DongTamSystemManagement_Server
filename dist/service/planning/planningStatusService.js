@@ -16,7 +16,7 @@ const planningBox_1 = require("../../models/planning/planningBox");
 const wasteNormPaper_1 = require("../../models/admin/waste/wasteNormPaper");
 const machinePaper_1 = require("../../models/admin/machine/machinePaper");
 const labelFields_1 = require("../../assets/labelFields");
-const redis_connect_1 = __importDefault(require("../../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const inventory_1 = require("../../models/warehouse/inventory/inventory");
@@ -67,7 +67,7 @@ exports.planningStatusService = {
         }
         catch (error) {
             console.error("❌ get all order accept failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getOrderAcceptByField: async (type, field, keyword) => {
@@ -98,7 +98,7 @@ exports.planningStatusService = {
             console.error(`Failed to get orders by ${field}:`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     planningOrder: async (orderId, planningData) => {
@@ -110,6 +110,10 @@ exports.planningStatusService = {
                 const { chooseMachine, runningPlan, ghepKho } = planningData;
                 if (!chooseMachine?.trim()) {
                     throw appError_1.AppError.BadRequest("chooseMachine is required", "INVALID_MACHINE");
+                }
+                const isOneLayer = (order.flute ?? "").trim().startsWith("1");
+                if (isOneLayer && !(0, labelFields_1.isRollPaperMachine)(chooseMachine)) {
+                    throw appError_1.AppError.BadRequest("Đơn 1 lớp chỉ được chạy ở Máy Quấn Cuồn", "INVALID_MACHINE_FOR_FLUTE");
                 }
                 // Lấy thông số định mức và hệ số sóng cho máy đã chọn
                 const [machineExists, wasteNorm, waveCoeff] = await Promise.all([
@@ -198,7 +202,7 @@ exports.planningStatusService = {
             console.error("planningOrder error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     backOrderToReject: async (req, orderId) => {
@@ -280,7 +284,7 @@ exports.planningStatusService = {
             console.error("back order failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //===============================PLANNING STOP=====================================
@@ -295,7 +299,7 @@ exports.planningStatusService = {
                 await cacheManager_1.CacheManager.clear("planningStop");
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data PlanningPaper from Redis");
@@ -317,12 +321,12 @@ exports.planningStatusService = {
                 totalPages,
                 currentPage: page,
             };
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
             return responseData;
         }
         catch (error) {
             console.error("Error fetching planning stop:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     cancelOrContinuePlannning: async ({ planningId, action, }) => {
@@ -362,7 +366,7 @@ exports.planningStatusService = {
             console.error("error to cancel or continue planning stop:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

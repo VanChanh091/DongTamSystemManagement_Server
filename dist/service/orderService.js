@@ -14,12 +14,13 @@ const meiliService_1 = require("./system/meiliService");
 const orderImage_1 = require("../models/order/orderImage");
 const cacheKey_1 = require("../utils/helper/cache/cacheKey");
 const orderRepository_1 = require("../repository/orderRepository");
-const redis_connect_1 = __importDefault(require("../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../assets/configs/connect/redis.connect");
 const cacheManager_1 = require("../utils/helper/cache/cacheManager");
 const transactionHelper_1 = require("../utils/helper/transactionHelper");
 const crud_helper_repository_1 = require("../repository/helper/crud.helper.repository");
 const meilisearch_connect_1 = require("../assets/configs/connect/meilisearch.connect");
 const orderHelpers_1 = require("../utils/helper/modelHelper/orderHelpers");
+const paymentConfigValidator_1 = require("../utils/helper/paymentConfigValidator");
 const meiliTransformer_1 = require("../assets/configs/meilisearch/meiliTransformer");
 const labelFields_1 = require("../assets/labelFields");
 const devEnvironment = process.env.NODE_ENV !== "production";
@@ -35,7 +36,7 @@ exports.orderService = {
                 await cacheManager_1.CacheManager.clear("orderAcceptted", keyRole);
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data Order accept from Redis");
@@ -50,14 +51,14 @@ exports.orderService = {
                 role,
                 ownOnly,
             });
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(result), "EX", 3600);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(result), "EX", 3600);
             return { message: "Get all orders from DB with status: accept", ...result };
         }
         catch (error) {
             console.error("Error get order acceptted:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getOrderPendingAndReject: async (ownOnly, user) => {
@@ -70,7 +71,7 @@ exports.orderService = {
                 await cacheManager_1.CacheManager.clear("orderPendingReject", keyRole);
             }
             else {
-                const cachedResult = await (0, orderHelpers_1.cachedStatus)(redis_connect_1.default, "pending", "reject", userId, role);
+                const cachedResult = await (0, orderHelpers_1.cachedStatus)(redis_connect_1.safeRedis, "pending", "reject", userId, role);
                 if (cachedResult && devEnvironment) {
                     console.log("✅ Data Order pending_reject from Redis");
                     return { message: "Get Order from cache", data: cachedResult };
@@ -82,14 +83,14 @@ exports.orderService = {
                 role,
                 ownOnly,
             });
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(result), "EX", 3600);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(result), "EX", 3600);
             return { message: "Get all orders from DB with status: pending and reject", ...result };
         }
         catch (error) {
             console.error("Error in getOrderPendingAndReject:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getOrderByField: async ({ field, keyword, user }) => {
@@ -133,7 +134,7 @@ exports.orderService = {
             console.error(`❌ Failed to get orders by ${field}:`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //start get Order for auto complete
@@ -149,7 +150,49 @@ exports.orderService = {
             console.error("Error in getOrderIdRaw:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
+        }
+    },
+    getPendingOrdersByCustomer: async (customerId) => {
+        try {
+            const trimmedId = customerId?.trim();
+            if (!trimmedId) {
+                return { message: "No pending orders found", data: [] };
+            }
+            const orders = await orderRepository_1.orderRepository.getPendingOrdersByCustomer(trimmedId);
+            const minDepositRate = (0, paymentConfigValidator_1.getMinDepositRate)();
+            // Gom các mã hàng thành đơn tổng (prefix) — chỉ giữ nhóm có ít nhất 1 mã pending
+            const groupMap = new Map();
+            for (const item of orders) {
+                const prefix = (0, orderHelpers_1.extractOrderGroupPrefix)(item.orderId);
+                if (!prefix)
+                    continue;
+                const existing = groupMap.get(prefix) ?? {
+                    totalPriceVAT: 0,
+                    itemCount: 0,
+                    hasPending: false,
+                };
+                existing.totalPriceVAT += Number(item.totalPriceVAT || 0);
+                existing.itemCount += 1;
+                if (item.status === "pending")
+                    existing.hasPending = true;
+                groupMap.set(prefix, existing);
+            }
+            const data = Array.from(groupMap.entries())
+                .filter(([, group]) => group.hasPending)
+                .map(([prefix, group]) => ({
+                orderId: prefix,
+                totalPriceVAT: Math.round(group.totalPriceVAT),
+                itemCount: group.itemCount,
+                minDepositRate,
+            }));
+            return { message: "Get pending orders by customer successfully", data };
+        }
+        catch (error) {
+            console.error("Error in getPendingOrdersByCustomer:", error);
+            if (error instanceof appError_1.AppError)
+                throw error;
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getOrderDetail: async (orderId) => {
@@ -164,7 +207,7 @@ exports.orderService = {
             console.error("Error in getOrderAutocomplete:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //end get Order for auto complete
@@ -221,7 +264,7 @@ exports.orderService = {
                         console.error("Error creating related data:", error);
                         if (error instanceof appError_1.AppError)
                             throw error;
-                        throw appError_1.AppError.ServerError();
+                        throw appError_1.AppError.ServerError(error);
                     }
                 }
                 //--------------------MEILISEARCH-----------------------
@@ -244,7 +287,7 @@ exports.orderService = {
             console.error("Error in getOrderPendingAndReject:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //update order service
@@ -329,7 +372,7 @@ exports.orderService = {
             console.error("Error in getOrderPendingAndReject:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //delete order service
@@ -356,7 +399,7 @@ exports.orderService = {
             console.error("Error in getOrderPendingAndReject:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //-------------------- PAPER CODE -----------------------
@@ -374,7 +417,7 @@ exports.orderService = {
         }
         catch (error) {
             console.error("get master data for structure failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

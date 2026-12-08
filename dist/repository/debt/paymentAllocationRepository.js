@@ -63,5 +63,33 @@ exports.paymentAllocationRepository = {
         }
         return queryOptions;
     },
+    getPaymentAllocationById: async ({ requestIds, transaction, }) => {
+        return await paymentAllocation_1.PaymentAllocation.findAll({
+            attributes: [
+                "requestId",
+                [sequelize_1.Sequelize.fn("SUM", sequelize_1.Sequelize.col("amountAllocation")), "totalAllocated"],
+            ],
+            where: { requestId: { [sequelize_1.Op.in]: requestIds } },
+            group: ["requestId"],
+            raw: true,
+            transaction,
+        });
+    },
+    getAllocationsByOutboundId: async ({ outboundId, transaction, lock, }) => {
+        return await paymentAllocation_1.PaymentAllocation.findAll({
+            where: { outboundId },
+            attributes: ["allocationId", "requestId", "amountAllocation"],
+            transaction,
+            lock,
+        });
+    },
+    deleteAllocationsByIds: async ({ allocationIds, transaction, }) => {
+        if (allocationIds.length === 0)
+            return 0;
+        return await paymentAllocation_1.PaymentAllocation.destroy({
+            where: { allocationId: { [sequelize_1.Op.in]: allocationIds } },
+            transaction,
+        });
+    },
 };
 //# sourceMappingURL=paymentAllocationRepository.js.map

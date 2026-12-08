@@ -11,7 +11,7 @@ const appError_1 = require("../../utils/appError");
 const cacheKey_1 = require("../../utils/helper/cache/cacheKey");
 const normalizeVN_1 = require("../../utils/helper/normalizeVN");
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
-const redis_connect_1 = __importDefault(require("../../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const reportPlanningBox_1 = require("../../models/report/reportPlanningBox");
 const excelExporter_1 = require("../../utils/helper/excelExporter");
@@ -33,7 +33,7 @@ exports.reportPlanningService = {
                 await cacheManager_1.CacheManager.clear("reportPaper");
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data Report Planning Paper from Redis");
@@ -63,14 +63,14 @@ exports.reportPlanningService = {
                 currentPage: page,
                 summaryByDate,
             };
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
             return responseData;
         }
         catch (error) {
             console.error("get all reportPaper failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getReportPaperByField: async ({ field, keyword, machine, page, pageSize, startDate, endDate, }) => {
@@ -137,7 +137,7 @@ exports.reportPlanningService = {
             console.error(`Failed to get report paper by ${field}:`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //====================================BOX========================================
@@ -149,7 +149,7 @@ exports.reportPlanningService = {
                 await cacheManager_1.CacheManager.clear("reportBox");
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data Report Planning Box from Redis");
@@ -172,14 +172,14 @@ exports.reportPlanningService = {
                 totalPages,
                 currentPage: page,
             };
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
             return responseData;
         }
         catch (error) {
             console.error("get all reportBox failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getReportBoxByField: async ({ field, keyword, machine, page, pageSize, startDate, endDate, }) => {
@@ -242,7 +242,7 @@ exports.reportPlanningService = {
             console.error(`Failed to get report paper by ${field}:`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //====================================EXPORT EXCEL========================================
@@ -278,7 +278,7 @@ exports.reportPlanningService = {
             console.error("Export Excel error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     exportReportBox: async (res, fromDate, toDate, userName, machine) => {
@@ -316,7 +316,7 @@ exports.reportPlanningService = {
             console.error("Export Excel error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

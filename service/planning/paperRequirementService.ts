@@ -1,7 +1,7 @@
 import { AppError } from "../../utils/appError";
 import { CacheKey } from "../../utils/helper/cache/cacheKey";
 import { PlanningPaper } from "../../models/planning/planningPaper";
-import redisCache from "../../assets/configs/connect/redis.connect";
+import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { PaperRequirements } from "../../models/planning/requirement/paperRequirements";
 import { paperRequirementRepo } from "../../repository/planning/paperRequirementRepository";
@@ -25,7 +25,7 @@ export const paperRequirementService = {
       if (isChanged) {
         await CacheManager.clear("paperRequirement");
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data Paper Requirements from Redis");
           return {
@@ -51,7 +51,7 @@ export const paperRequirementService = {
         ...summary,
       };
 
-      await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
+      await safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
 
       return responseData;
     } catch (error) {

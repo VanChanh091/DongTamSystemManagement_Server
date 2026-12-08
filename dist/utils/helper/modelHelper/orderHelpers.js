@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getOrderByStatus = exports.cachedStatus = exports.updateChildTable = exports.createDataTable = exports.calculateVolume = exports.calculateOrderMetrics = exports.generateOrderId = exports.validateCustomerAndProduct = void 0;
+exports.extractOrderGroupPrefix = exports.getOrderByStatus = exports.cachedStatus = exports.updateChildTable = exports.createDataTable = exports.calculateVolume = exports.calculateOrderMetrics = exports.generateOrderId = exports.validateCustomerAndProduct = void 0;
 exports.formatterStructureOrder = formatterStructureOrder;
 const sequelize_1 = require("sequelize");
 const order_1 = require("../../../models/order/order");
@@ -201,4 +201,17 @@ const getOrderByStatus = async ({ statusList, userId, role, ownOnly, }) => {
     return { data: rows };
 };
 exports.getOrderByStatus = getOrderByStatus;
+/**
+ * Cắt phần prefix đơn tổng (vd: "100/26/11/D001" -> "100/26/11/D").
+ */
+const extractOrderGroupPrefix = (orderId) => {
+    const trimmed = (orderId || "").trim();
+    if (!trimmed)
+        return "";
+    const match = trimmed.match(/^(.+\/D)\d*$/);
+    if (match)
+        return match[1];
+    return trimmed.replace(/\d{3}$/, "");
+};
+exports.extractOrderGroupPrefix = extractOrderGroupPrefix;
 //# sourceMappingURL=orderHelpers.js.map

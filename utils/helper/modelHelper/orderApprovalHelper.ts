@@ -1,11 +1,6 @@
 import { Transaction } from "sequelize";
 import { debtRepository } from "../../../repository/debt/debtRepository";
-import {
-  getManagerCreditLimitThreshold,
-  getManagerMaxPaymentTermDays,
-  getMinDepositRate,
-  isCustomerPaymentConfigValid,
-} from "../paymentConfigValidator";
+import { getMinDepositRate, isCustomerPaymentConfigValid } from "../paymentConfigValidator";
 import { extractOrderGroupPrefix } from "./orderHelpers";
 
 export interface OrderApprovalEvaluation {
@@ -13,7 +8,6 @@ export interface OrderApprovalEvaluation {
   code?:
     | "REQUIRE_OTP_CONFIRMATION"
     | "ORDER_DEPOSIT_REQUIRED"
-    | "EXCEED_MANAGER_APPROVAL_LIMIT"
     | "MISSING_PAYMENT_TERM"
     | "CUSTOMER_PAYMENT_OVERDUE"
     | "DEBT_LIMIT_EXCEEDED";
@@ -47,8 +41,6 @@ export const evaluateOrderApprovalRules = async ({
   const debtLimit = Number(payment?.debtLimit || 0);
   const paymentTermDays = Number(payment?.paymentTermDays || 0);
   const orderPrice = Number(order.totalPriceVAT || 0);
-  const managerLimit = getManagerCreditLimitThreshold();
-  const maxTermDays = getManagerMaxPaymentTermDays();
   const minDepositRate = getMinDepositRate();
   const depositPercent = Math.round(minDepositRate * 100);
 
@@ -119,6 +111,9 @@ export const evaluateOrderApprovalRules = async ({
     return { allowed: true, otpReasonSummary: "Đủ điều kiện duyệt", metrics };
   }
 
+  console.log(`payment data: ${JSON.stringify(payment)}`);
+  console.log(isCustomerPaymentConfigValid(payment));
+
   // Khách hàng cũ thiếu cấu hình thanh toán
   if (!isCustomerPaymentConfigValid(payment)) {
     return {
@@ -152,19 +147,6 @@ export const evaluateOrderApprovalRules = async ({
         metrics,
       };
     }
-  }
-
-  // Quyền hạn QLKD: paymentTermDays <= maxTermDays VÀ (debtLimit > 0 ? debtLimit : orderPrice) <= managerLimit
-  const amountToCheck = debtLimit > 0 ? debtLimit : orderPrice;
-  if (paymentTermDays > maxTermDays || amountToCheck > managerLimit) {
-    return {
-      allowed: false,
-      code: "EXCEED_MANAGER_APPROVAL_LIMIT",
-      httpStatus: 403,
-      message: `Đơn hàng vượt quá quyền hạn duyệt đơn. Vui lòng gửi lên Admin duyệt hoặc xin công nợ mới!`,
-      otpReasonSummary: `Vượt quá quyền hạn duyệt đơn`,
-      metrics,
-    };
   }
 
   return { allowed: true, otpReasonSummary: "Đủ điều kiện duyệt", metrics };

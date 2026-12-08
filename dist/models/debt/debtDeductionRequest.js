@@ -43,9 +43,13 @@ function initdebtDeductionRequestModel(sequelize) {
                 return new Date(rawValue.getTime() - rawValue.getTimezoneOffset() * 60000).toISOString();
             },
         },
+        orderGroupCode: {
+            type: sequelize_1.DataTypes.STRING(30),
+            allowNull: true,
+            comment: "Mã đơn hàng tổng (prefix tới /D, vd: 100/26/11/D) cho phiếu cọc",
+        },
         //FK
         customerId: { type: sequelize_1.DataTypes.STRING, allowNull: false },
-        orderId: { type: sequelize_1.DataTypes.STRING(15), allowNull: true },
         userId: { type: sequelize_1.DataTypes.INTEGER, allowNull: false },
     }, {
         sequelize,
@@ -59,7 +63,10 @@ function initdebtDeductionRequestModel(sequelize) {
             { fields: ["status"] },
             //composite index
             { fields: ["status", "createdAt"] },
-            { name: "idx_debt_deduction_type_order", fields: ["requestType", "orderId"] },
+            {
+                name: "idx_debt_deduction_group_type_status",
+                fields: ["orderGroupCode", "requestType", "status", "customerId"],
+            },
         ],
     });
     return DebtDeductionRequest;

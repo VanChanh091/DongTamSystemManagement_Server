@@ -2,7 +2,7 @@ import dotenv from "dotenv";
 import { AppError } from "../../utils/appError";
 import { InventoryWipSheets } from "../../models/warehouse/inventory/inventory_wip_sheets";
 import { inventoryRepository } from "../../repository/warehouse/inventoryRepository";
-import redisCache from "../../assets/configs/connect/redis.connect";
+import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { CacheKey } from "../../utils/helper/cache/cacheKey";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
@@ -29,7 +29,7 @@ export const invWipSheetService = {
       if (isChanged) {
         await CacheManager.clear("inventory_wip");
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data Inventory Wip from Redis");
           const parsed = JSON.parse(cachedData);
@@ -55,7 +55,7 @@ export const invWipSheetService = {
         totalValueInventory: totals?.totalValueInventory || 0,
       };
 
-      await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+      await safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
 
       return responseData;
     } catch (error) {

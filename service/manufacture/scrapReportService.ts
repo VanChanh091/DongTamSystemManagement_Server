@@ -13,7 +13,7 @@ import { manufactureRepo } from "../../repository/production/manufactureReposito
 import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
 import { meiliTransformer } from "../../assets/configs/meilisearch/meiliTransformer";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
-import redisCache from "../../assets/configs/connect/redis.connect";
+import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { CacheKey } from "../../utils/helper/cache/cacheKey";
 import { scrapReportRepository } from "../../repository/production/scrapReportRepository";
 import { reportRepository } from "../../repository/production/reportRepository";
@@ -60,7 +60,7 @@ export const scrapReportService = {
       if (isChanged) {
         await CacheManager.clear("reportScrap");
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data Scrap Reports from Redis");
           const parsed = JSON.parse(cachedData);

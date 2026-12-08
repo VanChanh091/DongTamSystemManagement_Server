@@ -107,7 +107,28 @@ const countDebtDeduction = async (req, res, next) => {
 exports.countDebtDeduction = countDebtDeduction;
 const countCreditRequest = async (req, res, next) => {
     try {
-        const response = await customerCreditRequest_1.CustomerCreditRequest.count({ where: { status: "pending" } });
+        const { type } = req.query;
+        const role = req.user?.role;
+        const dept = (req.user?.department ?? "").toLowerCase();
+        const isAdmin = role === "admin";
+        const isSaleManager = role === "manager" && dept === "sale";
+        let response = 0;
+        if (type === "admin") {
+            if (isAdmin) {
+                response = await customerCreditRequest_1.CustomerCreditRequest.count({ where: { status: "pending_admin" } });
+            }
+        }
+        else if (type === "manager") {
+            if (isAdmin || isSaleManager) {
+                response = await customerCreditRequest_1.CustomerCreditRequest.count({ where: { status: "pending" } });
+            }
+        }
+        else if (isAdmin) {
+            response = await customerCreditRequest_1.CustomerCreditRequest.count({ where: { status: "pending_admin" } });
+        }
+        else if (isSaleManager) {
+            response = await customerCreditRequest_1.CustomerCreditRequest.count({ where: { status: "pending" } });
+        }
         return res.status(201).json({ message: "Count credit request successfully", data: response });
     }
     catch (error) {

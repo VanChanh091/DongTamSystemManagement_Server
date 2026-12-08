@@ -8,7 +8,7 @@ import { meiliService } from "./system/meiliService";
 import { MEILI_INDEX } from "../assets/labelFields";
 import { searchFieldAtribute } from "../interface/types";
 import { CacheKey } from "../utils/helper/cache/cacheKey";
-import redisCache from "../assets/configs/connect/redis.connect";
+import { safeRedis } from "../assets/configs/connect/redis.connect";
 import { CacheManager } from "../utils/helper/cache/cacheManager";
 import { exportExcelStreamResponse } from "../utils/helper/excelExporter";
 import { runInTransaction } from "../utils/helper/transactionHelper";
@@ -45,7 +45,7 @@ export const employeeService = {
       if (isChanged) {
         await CacheManager.clear("employee");
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data Employees from Redis");
           const parsed = JSON.parse(cachedData);
@@ -76,7 +76,7 @@ export const employeeService = {
         currentPage: page,
       };
 
-      await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+      await safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
 
       return responseData;
     } catch (error) {

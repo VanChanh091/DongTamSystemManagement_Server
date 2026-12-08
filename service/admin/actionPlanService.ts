@@ -11,7 +11,7 @@ import {
 import { round2 } from "../../utils/helper/core_debt_helper";
 import { CacheKey } from "../../utils/helper/cache/cacheKey";
 import { DeduplicatedOrderPlan } from "../../interface/types";
-import redisCache from "../../assets/configs/connect/redis.connect";
+import { safeRedis } from "../../assets/configs/connect/redis.connect";
 
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { actionPlan } = CacheKey.synthetic;
@@ -26,7 +26,7 @@ export const actionPlanService = {
   getYearlyActionPlan: async ({ year }: { year: number }) => {
     // Kiểm tra xem có phải là năm cũ hay không
     const cacheKey = actionPlan.yearly(year);
-    const cachedData = await redisCache.get(cacheKey);
+    const cachedData = await safeRedis.get(cacheKey);
 
     if (cachedData) {
       if (devEnvironment) console.log("✅ Data action plan from Redis cache");
@@ -71,7 +71,7 @@ export const actionPlanService = {
     const currentVnYear = dayjsUtc.tz(new Date(), VN_TZ).year();
     const ttl = year < currentVnYear ? TIMETTL : CACHETTL;
 
-    await redisCache.set(cacheKey, JSON.stringify(result), "EX", ttl);
+    await safeRedis.set(cacheKey, JSON.stringify(result), "EX", ttl);
 
     return result;
   },
@@ -109,7 +109,7 @@ export const actionPlanService = {
     });
 
     // Xóa cache để lượt xem kế hoạch tiếp theo tải dữ liệu mục tiêu mới nhất
-    await redisCache.del(actionPlan.yearly(year));
+    await safeRedis.del(actionPlan.yearly(year));
 
     return { message: "Lưu mục tiêu kế hoạch thành công" };
   },
@@ -163,7 +163,7 @@ export const actionPlanService = {
     });
 
     // Xóa cache của năm tương ứng để cập nhật số liệu công nợ tức thì
-    await redisCache.del(actionPlan.yearly(targetYear));
+    await safeRedis.del(actionPlan.yearly(targetYear));
 
     return {
       message: `Đã lưu snapshot công nợ kỳ ngày ${targetClosingDay}/${targetMonth}/${targetYear}`,

@@ -7,6 +7,9 @@ const outboundHistory_1 = require("../../models/warehouse/outbound/outboundHisto
 const customer_1 = require("../../models/customer/customer");
 const paymentAllocation_1 = require("../../models/warehouse/payment/paymentAllocation");
 const debtDeductionRequest_1 = require("../../models/debt/debtDeductionRequest");
+const order_1 = require("../../models/order/order");
+const inventory_1 = require("../../models/warehouse/inventory/inventory");
+const orderHelpers_1 = require("../../utils/helper/modelHelper/orderHelpers");
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 exports.debtRepository = {
     findOneCustomerPayment: async (customerId, transaction) => {
@@ -157,39 +160,117 @@ exports.debtRepository = {
         });
         return new Set(rows.map((r) => r.customerId));
     },
-    getApprovedDepositByOrderId: async (orderId, transaction) => {
-        const total = await debtDeductionRequest_1.DebtDeductionRequest.sum("amountRequested", {
+    getCustomersPendingOutboundDebt: async (customerIds, transaction) => {
+        const map = new Map();
+        if (customerIds.length === 0)
+            return map;
+        const approvedOrders = await order_1.Order.findAll({
             where: {
-                orderId,
-                requestType: "ORDER_DEPOSIT",
-                status: "approved",
+                customerId: { [sequelize_1.Op.in]: customerIds },
+                status: { [sequelize_1.Op.in]: ["accept", "planning", "completed"] },
             },
+            attributes: ["customerId", "quantityCustomer", "totalPriceVAT"],
+            include: [
+                {
+                    model: inventory_1.Inventory,
+                    attributes: ["totalQtyOutbound"],
+                    required: false,
+                },
+            ],
             transaction,
         });
-        return Math.round(Number(total || 0));
+        for (const order of approvedOrders) {
+            const qtyCustomer = Number(order.quantityCustomer || 0);
+            const totalPriceVAT = Number(order.totalPriceVAT || 0);
+            const exportedQty = Number(order.Inventory?.totalQtyOutbound || 0);
+            let unexportedValue = 0;
+            if (qtyCustomer > 0) {
+                const remainingRatio = Math.max(0, (qtyCustomer - exportedQty) / qtyCustomer);
+                unexportedValue = totalPriceVAT * remainingRatio;
+            }
+            else if (exportedQty <= 0) {
+                unexportedValue = totalPriceVAT;
+            }
+            if (unexportedValue > 0) {
+                map.set(order.customerId, (map.get(order.customerId) || 0) + unexportedValue);
+            }
+        }
+        for (const [custId, val] of map.entries()) {
+            map.set(custId, Math.round(val));
+        }
+        return map;
     },
-    getApprovedDepositsByOrderIds: async (orderIds) => {
+    getCustomerPendingOutboundDebt: async (customerId, transaction) => {
+        const map = await exports.debtRepository.getCustomersPendingOutboundDebt([customerId], transaction);
+        return map.get(customerId) || 0;
+    },
+    getGroupTotalsByOrderGroups: async (groupPrefixes, transaction) => {
         const map = new Map();
-        if (orderIds.length === 0)
+        const uniquePrefixes = [...new Set(groupPrefixes.map(orderHelpers_1.extractOrderGroupPrefix).filter(Boolean))];
+        if (uniquePrefixes.length === 0)
+            return map;
+        const orders = await order_1.Order.findAll({
+            where: {
+                [sequelize_1.Op.or]: uniquePrefixes.map((prefix) => ({ orderId: { [sequelize_1.Op.like]: `${prefix}%` } })),
+                status: { [sequelize_1.Op.notIn]: ["reject", "stop"] },
+            },
+            attributes: ["orderId", "totalPriceVAT"],
+            raw: true,
+            transaction,
+        });
+        const prefixSet = new Set(uniquePrefixes);
+        for (const row of orders) {
+            const prefix = (0, orderHelpers_1.extractOrderGroupPrefix)(row.orderId);
+            if (!prefixSet.has(prefix))
+                continue;
+            const current = map.get(prefix) ?? { totalPriceVAT: 0, itemCount: 0 };
+            current.totalPriceVAT += Number(row.totalPriceVAT || 0);
+            current.itemCount += 1;
+            map.set(prefix, current);
+        }
+        for (const [prefix, group] of map.entries()) {
+            map.set(prefix, {
+                totalPriceVAT: Math.round(group.totalPriceVAT),
+                itemCount: group.itemCount,
+            });
+        }
+        return map;
+    },
+    getGroupTotalByOrderGroup: async (groupPrefix, transaction) => {
+        const normalized = (0, orderHelpers_1.extractOrderGroupPrefix)(groupPrefix);
+        const map = await exports.debtRepository.getGroupTotalsByOrderGroups([normalized], transaction);
+        return map.get(normalized) ?? { totalPriceVAT: 0, itemCount: 0 };
+    },
+    getApprovedDepositsByOrderGroups: async (groupPrefixes, transaction) => {
+        const map = new Map();
+        const uniquePrefixes = [...new Set(groupPrefixes.map(orderHelpers_1.extractOrderGroupPrefix).filter(Boolean))];
+        if (uniquePrefixes.length === 0)
             return map;
         const rows = await debtDeductionRequest_1.DebtDeductionRequest.findAll({
             attributes: [
-                "orderId",
+                "orderGroupCode",
                 [sequelize_1.Sequelize.fn("SUM", sequelize_1.Sequelize.col("amountRequested")), "totalDeposit"],
             ],
             where: {
-                orderId: { [sequelize_1.Op.in]: orderIds },
+                orderGroupCode: { [sequelize_1.Op.in]: uniquePrefixes },
                 requestType: "ORDER_DEPOSIT",
                 status: "approved",
             },
-            group: ["orderId"],
+            group: ["orderGroupCode"],
             raw: true,
+            transaction,
         });
         for (const r of rows) {
-            if (r.orderId)
-                map.set(r.orderId, Math.round(Number(r.totalDeposit || 0)));
+            if (r.orderGroupCode) {
+                map.set(r.orderGroupCode, Math.round(Number(r.totalDeposit || 0)));
+            }
         }
         return map;
+    },
+    getApprovedDepositByOrderGroup: async (groupPrefix, transaction) => {
+        const normalized = (0, orderHelpers_1.extractOrderGroupPrefix)(groupPrefix);
+        const map = await exports.debtRepository.getApprovedDepositsByOrderGroups([normalized], transaction);
+        return map.get(normalized) || 0;
     },
 };
 //# sourceMappingURL=debtRepository.js.map

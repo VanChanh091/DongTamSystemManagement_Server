@@ -64,6 +64,17 @@ exports.orderRepository = {
             limit: 15,
         });
     },
+    getPendingOrdersByCustomer: async (customerId) => {
+        return await order_1.Order.findAll({
+            where: {
+                customerId,
+                status: { [sequelize_1.Op.notIn]: ["reject", "stop"] },
+            },
+            attributes: ["orderId", "totalPriceVAT", "status"],
+            order: [["createdAt", "DESC"]],
+            raw: true,
+        });
+    },
     getOrderDetail: async (orderId) => {
         return await order_1.Order.findOne({
             where: { orderId },

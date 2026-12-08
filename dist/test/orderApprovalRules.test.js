@@ -1,0 +1,574 @@
+"use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+const globals_1 = require("@jest/globals");
+globals_1.jest.mock("../assets/configs/connect/redis.connect", () => {
+    const client = {
+        get: globals_1.jest.fn(),
+        set: globals_1.jest.fn(),
+        del: globals_1.jest.fn(),
+    };
+    return {
+        __esModule: true,
+        default: client,
+        execRedisOtp: globals_1.jest.fn(async (fn) => fn()),
+        safeRedis: {
+            get: (...args) => client.get(...args),
+            set: (...args) => client.set(...args),
+            del: (...args) => client.del(...args),
+        },
+    };
+});
+globals_1.jest.mock("../repository/debt/debtRepository", () => ({
+    debtRepository: {
+        hasOverdueOutbound: globals_1.jest.fn(),
+        getGroupTotalByOrderGroup: globals_1.jest.fn(),
+        getApprovedDepositByOrderGroup: globals_1.jest.fn(),
+        getCustomerCurrentDebt: globals_1.jest.fn(),
+        getCustomerPendingOutboundDebt: globals_1.jest.fn(),
+        getCustomersCurrentDebt: globals_1.jest.fn(),
+        getCustomersPendingOutboundDebt: globals_1.jest.fn(),
+        getOverdueCustomerIds: globals_1.jest.fn(),
+        getGroupTotalsByOrderGroups: globals_1.jest.fn(),
+        getApprovedDepositsByOrderGroups: globals_1.jest.fn(),
+    },
+}));
+globals_1.jest.mock("../repository/admin/adminRepository", () => ({
+    adminRepository: {
+        findByOrderId: globals_1.jest.fn(),
+        findOrderPending: globals_1.jest.fn(),
+    },
+}));
+globals_1.jest.mock("../utils/helper/transactionHelper", () => ({
+    runInTransaction: globals_1.jest.fn(async (cb) => cb({ LOCK: { UPDATE: "UPDATE" } })),
+}));
+globals_1.jest.mock("../service/system/meiliService", () => ({
+    meiliService: {
+        syncOrUpdateMeiliData: globals_1.jest.fn(),
+    },
+}));
+globals_1.jest.mock("../service/inventory/inventoryService", () => ({
+    inventoryService: {
+        createNewInventory: globals_1.jest.fn(),
+    },
+}));
+globals_1.jest.mock("../repository/warehouse/inventoryRepository", () => ({
+    inventoryRepository: {
+        syncInventoryForMeili: globals_1.jest.fn(),
+    },
+}));
+globals_1.jest.mock("../utils/telegram/telegramSendAlert", () => ({
+    sendTelegramAlertOtp: globals_1.jest.fn(),
+}));
+globals_1.jest.mock("../models/customer/customer", () => ({
+    Customer: {
+        findByPk: globals_1.jest.fn(),
+    },
+}));
+globals_1.jest.mock("../models/order/orderApproved", () => ({
+    OrderApproved: {
+        create: globals_1.jest.fn(),
+    },
+}));
+globals_1.jest.mock("../models/warehouse/inventory/inventory", () => ({
+    Inventory: {
+        create: globals_1.jest.fn(),
+    },
+}));
+globals_1.jest.mock("../models/user/user", () => ({
+    User: {
+        findOne: globals_1.jest.fn(),
+        findAll: globals_1.jest.fn(),
+    },
+}));
+globals_1.jest.mock("../models/notification/notification", () => ({
+    NotificationModel: {
+        create: globals_1.jest.fn(),
+    },
+}));
+globals_1.jest.mock("../models/notification/userNotifications", () => ({
+    UserNotifications: {
+        create: globals_1.jest.fn(),
+        bulkCreate: globals_1.jest.fn(),
+    },
+}));
+const redis_connect_1 = __importDefault(require("../assets/configs/connect/redis.connect"));
+const customer_1 = require("../models/customer/customer");
+const orderApproved_1 = require("../models/order/orderApproved");
+const adminRepository_1 = require("../repository/admin/adminRepository");
+const debtRepository_1 = require("../repository/debt/debtRepository");
+const adminService_1 = require("../service/admin/adminService");
+const inventoryService_1 = require("../service/inventory/inventoryService");
+const orderHelpers_1 = require("../utils/helper/modelHelper/orderHelpers");
+const orderApprovalHelper_1 = require("../utils/helper/modelHelper/orderApprovalHelper");
+const paymentConfigValidator_1 = require("../utils/helper/paymentConfigValidator");
+const mockedDebtRepo = globals_1.jest.mocked(debtRepository_1.debtRepository);
+const mockedAdminRepo = globals_1.jest.mocked(adminRepository_1.adminRepository);
+const mockedRedis = redis_connect_1.default;
+const makeOrder = ({ orderId = "100/26/12/D001", customerId = "KH00000001", totalPrice = 20_000_000, totalPriceVAT = 20_000_000, price = 10_000, status = "pending", typeProduct = "Thùng carton", payment = null, } = {}) => ({
+    orderId,
+    customerId,
+    price,
+    totalPrice,
+    totalPriceVAT,
+    quantityCustomer: 1000,
+    status,
+    isEscalated: false,
+    Product: { productId: "SP001", typeProduct },
+    User: { fullName: "Sale A", department: "Sale" },
+    Customer: {
+        customerId,
+        customerName: "Công ty Test",
+        payment,
+    },
+    set: globals_1.jest.fn(),
+    save: globals_1.jest.fn(),
+});
+(0, globals_1.describe)("extractOrderGroupPrefix", () => {
+    (0, globals_1.it)("cắt đúng 3 số cuối sau /D cho cả 3 chữ số và 4 chữ số", () => {
+        (0, globals_1.expect)((0, orderHelpers_1.extractOrderGroupPrefix)("100/26/11/D001")).toBe("100/26/11/D");
+        (0, globals_1.expect)((0, orderHelpers_1.extractOrderGroupPrefix)("100/26/11/D999")).toBe("100/26/11/D");
+        (0, globals_1.expect)((0, orderHelpers_1.extractOrderGroupPrefix)("100/26/11/D1000")).toBe("100/26/11/D");
+    });
+    (0, globals_1.it)("giữ nguyên nếu đã là prefix tổng và xử lý fallback/rỗng", () => {
+        (0, globals_1.expect)((0, orderHelpers_1.extractOrderGroupPrefix)("  100/26/11/D  ")).toBe("100/26/11/D");
+        (0, globals_1.expect)((0, orderHelpers_1.extractOrderGroupPrefix)("DH001")).toBe("DH");
+        (0, globals_1.expect)((0, orderHelpers_1.extractOrderGroupPrefix)("")).toBe("");
+    });
+});
+(0, globals_1.describe)("paymentConfigValidator - cấu hình env & điều kiện thanh toán", () => {
+    const originalEnv = { ...process.env };
+    (0, globals_1.afterEach)(() => {
+        process.env = { ...originalEnv };
+    });
+    (0, globals_1.it)("đọc đúng ngưỡng .env và fallback về mặc định khi giá trị không hợp lệ", () => {
+        delete process.env.MANAGER_CREDIT_LIMIT_THRESHOLD;
+        delete process.env.MANAGER_MAX_PAYMENT_TERM_DAYS;
+        delete process.env.MIN_DEPOSIT_RATE;
+        (0, globals_1.expect)((0, paymentConfigValidator_1.getManagerCreditLimitThreshold)()).toBe(50_000_000);
+        (0, globals_1.expect)((0, paymentConfigValidator_1.getManagerMaxPaymentTermDays)()).toBe(3);
+        (0, globals_1.expect)((0, paymentConfigValidator_1.getMinDepositRate)()).toBe(0.3);
+        process.env.MANAGER_CREDIT_LIMIT_THRESHOLD = "75000000";
+        process.env.MANAGER_MAX_PAYMENT_TERM_DAYS = "5";
+        process.env.MIN_DEPOSIT_RATE = "0.4";
+        (0, globals_1.expect)((0, paymentConfigValidator_1.getManagerCreditLimitThreshold)()).toBe(75_000_000);
+        (0, globals_1.expect)((0, paymentConfigValidator_1.getManagerMaxPaymentTermDays)()).toBe(5);
+        (0, globals_1.expect)((0, paymentConfigValidator_1.getMinDepositRate)()).toBe(0.4);
+        process.env.MIN_DEPOSIT_RATE = "1.5";
+        (0, globals_1.expect)((0, paymentConfigValidator_1.getMinDepositRate)()).toBe(0.3);
+        process.env.MIN_DEPOSIT_RATE = "0";
+        (0, globals_1.expect)((0, paymentConfigValidator_1.getMinDepositRate)()).toBe(0.3);
+    });
+    (0, globals_1.it)("validate đúng cấu hình thanh toán cho daily, weekly, monthly, custom_days", () => {
+        (0, globals_1.expect)((0, paymentConfigValidator_1.isCustomerPaymentConfigValid)(undefined)).toBe(false);
+        (0, globals_1.expect)((0, paymentConfigValidator_1.isCustomerPaymentConfigValid)(null)).toBe(false);
+        (0, globals_1.expect)((0, paymentConfigValidator_1.isCustomerPaymentConfigValid)({ paymentType: "daily", paymentTermDays: 0 })).toBe(true);
+        (0, globals_1.expect)((0, paymentConfigValidator_1.isCustomerPaymentConfigValid)({
+            paymentType: "weekly",
+            closingDays: [1],
+            paymentTermDays: 3,
+        })).toBe(true);
+        (0, globals_1.expect)((0, paymentConfigValidator_1.isCustomerPaymentConfigValid)({
+            paymentType: "weekly",
+            closingDays: [],
+            paymentTermDays: 3,
+        })).toBe(false);
+        (0, globals_1.expect)((0, paymentConfigValidator_1.isCustomerPaymentConfigValid)({
+            paymentType: "monthly",
+            closingDays: [],
+            paymentTermDays: 3,
+        })).toBe(false);
+        (0, globals_1.expect)((0, paymentConfigValidator_1.isCustomerPaymentConfigValid)({
+            paymentType: "monthly",
+            closingDays: [15],
+            paymentTermDays: 0,
+        })).toBe(true);
+        (0, globals_1.expect)((0, paymentConfigValidator_1.isCustomerPaymentConfigValid)({
+            paymentType: "custom_days",
+            closingDays: [10, 25],
+            paymentTermDays: 3,
+        })).toBe(true);
+    });
+});
+(0, globals_1.describe)("evaluateOrderApprovalRules - 7 trạng thái, ưu tiên & giá trị biên", () => {
+    const originalEnv = { ...process.env };
+    (0, globals_1.beforeEach)(() => {
+        globals_1.jest.clearAllMocks();
+        process.env = {
+            ...originalEnv,
+            MANAGER_CREDIT_LIMIT_THRESHOLD: "50000000",
+            MANAGER_MAX_PAYMENT_TERM_DAYS: "3",
+            MIN_DEPOSIT_RATE: "0.3",
+        };
+        mockedDebtRepo.hasOverdueOutbound.mockResolvedValue(false);
+        mockedDebtRepo.getGroupTotalByOrderGroup.mockResolvedValue({
+            totalPriceVAT: 100_000_000,
+            itemCount: 3,
+        });
+        mockedDebtRepo.getApprovedDepositByOrderGroup.mockResolvedValue(0);
+        mockedDebtRepo.getCustomerCurrentDebt.mockResolvedValue(0);
+        mockedDebtRepo.getCustomerPendingOutboundDebt.mockResolvedValue(0);
+    });
+    (0, globals_1.afterAll)(() => {
+        process.env = originalEnv;
+    });
+    (0, globals_1.describe)("Ưu tiên 1: Quá hạn thanh toán (CUSTOMER_PAYMENT_OVERDUE)", () => {
+        (0, globals_1.it)("chặn khách MỚI nếu đang quá hạn thanh toán dù đã cọc đủ >= 30%", async () => {
+            mockedDebtRepo.hasOverdueOutbound.mockResolvedValue(true);
+            mockedDebtRepo.getApprovedDepositByOrderGroup.mockResolvedValue(50_000_000);
+            const res = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({ payment: { hasCredit: false } }),
+            });
+            (0, globals_1.expect)(res.allowed).toBe(false);
+            (0, globals_1.expect)(res.code).toBe("CUSTOMER_PAYMENT_OVERDUE");
+            (0, globals_1.expect)(res.httpStatus).toBe(400);
+        });
+        (0, globals_1.it)("chặn khách CŨ nếu quá hạn và ưu tiên cao hơn cả đơn 0đ lẫn vượt hạn mức", async () => {
+            mockedDebtRepo.hasOverdueOutbound.mockResolvedValue(true);
+            mockedDebtRepo.getCustomerCurrentDebt.mockResolvedValue(200_000_000);
+            const res = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({
+                    totalPrice: 0,
+                    totalPriceVAT: 0,
+                    payment: {
+                        hasCredit: true,
+                        paymentType: "daily",
+                        paymentTermDays: 0,
+                        debtLimit: 50_000_000,
+                    },
+                }),
+            });
+            (0, globals_1.expect)(res.allowed).toBe(false);
+            (0, globals_1.expect)(res.code).toBe("CUSTOMER_PAYMENT_OVERDUE");
+        });
+    });
+    (0, globals_1.describe)("Ưu tiên 2: Đơn giá 0đ (REQUIRE_OTP_CONFIRMATION)", () => {
+        (0, globals_1.it)("chặn khi totalPrice <= 0 hoặc totalPriceVAT <= 0", async () => {
+            const zeroTotal = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({ totalPrice: 0, totalPriceVAT: 10_000_000 }),
+            });
+            (0, globals_1.expect)(zeroTotal).toMatchObject({
+                allowed: false,
+                code: "REQUIRE_OTP_CONFIRMATION",
+                httpStatus: 400,
+            });
+            const zeroVat = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({ totalPrice: 10_000_000, totalPriceVAT: 0 }),
+            });
+            (0, globals_1.expect)(zeroVat).toMatchObject({
+                allowed: false,
+                code: "REQUIRE_OTP_CONFIRMATION",
+            });
+            const negativeTotal = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({ totalPrice: -1, totalPriceVAT: 100 }),
+            });
+            (0, globals_1.expect)(negativeTotal.code).toBe("REQUIRE_OTP_CONFIRMATION");
+        });
+        (0, globals_1.it)("qua bước 0đ khi biên dương nhỏ nhất (totalPrice = 1, totalPriceVAT = 1)", async () => {
+            mockedDebtRepo.getGroupTotalByOrderGroup.mockResolvedValue({
+                totalPriceVAT: 1,
+                itemCount: 1,
+            });
+            mockedDebtRepo.getApprovedDepositByOrderGroup.mockResolvedValue(0);
+            const res = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({ totalPrice: 1, totalPriceVAT: 1, payment: null }),
+            });
+            (0, globals_1.expect)(res.code).toBe("ORDER_DEPOSIT_REQUIRED");
+        });
+    });
+    (0, globals_1.describe)("Ưu tiên 3: Khách hàng mới (!hasCredit) - cọc >= 30% tổng đơn nhóm", () => {
+        (0, globals_1.it)("chặn khi chưa có cọc (0đ) hoặc biên dưới 30% - 1đ (29,999,999 / 30,000,000)", async () => {
+            mockedDebtRepo.getApprovedDepositByOrderGroup.mockResolvedValue(0);
+            const noDeposit = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({ totalPriceVAT: 20_000_000, payment: { hasCredit: false } }),
+            });
+            (0, globals_1.expect)(noDeposit.allowed).toBe(false);
+            (0, globals_1.expect)(noDeposit.code).toBe("ORDER_DEPOSIT_REQUIRED");
+            (0, globals_1.expect)(noDeposit.metrics.groupTotalPrice).toBe(100_000_000);
+            (0, globals_1.expect)(noDeposit.metrics.requiredDeposit).toBe(30_000_000);
+            mockedDebtRepo.getApprovedDepositByOrderGroup.mockResolvedValue(29_999_999);
+            const belowBoundary = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({ totalPriceVAT: 20_000_000, payment: { hasCredit: false } }),
+            });
+            (0, globals_1.expect)(belowBoundary.allowed).toBe(false);
+            (0, globals_1.expect)(belowBoundary.code).toBe("ORDER_DEPOSIT_REQUIRED");
+        });
+        (0, globals_1.it)("cho duyệt ở biên đúng 30% (30,000,000) kể cả tổng đơn lớn (> 50tr còn lại)", async () => {
+            mockedDebtRepo.getGroupTotalByOrderGroup.mockResolvedValue({
+                totalPriceVAT: 200_000_000,
+                itemCount: 2,
+            });
+            mockedDebtRepo.getApprovedDepositByOrderGroup.mockResolvedValue(60_000_000);
+            const item1 = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({
+                    orderId: "100/26/12/D001",
+                    totalPriceVAT: 80_000_000,
+                    payment: { hasCredit: false },
+                }),
+            });
+            const item2 = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({
+                    orderId: "100/26/12/D002",
+                    totalPriceVAT: 120_000_000,
+                    payment: { hasCredit: false },
+                }),
+            });
+            (0, globals_1.expect)(item1.allowed).toBe(true);
+            (0, globals_1.expect)(item2.allowed).toBe(true);
+        });
+        (0, globals_1.it)("xử lý đúng làm tròn Math.round(total * 0.3) ở giá trị lẻ và MIN_DEPOSIT_RATE động", async () => {
+            mockedDebtRepo.getGroupTotalByOrderGroup.mockResolvedValue({
+                totalPriceVAT: 100_001, // * 0.3 = 30000.3 -> round = 30000
+                itemCount: 1,
+            });
+            mockedDebtRepo.getApprovedDepositByOrderGroup.mockResolvedValue(30_000);
+            const passRoundDown = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({ totalPriceVAT: 100_001, payment: null }),
+            });
+            (0, globals_1.expect)(passRoundDown.allowed).toBe(true);
+            mockedDebtRepo.getGroupTotalByOrderGroup.mockResolvedValue({
+                totalPriceVAT: 100_002, // * 0.3 = 30000.6 -> round = 30001
+                itemCount: 1,
+            });
+            mockedDebtRepo.getApprovedDepositByOrderGroup.mockResolvedValue(30_000);
+            const failRoundUp = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({ totalPriceVAT: 100_002, payment: null }),
+            });
+            (0, globals_1.expect)(failRoundUp.allowed).toBe(false);
+            (0, globals_1.expect)(failRoundUp.code).toBe("ORDER_DEPOSIT_REQUIRED");
+            process.env.MIN_DEPOSIT_RATE = "0.4";
+            mockedDebtRepo.getGroupTotalByOrderGroup.mockResolvedValue({
+                totalPriceVAT: 100_000_000,
+                itemCount: 1,
+            });
+            mockedDebtRepo.getApprovedDepositByOrderGroup.mockResolvedValue(39_999_999);
+            const envRateFail = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({ totalPriceVAT: 100_000_000, payment: null }),
+            });
+            (0, globals_1.expect)(envRateFail.code).toBe("ORDER_DEPOSIT_REQUIRED");
+            (0, globals_1.expect)(envRateFail.metrics.requiredDeposit).toBe(40_000_000);
+        });
+    });
+    (0, globals_1.describe)("Ưu tiên 4: Khách cũ thiếu cấu hình thanh toán (MISSING_PAYMENT_TERM)", () => {
+        (0, globals_1.it)("chặn khi weekly/monthly/custom_days thiếu closingDays hoặc paymentTermDays <= 0", async () => {
+            const res = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({
+                    payment: {
+                        hasCredit: true,
+                        paymentType: "monthly",
+                        closingDays: [],
+                        paymentTermDays: 3,
+                        debtLimit: 50_000_000,
+                    },
+                }),
+            });
+            (0, globals_1.expect)(res.allowed).toBe(false);
+            (0, globals_1.expect)(res.code).toBe("MISSING_PAYMENT_TERM");
+            (0, globals_1.expect)(res.httpStatus).toBe(400);
+        });
+    });
+    (0, globals_1.describe)("Ưu tiên 5: Trần hạn mức công nợ + pendingOutboundDebt (DEBT_LIMIT_EXCEEDED)", () => {
+        (0, globals_1.it)("case lỗ hổng 80tr + 20tr + 15tr trên HM 100tr: mã 1 chạm biên 100tr (duyệt), mã 2 thành 115tr (chặn)", async () => {
+            const payment = {
+                hasCredit: true,
+                paymentType: "custom_days",
+                closingDays: [15, 30],
+                paymentTermDays: 3,
+                debtLimit: 100_000_000,
+            };
+            // Mã 1 (20tr): currentDebt = 80tr, pendingOutboundDebt = 0 -> 100tr == 100tr (biên bằng HM)
+            process.env.MANAGER_CREDIT_LIMIT_THRESHOLD = "100000000";
+            mockedDebtRepo.getCustomerCurrentDebt.mockResolvedValue(80_000_000);
+            mockedDebtRepo.getCustomerPendingOutboundDebt.mockResolvedValue(0);
+            const item1 = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({ orderId: "200/26/12/D001", totalPriceVAT: 20_000_000, payment }),
+            });
+            (0, globals_1.expect)(item1.allowed).toBe(true);
+            // Mã 2 (15tr): Mã 1 vừa duyệt chưa xuất kho -> pendingOutboundDebt = 20tr -> 80 + 20 + 15 = 115tr
+            mockedDebtRepo.getCustomerPendingOutboundDebt.mockResolvedValue(20_000_000);
+            const item2 = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({ orderId: "200/26/12/D002", totalPriceVAT: 15_000_000, payment }),
+            });
+            (0, globals_1.expect)(item2.allowed).toBe(false);
+            (0, globals_1.expect)(item2.code).toBe("DEBT_LIMIT_EXCEEDED");
+            (0, globals_1.expect)(item2.metrics.debtToCheck).toBe(115_000_000);
+        });
+        (0, globals_1.it)("chặn ở biên vượt +1đ và ưu tiên DEBT_LIMIT_EXCEEDED trước EXCEED_MANAGER_APPROVAL_LIMIT", async () => {
+            // debtLimit = 100tr (> 50tr ngưỡng QLKD), tổng nợ = 100,000,001 (> 100tr)
+            mockedDebtRepo.getCustomerCurrentDebt.mockResolvedValue(80_000_000);
+            mockedDebtRepo.getCustomerPendingOutboundDebt.mockResolvedValue(0);
+            const res = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({
+                    totalPriceVAT: 20_000_001,
+                    payment: {
+                        hasCredit: true,
+                        paymentType: "daily",
+                        paymentTermDays: 0,
+                        debtLimit: 100_000_000,
+                    },
+                }),
+            });
+            (0, globals_1.expect)(res.allowed).toBe(false);
+            (0, globals_1.expect)(res.code).toBe("DEBT_LIMIT_EXCEEDED");
+            (0, globals_1.expect)(res.metrics.debtToCheck).toBe(100_000_001);
+        });
+    });
+    (0, globals_1.describe)("Ưu tiên 6: Quyền hạn QLKD (EXCEED_MANAGER_APPROVAL_LIMIT) & Case hợp lệ", () => {
+        (0, globals_1.it)("kiểm tra biên paymentTermDays (3 vs 4) và biên debtLimit (50tr vs 50tr + 1đ)", async () => {
+            const term3Pass = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({
+                    totalPriceVAT: 20_000_000,
+                    payment: {
+                        hasCredit: true,
+                        paymentType: "weekly",
+                        closingDays: [1],
+                        paymentTermDays: 3,
+                        debtLimit: 50_000_000,
+                    },
+                }),
+            });
+            (0, globals_1.expect)(term3Pass.allowed).toBe(true);
+            const term4Fail = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({
+                    totalPriceVAT: 20_000_000,
+                    payment: {
+                        hasCredit: true,
+                        paymentType: "weekly",
+                        closingDays: [1],
+                        paymentTermDays: 4,
+                        debtLimit: 50_000_000,
+                    },
+                }),
+            });
+            (0, globals_1.expect)(term4Fail).toMatchObject({
+                allowed: false,
+                code: "EXCEED_MANAGER_APPROVAL_LIMIT",
+                httpStatus: 403,
+            });
+            const limitPlus1Fail = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({
+                    totalPriceVAT: 10_000_000,
+                    payment: {
+                        hasCredit: true,
+                        paymentType: "weekly",
+                        closingDays: [1],
+                        paymentTermDays: 3,
+                        debtLimit: 50_000_001,
+                    },
+                }),
+            });
+            (0, globals_1.expect)(limitPlus1Fail).toMatchObject({
+                allowed: false,
+                code: "EXCEED_MANAGER_APPROVAL_LIMIT",
+                httpStatus: 403,
+            });
+        });
+        (0, globals_1.it)("khi debtLimit == 0 (không giới hạn HM), kiểm tra orderPrice ở biên 50tr vs 50tr + 1đ", async () => {
+            const passAt50M = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({
+                    totalPriceVAT: 50_000_000,
+                    payment: {
+                        hasCredit: true,
+                        paymentType: "daily",
+                        paymentTermDays: 0,
+                        debtLimit: 0,
+                    },
+                }),
+            });
+            (0, globals_1.expect)(passAt50M.allowed).toBe(true);
+            const failAt50MPlus1 = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({
+                    totalPriceVAT: 50_000_001,
+                    payment: {
+                        hasCredit: true,
+                        paymentType: "daily",
+                        paymentTermDays: 0,
+                        debtLimit: 0,
+                    },
+                }),
+            });
+            (0, globals_1.expect)(failAt50MPlus1).toMatchObject({
+                allowed: false,
+                code: "EXCEED_MANAGER_APPROVAL_LIMIT",
+                httpStatus: 403,
+            });
+        });
+    });
+});
+(0, globals_1.describe)("adminService.updateStatusOrder - Admin bypass, Phân quyền & OTP Snapshot", () => {
+    (0, globals_1.beforeEach)(() => {
+        globals_1.jest.clearAllMocks();
+        customer_1.Customer.findByPk.mockResolvedValue({ customerId: "KH00000001" });
+        orderApproved_1.OrderApproved.create.mockResolvedValue({});
+        inventoryService_1.inventoryService.createNewInventory.mockResolvedValue({ inventoryId: 1 });
+    });
+    (0, globals_1.it)("Admin duyệt thẳng dù khách mới thiếu cọc và đang có công nợ quá hạn", async () => {
+        const order = makeOrder({ payment: { hasCredit: false } });
+        mockedAdminRepo.findByOrderId.mockResolvedValue(order);
+        mockedDebtRepo.hasOverdueOutbound.mockResolvedValue(true);
+        const res = await adminService_1.adminService.updateStatusOrder({
+            req: { user: { role: "admin", department: "Admin", fullName: "Boss" } },
+            orderId: order.orderId,
+            newStatus: "accept",
+            rejectReason: "",
+            senderId: 1,
+        });
+        (0, globals_1.expect)(res.message).toBe("Order status updated successfully");
+        (0, globals_1.expect)(mockedDebtRepo.hasOverdueOutbound).not.toHaveBeenCalled();
+        (0, globals_1.expect)(order.set).toHaveBeenCalledWith(globals_1.expect.objectContaining({ status: "accept" }));
+    });
+    (0, globals_1.it)("User thường (không phải admin / manager Sale) bị chặn FORBIDDEN_ACTION", async () => {
+        const order = makeOrder({ payment: { hasCredit: false } });
+        mockedAdminRepo.findByOrderId.mockResolvedValue(order);
+        await (0, globals_1.expect)(adminService_1.adminService.updateStatusOrder({
+            req: { user: { role: "user", department: "Sale", fullName: "Staff" } },
+            orderId: order.orderId,
+            newStatus: "accept",
+            rejectReason: "",
+            senderId: 2,
+        })).rejects.toMatchObject({ errorCode: "FORBIDDEN_ACTION", statusCode: 403 });
+    });
+    (0, globals_1.it)("QLKD duyệt bằng OTP khớp snapshot thành công & xóa OTP; lệch snapshot bị chặn INVALID_OTP", async () => {
+        const order = makeOrder({
+            customerId: "KH00000001",
+            price: 0,
+            totalPrice: 0,
+            totalPriceVAT: 20_000_000,
+        });
+        mockedAdminRepo.findByOrderId.mockResolvedValue(order);
+        mockedRedis.get.mockResolvedValueOnce(JSON.stringify({
+            code: 1234,
+            customerId: "KH00000001",
+            totalPriceVAT: 20_000_000,
+            price: 0,
+        }));
+        const ok = await adminService_1.adminService.updateStatusOrder({
+            req: { user: { role: "manager", department: "Sale", fullName: "Manager Sale" } },
+            orderId: order.orderId,
+            newStatus: "accept",
+            rejectReason: "",
+            senderId: 3,
+            confirmationOTP: 1234,
+        });
+        (0, globals_1.expect)(ok.message).toBe("Order status updated successfully");
+        (0, globals_1.expect)(mockedRedis.del).toHaveBeenCalledWith(`order_otp_code:${order.orderId}`);
+        // Thay đổi giá trị đơn sau khi xin OTP -> INVALID_OTP
+        mockedRedis.get.mockResolvedValueOnce(JSON.stringify({
+            code: 1234,
+            customerId: "KH00000001",
+            totalPriceVAT: 15_000_000,
+            price: 0,
+        }));
+        await (0, globals_1.expect)(adminService_1.adminService.updateStatusOrder({
+            req: { user: { role: "manager", department: "Sale", fullName: "Manager Sale" } },
+            orderId: order.orderId,
+            newStatus: "accept",
+            rejectReason: "",
+            senderId: 3,
+            confirmationOTP: 1234,
+        })).rejects.toMatchObject({ errorCode: "INVALID_OTP", statusCode: 400 });
+    });
+});
+//# sourceMappingURL=orderApprovalRules.test.js.map

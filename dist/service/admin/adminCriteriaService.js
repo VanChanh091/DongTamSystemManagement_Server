@@ -13,7 +13,7 @@ exports.adminCriteriaService = {
         }
         catch (error) {
             console.error("get all Qc Criteria failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     createNewCriteria: async (data) => {
@@ -27,7 +27,7 @@ exports.adminCriteriaService = {
             console.error("create Qc Criteria failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     updateCriteria: async (qcCriteriaId, data) => {
@@ -45,7 +45,7 @@ exports.adminCriteriaService = {
             console.error("update Qc Criteria failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     deleteCriteria: async (qcCriteriaId) => {
@@ -63,7 +63,7 @@ exports.adminCriteriaService = {
             console.error("delete Qc Criteria failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

@@ -1,13 +1,10 @@
 "use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.calculateRequirementsSummary = exports.paperRequirementService = void 0;
 const appError_1 = require("../../utils/appError");
 const cacheKey_1 = require("../../utils/helper/cache/cacheKey");
 const planningPaper_1 = require("../../models/planning/planningPaper");
-const redis_connect_1 = __importDefault(require("../../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const paperRequirements_1 = require("../../models/planning/requirement/paperRequirements");
 const paperRequirementRepository_1 = require("../../repository/planning/paperRequirementRepository");
@@ -25,7 +22,7 @@ exports.paperRequirementService = {
                 await cacheManager_1.CacheManager.clear("paperRequirement");
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data Paper Requirements from Redis");
@@ -47,12 +44,12 @@ exports.paperRequirementService = {
                 data: sortedRows,
                 ...summary,
             };
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
             return responseData;
         }
         catch (error) {
             console.error("❌ get paper requirements failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getPaperRequirementByField: async ({ machine, field, keyword, }) => {
@@ -100,7 +97,7 @@ exports.paperRequirementService = {
             console.error(`Failed to get paper requirements by ${field}`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getLayersByRequirementId: async (requirementId) => {
@@ -113,7 +110,7 @@ exports.paperRequirementService = {
         }
         catch (error) {
             console.error("❌ get layers by requirement id failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     // calculate summary by ghepKho
@@ -131,7 +128,7 @@ exports.paperRequirementService = {
         }
         catch (error) {
             console.error("❌ calculate summary by ghepKho failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

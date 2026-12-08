@@ -5,11 +5,13 @@ import { CustomerCreditRequest } from "../../models/debt/customerCreditRequest";
 import { NotificationModel } from "../../models/notification/notification";
 import { UserNotifications } from "../../models/notification/userNotifications";
 import { User } from "../../models/user/user";
+import { notificationRepository } from "../../repository/notificationRepository";
 import { customerCreditRepository } from "../../repository/debt/customerCreditRepository";
 import { AppError } from "../../utils/appError";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import {
   getManagerCreditLimitThreshold,
+  getManagerMaxPaymentTermDays,
   validateAndNormalizePaymentConfig,
 } from "../../utils/helper/paymentConfigValidator";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
@@ -65,6 +67,7 @@ export const customerCreditService = {
         totalPages,
         currentPage: page,
         managerLimitThreshold: getManagerCreditLimitThreshold(),
+        managerMaxPaymentTermDays: getManagerMaxPaymentTermDays(),
       };
     } catch (error) {
       console.error("Error in getCreditRequests:", error);
@@ -387,47 +390,111 @@ export const customerCreditService = {
       }
 
       const managerThreshold = getManagerCreditLimitThreshold();
+      const managerMaxTermDays = getManagerMaxPaymentTermDays();
+
       const config = REQUEST_CONFIG[RequestType.CREDIT_LIMIT_REQUEST];
 
-      const {
-        responseData,
-        notificationPayload,
-        escalatePayload,
-        appliedToCustomer,
-      } = await runInTransaction(async (transaction: Transaction) => {
-        const request = await customerCreditRepository.findCreditRequestById({
-          requestId,
-          includeCustomer: true,
-          transaction,
-          lock: transaction.LOCK.UPDATE,
-        });
-        if (!request) {
-          throw AppError.NotFound("Không tìm thấy yêu cầu duyệt công nợ", "REQUEST_NOT_FOUND");
-        }
-
-        if (request.status === "pending_admin" && !isAdmin) {
-          throw AppError.Forbidden(
-            "Yêu cầu vượt hạn mức đã được chuyển tiếp, chỉ Admin mới có quyền phê duyệt cuối cùng",
-            "ADMIN_APPROVAL_REQUIRED",
-          );
-        }
-
-        if (!["pending", "pending_admin"].includes(request.status)) {
-          throw AppError.BadRequest(
-            "Yêu cầu này không ở trạng thái chờ duyệt",
-            "REQUEST_ALREADY_PROCESSED",
-          );
-        }
-
-        if (newStatus === "rejected") {
-          if (!rejectReason || !rejectReason.trim()) {
-            throw AppError.BadRequest("Vui lòng nhập lý do từ chối", "REJECT_REASON_REQUIRED");
+      const { responseData, notificationPayload, escalatePayload, appliedToCustomer } =
+        await runInTransaction(async (transaction: Transaction) => {
+          const request = await customerCreditRepository.findCreditRequestById({
+            requestId,
+            includeCustomer: true,
+            transaction,
+            lock: transaction.LOCK.UPDATE,
+          });
+          if (!request) {
+            throw AppError.NotFound("Không tìm thấy yêu cầu duyệt công nợ", "REQUEST_NOT_FOUND");
           }
 
+          if (request.status === "pending_admin" && !isAdmin) {
+            throw AppError.Forbidden(
+              "Yêu cầu vượt hạn mức đã được chuyển tiếp, chỉ Admin mới có quyền phê duyệt cuối cùng",
+              "ADMIN_APPROVAL_REQUIRED",
+            );
+          }
+
+          if (!["pending", "pending_admin"].includes(request.status)) {
+            throw AppError.BadRequest(
+              "Yêu cầu này không ở trạng thái chờ duyệt",
+              "REQUEST_ALREADY_PROCESSED",
+            );
+          }
+
+          if (newStatus === "rejected") {
+            if (!rejectReason || !rejectReason.trim()) {
+              throw AppError.BadRequest("Vui lòng nhập lý do từ chối", "REJECT_REASON_REQUIRED");
+            }
+
+            await request.update(
+              {
+                status: "rejected",
+                rejectReason: rejectReason.trim(),
+                approverId: currentUser.userId,
+                approvedBy: currentUser.fullName,
+                approvedAt: new Date(),
+              },
+              { transaction },
+            );
+
+            return {
+              appliedToCustomer: false,
+              escalatePayload: null,
+              responseData: {
+                message: `Đã từ chối yêu cầu duyệt công nợ #${requestId}`,
+                data: request,
+              },
+              notificationPayload: {
+                receiverId: request.userId,
+                title: config.titleRejected,
+                type: RequestType.CREDIT_LIMIT_REJECTED,
+                payload: {
+                  requestId: request.requestId,
+                  customerId: request.customerId,
+                  customerName: request.Customer?.customerName || "",
+                  rejectReason: request.rejectReason,
+                  action: RequestAction.RESPONSE,
+                },
+              },
+            };
+          }
+
+          // APPROVED bước 1 của Quản lý Kinh doanh khi vượt hạn mức hoặc vượt số ngày công nợ -> chuyển tiếp Admin
+          const exceedsManagerAuthority =
+            Number(request.proposedDebtLimit) > managerThreshold ||
+            Number(request.proposedPaymentTermDays) > managerMaxTermDays;
+
+          if (!isAdmin && exceedsManagerAuthority) {
+            await request.update(
+              {
+                status: "pending_admin",
+                managerBy: currentUser.fullName,
+              },
+              { transaction },
+            );
+
+            const customerName = request.Customer?.customerName || "";
+
+            return {
+              appliedToCustomer: false,
+              escalatePayload: {
+                customerId: request.customerId,
+                customerName,
+                requestId: request.requestId,
+                proposedDebtLimit: request.proposedDebtLimit,
+                proposedPaymentTermDays: request.proposedPaymentTermDays,
+              },
+              responseData: {
+                message: `Đã duyệt bước 1 và chuyển tiếp yêu cầu #${requestId} lên Admin`,
+                data: request,
+              },
+              notificationPayload: null,
+            };
+          }
+
+          // APPROVED chính thức (Admin duyệt hoặc Quản lý Kinh doanh duyệt <= ngưỡng): áp dụng vào CustomerPayment
           await request.update(
             {
-              status: "rejected",
-              rejectReason: rejectReason.trim(),
+              status: "approved",
               approverId: currentUser.userId,
               approvedBy: currentUser.fullName,
               approvedAt: new Date(),
@@ -435,118 +502,56 @@ export const customerCreditService = {
             { transaction },
           );
 
-          return {
-            appliedToCustomer: false,
-            escalatePayload: null,
-            responseData: {
-              message: `Đã từ chối yêu cầu duyệt công nợ #${requestId}`,
-              data: request,
-            },
-            notificationPayload: {
-              receiverId: request.userId,
-              title: config.titleRejected,
-              type: RequestType.CREDIT_LIMIT_REJECTED,
-              payload: {
-                requestId: request.requestId,
-                customerId: request.customerId,
-                customerName: request.Customer?.customerName || "",
-                rejectReason: request.rejectReason,
-                action: RequestAction.RESPONSE,
-              },
-            },
-          };
-        }
-
-        // APPROVED bước 1 của Quản lý Kinh doanh khi hạn mức vượt ngưỡng -> chuyển tiếp Admin
-        if (!isAdmin && Number(request.proposedDebtLimit) > managerThreshold) {
-          await request.update(
-            {
-              status: "pending_admin",
-              managerBy: currentUser.fullName,
-            },
-            { transaction },
-          );
-
-          const customerName = request.Customer?.customerName || "";
-
-          return {
-            appliedToCustomer: false,
-            escalatePayload: {
+          const [payment, created] = await CustomerPayment.findOrCreate({
+            where: { customerId: request.customerId },
+            defaults: {
               customerId: request.customerId,
-              customerName,
-              requestId: request.requestId,
-              proposedDebtLimit: request.proposedDebtLimit,
-              proposedPaymentTermDays: request.proposedPaymentTermDays,
-            },
-            responseData: {
-              message: `Đã duyệt bước 1 và chuyển tiếp yêu cầu #${requestId} lên Admin`,
-              data: request,
-            },
-            notificationPayload: null,
-          };
-        }
-
-        // APPROVED chính thức (Admin duyệt hoặc Quản lý Kinh doanh duyệt <= ngưỡng): áp dụng vào CustomerPayment
-        await request.update(
-          {
-            status: "approved",
-            approverId: currentUser.userId,
-            approvedBy: currentUser.fullName,
-            approvedAt: new Date(),
-          },
-          { transaction },
-        );
-
-        const [payment, created] = await CustomerPayment.findOrCreate({
-          where: { customerId: request.customerId },
-          defaults: {
-            customerId: request.customerId,
-            debtLimit: request.proposedDebtLimit,
-            paymentType: request.proposedPaymentType,
-            closingDays: request.proposedClosingDays,
-            paymentTermDays: request.proposedPaymentTermDays,
-            hasCredit: true,
-          },
-          transaction,
-        });
-
-        if (!created) {
-          await payment.update(
-            {
               debtLimit: request.proposedDebtLimit,
               paymentType: request.proposedPaymentType,
               closingDays: request.proposedClosingDays,
               paymentTermDays: request.proposedPaymentTermDays,
               hasCredit: true,
             },
-            { transaction },
-          );
-        }
+            transaction,
+          });
 
-        await customerService.syncCustomerForMeili(request.customerId, transaction);
+          if (!created) {
+            await payment.update(
+              {
+                debtLimit: request.proposedDebtLimit,
+                paymentType: request.proposedPaymentType,
+                closingDays: request.proposedClosingDays,
+                paymentTermDays: request.proposedPaymentTermDays,
+                hasCredit: true,
+              },
+              { transaction },
+            );
+          }
 
-        return {
-          appliedToCustomer: true,
-          escalatePayload: null,
-          responseData: {
-            message: `Duyệt yêu cầu công nợ #${requestId} thành công`,
-            data: request,
-          },
-          notificationPayload: {
-            receiverId: request.userId,
-            title: config.titleApproved,
-            type: RequestType.CREDIT_LIMIT_APPROVED,
-            payload: {
-              requestId: request.requestId,
-              customerId: request.customerId,
-              customerName: request.Customer?.customerName || "",
-              proposedDebtLimit: request.proposedDebtLimit,
-              proposedPaymentTermDays: request.proposedPaymentTermDays,
-              action: RequestAction.RESPONSE,
+          await customerService.syncCustomerForMeili(request.customerId, transaction);
+
+          return {
+            appliedToCustomer: true,
+            escalatePayload: null,
+            responseData: {
+              message: `Duyệt yêu cầu công nợ #${requestId} thành công`,
+              data: request,
             },
-          },
-        };
-      });
+            notificationPayload: {
+              receiverId: request.userId,
+              title: config.titleApproved,
+              type: RequestType.CREDIT_LIMIT_APPROVED,
+              payload: {
+                requestId: request.requestId,
+                customerId: request.customerId,
+                customerName: request.Customer?.customerName || "",
+                proposedDebtLimit: request.proposedDebtLimit,
+                proposedPaymentTermDays: request.proposedPaymentTermDays,
+                action: RequestAction.RESPONSE,
+              },
+            },
+          };
+        });
 
       if (appliedToCustomer) {
         await CacheManager.clear("customer");
@@ -610,17 +615,11 @@ const notifyCreditApprovers = async ({
             where: { role: "manager", department: "Sale" },
             attributes: ["userId", "department"],
           })
-        : await User.findAll({
-            where: { role: "admin" },
-            attributes: ["userId", "department"],
-          });
+        : await notificationRepository.findAdminReceivers();
 
     // Fallback nếu chưa có Sale Manager trong hệ thống thì gửi thẳng Admin
     if (target === "sale_manager" && receivers.length === 0) {
-      receivers = await User.findAll({
-        where: { role: "admin" },
-        attributes: ["userId", "department"],
-      });
+      receivers = await notificationRepository.findAdminReceivers();
     }
 
     if (receivers.length === 0) return;

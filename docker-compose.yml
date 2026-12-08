@@ -1,20 +1,10 @@
-# chạy riêng biệt từng môi trường}
+# chạy riêng biệt từng môi trường
 # docker compose --profile dev up -d
 # docker compose --profile prod up -d
 
 name: dongtam-services
 
 services:
-  redis:
-    image: redis:7-alpine
-    container_name: redis-server
-    restart: always
-    command: redis-server --bind 0.0.0.0 --protected-mode no --tcp-keepalive 60 --timeout 0 #docker compose up -d redis để cập nhật config cho redis
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-
   meilisearch_dev:
     image: getmeili/meilisearch:latest
     container_name: meilisearch_dev
@@ -41,6 +31,3 @@ services:
       #thay đổi đường dẫn này bằng đường dẫn trên máy chạy docker
       - D:/App/meilisearch/meili_data:/meili_data
     profiles: ["prod"]
-
-volumes:
-  redis_data:

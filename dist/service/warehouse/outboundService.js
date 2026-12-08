@@ -9,9 +9,6 @@ dotenv_1.default.config();
 const sequelize_1 = require("sequelize");
 const appError_1 = require("../../utils/appError");
 const order_1 = require("../../models/order/order");
-const debtDeductionRequest_1 = require("../../models/debt/debtDeductionRequest");
-const paymentAllocation_1 = require("../../models/warehouse/payment/paymentAllocation");
-const core_debt_helper_1 = require("../../utils/helper/core_debt_helper");
 const meiliService_1 = require("../system/meiliService");
 const labelFields_1 = require("../../assets/labelFields");
 const product_1 = require("../../models/product/product");
@@ -20,7 +17,7 @@ const cacheKey_1 = require("../../utils/helper/cache/cacheKey");
 const exportPDF_1 = require("../../utils/helper/exportPDF");
 const deliveryItem_1 = require("../../models/delivery/deliveryItem");
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
-const redis_connect_1 = __importDefault(require("../../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const inventory_1 = require("../../models/warehouse/inventory/inventory");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
@@ -45,10 +42,10 @@ exports.outboundService = {
             const { isChanged } = await cacheManager_1.CacheManager.check(outboundHistory_1.OutboundHistory, "outbound");
             if (isChanged) {
                 await cacheManager_1.CacheManager.clear("outbound");
-                await redis_connect_1.default.del(globalGrandTotalKey);
+                await redis_connect_1.safeRedis.del(globalGrandTotalKey);
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data outbound from Redis");
@@ -61,13 +58,13 @@ exports.outboundService = {
             const totalPriceByDate = await (0, warehouseHelper_1.calculateTotalPriceByDate)(rows);
             //tính tổng 3 cột tiền
             let grandTotal = null;
-            const cachedGrandTotal = await redis_connect_1.default.get(globalGrandTotalKey);
+            const cachedGrandTotal = await redis_connect_1.safeRedis.get(globalGrandTotalKey);
             if (cachedGrandTotal) {
                 grandTotal = JSON.parse(cachedGrandTotal);
             }
             else {
                 grandTotal = await (0, warehouseHelper_1.calculateGrandTotal)();
-                await redis_connect_1.default.set(globalGrandTotalKey, JSON.stringify(grandTotal), "EX", 3600);
+                await redis_connect_1.safeRedis.set(globalGrandTotalKey, JSON.stringify(grandTotal), "EX", 3600);
             }
             const responseData = {
                 message: "Get all outbound history successfully",
@@ -78,12 +75,12 @@ exports.outboundService = {
                 totalPriceByDate,
                 grandTotal,
             };
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
             return responseData;
         }
         catch (error) {
             console.error("Failed to get all outbound history:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getOutboundDetail: async (outboundId) => {
@@ -101,7 +98,7 @@ exports.outboundService = {
         catch (error) {
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getOutboundByField: async ({ field, keyword, page, pageSize, startDate, endDate, }) => {
@@ -169,7 +166,7 @@ exports.outboundService = {
         }
         catch (error) {
             console.error(`Failed to get outbound history by ${field}:`, error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //use to auto complete
@@ -180,7 +177,7 @@ exports.outboundService = {
         }
         catch (error) {
             console.error("Error search orderIds:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //this func use to get planning has qtyProduced > 0
@@ -201,7 +198,7 @@ exports.outboundService = {
         catch (error) {
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     createOutbound: async ({ outboundBy, outboundDetails, }) => {
@@ -232,6 +229,7 @@ exports.outboundService = {
                 let totalPriceOrder = 0;
                 let totalPriceVAT = 0;
                 let totalOutboundQty = 0;
+                const groupAmountMap = new Map();
                 const preparedDetails = [];
                 for (const item of outboundDetails) {
                     // check order is exist
@@ -282,6 +280,7 @@ exports.outboundService = {
                     totalPriceOrder += totalPriceOutbound;
                     totalPriceVAT += vatAmount;
                     totalOutboundQty += item.outboundQty;
+                    (0, warehouseHelper_1.accumulateGroupAmount)(groupAmountMap, item.orderId, totalPriceOutbound + vatAmount);
                     preparedDetails.push({
                         orderId: item.orderId,
                         outboundQty: item.outboundQty,
@@ -340,12 +339,11 @@ exports.outboundService = {
                     },
                     transaction,
                 });
-                // Tự động khấu trừ tiền cọc ORDER_DEPOSIT đã duyệt của các đơn hàng trong PXK
+                // Tự động khấu trừ tiền cọc đã duyệt theo nhóm đơn
                 if (customerId) {
-                    const uniqueOrderIds = Array.from(new Set(preparedDetails.map((item) => item.orderId)));
-                    await applyOrderDepositsToOutbound({
+                    await (0, warehouseHelper_1.applyOrderDepositsToOutbound)({
                         outbound,
-                        orderIds: uniqueOrderIds,
+                        groupAmountMap,
                         customerId,
                         transaction,
                     });
@@ -400,7 +398,7 @@ exports.outboundService = {
                 });
                 //--------------------MEILISEARCH-----------------------
                 const orderIdMeili = preparedDetails.map((item) => item.orderId);
-                await syncDataOutbound(outbound.outboundId, orderIdMeili, transaction);
+                await (0, warehouseHelper_1.syncDataOutbound)(outbound.outboundId, orderIdMeili, transaction);
                 return outbound;
             });
         }
@@ -408,7 +406,7 @@ exports.outboundService = {
             console.log("err to create outbound: ", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     updateOutbound: async ({ outboundId, updatedBy, outboundDetails, }) => {
@@ -431,8 +429,8 @@ exports.outboundService = {
                 let customerId = null;
                 let totalPriceOrder = 0;
                 let totalPriceVAT = 0;
-                let totalPricePayment = 0;
                 let totalOutboundQty = 0;
+                const groupAmountMap = new Map();
                 // UPDATE
                 for (const item of outboundDetails) {
                     const order = await order_1.Order.findByPk(item.orderId, { transaction });
@@ -485,6 +483,7 @@ exports.outboundService = {
                     totalPriceOrder += currentTotalPrice;
                     totalPriceVAT += vatAmount;
                     totalOutboundQty += item.outboundQty;
+                    (0, warehouseHelper_1.accumulateGroupAmount)(groupAmountMap, item.orderId, currentTotalPrice + vatAmount);
                     if (oldDetail) {
                         // Đánh dấu dòng cũ này ĐƯỢC GIỮ LẠI
                         usedOldDetailIds.add(oldDetail.outboundDetailId);
@@ -551,19 +550,18 @@ exports.outboundService = {
                 const roundedTotalPriceOrder = Math.round(totalPriceOrder);
                 const roundedTotalPriceVAT = Math.round(totalPriceVAT);
                 const roundedTotalPricePayment = roundedTotalPriceOrder + roundedTotalPriceVAT;
-                // Làm tròn số tiền đã trả và công nợ còn lại
-                const paidAmount = Math.round(Number(outbound.paidAmount ?? 0));
-                const remainingAmount = roundedTotalPricePayment - paidAmount;
-                // Cập nhật outbound header
-                await outbound.update({
+                // Cập nhật outbound header và tính lại cấn trừ cọc (ORDER_DEPOSIT)
+                await (0, warehouseHelper_1.recalculateOutboundDeposits)({
+                    outbound,
+                    groupAmountMap,
                     customerId: customerId || outbound.customerId,
                     totalPriceOrder: roundedTotalPriceOrder,
                     totalPriceVAT: roundedTotalPriceVAT,
                     totalPricePayment: roundedTotalPricePayment,
-                    remainingAmount,
                     totalOutboundQty,
                     updatedBy,
-                }, { transaction });
+                    transaction,
+                });
                 // Cập nhật log inventory
                 if (logItems.length > 0) {
                     await inventoryLogService_1.inventoryLogService.followInventoryChange({
@@ -578,7 +576,7 @@ exports.outboundService = {
                 const oldOrderIds = oldDetails.map((detail) => detail.orderId);
                 // Gộp mảng và sử dụng Set để loại bỏ các orderId trùng lặp
                 const affectedOrderIds = [...new Set([...currentOrderIds, ...oldOrderIds])];
-                await syncDataOutbound(outboundId, affectedOrderIds, transaction);
+                await (0, warehouseHelper_1.syncDataOutbound)(outboundId, affectedOrderIds, transaction);
                 return outbound;
             });
         }
@@ -586,7 +584,7 @@ exports.outboundService = {
             console.log("err to update outbound: ", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     deleteOutbound: async (outboundId) => {
@@ -696,7 +694,7 @@ exports.outboundService = {
             console.log("err to delete outbound: ", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     exportFilePDFOutbound: async (res, outboundId, hasMoney) => {
@@ -707,7 +705,7 @@ exports.outboundService = {
             console.error("Error export file outbound:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     exportExcelOutboundDetail: async (res, fromDate, toDate, userName) => {
@@ -771,124 +769,8 @@ exports.outboundService = {
             console.error("Error export Excel outbound detail:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
-};
-const syncDataOutbound = async (outboundId, orderIds, transaction) => {
-    try {
-        const listOrderIds = Array.isArray(orderIds) ? orderIds : [orderIds];
-        const [outbound, inventories] = await Promise.all([
-            warehouseRepository_1.warehouseRepository.syncOutboundForMeili(outboundId, transaction),
-            inventoryRepository_1.inventoryRepository.syncAllInventoryToMeili(listOrderIds, transaction),
-        ]);
-        if (outbound) {
-            const meiliFormatted = meiliTransformer_1.meiliTransformer.outbound(outbound);
-            await meiliService_1.meiliService.syncOrUpdateMeiliData({
-                indexKey: labelFields_1.MEILI_INDEX.OUTBOUNDS,
-                data: meiliFormatted,
-                transaction,
-            });
-        }
-        // Phân loại: Khác 0 thì giữ/cập nhật, Bằng 0 thì xóa
-        const validInventories = [];
-        const deleteInventoryIds = [];
-        for (const inv of inventories) {
-            if (inv.qtyInventory !== 0) {
-                validInventories.push(inv);
-            }
-            else {
-                deleteInventoryIds.push(inv.inventoryId);
-            }
-        }
-        // Upsert các đơn còn tồn kho
-        if (validInventories.length > 0) {
-            const flattenInventory = validInventories.map(meiliTransformer_1.meiliTransformer.inventory);
-            await meiliService_1.meiliService.syncOrUpdateMeiliData({
-                indexKey: labelFields_1.MEILI_INDEX.INVENTORIES,
-                data: flattenInventory,
-                transaction,
-            });
-        }
-        // Delete khỏi Meilisearch các đơn đã hết tồn kho
-        if (deleteInventoryIds.length > 0) {
-            await meiliService_1.meiliService.deleteMeiliData({
-                indexKey: labelFields_1.MEILI_INDEX.INVENTORIES,
-                idOrIds: deleteInventoryIds,
-                transaction,
-            });
-        }
-    }
-    catch (error) {
-        console.log("err to sync data outbound: ", error);
-        throw appError_1.AppError.ServerError();
-    }
-};
-const applyOrderDepositsToOutbound = async ({ outbound, orderIds, customerId, transaction, }) => {
-    if (orderIds.length === 0)
-        return;
-    const approvedDeposits = await debtDeductionRequest_1.DebtDeductionRequest.findAll({
-        where: {
-            customerId,
-            orderId: { [sequelize_1.Op.in]: orderIds },
-            requestType: "ORDER_DEPOSIT",
-            status: "approved",
-        },
-        order: [
-            ["createdAt", "ASC"],
-            ["requestId", "ASC"],
-        ],
-        transaction,
-        lock: transaction.LOCK.UPDATE,
-    });
-    if (approvedDeposits.length === 0)
-        return;
-    const requestIds = approvedDeposits.map((d) => d.requestId);
-    const existingAllocations = await paymentAllocation_1.PaymentAllocation.findAll({
-        attributes: [
-            "requestId",
-            [sequelize_1.Sequelize.fn("SUM", sequelize_1.Sequelize.col("amountAllocation")), "totalAllocated"],
-        ],
-        where: { requestId: { [sequelize_1.Op.in]: requestIds } },
-        group: ["requestId"],
-        raw: true,
-        transaction,
-    });
-    const allocatedMap = new Map();
-    for (const row of existingAllocations) {
-        allocatedMap.set(Number(row.requestId), Number(row.totalAllocated || 0));
-    }
-    let outboundPaid = Number(outbound.paidAmount || 0);
-    let outboundRemaining = Number(outbound.remainingAmount || 0);
-    const allocationsToCreate = [];
-    for (const deposit of approvedDeposits) {
-        if (outboundRemaining <= 0)
-            break;
-        const alreadyAllocated = allocatedMap.get(deposit.requestId) || 0;
-        const remainingDeposit = (0, core_debt_helper_1.round2)(Number(deposit.amountRequested || 0) - alreadyAllocated);
-        if (remainingDeposit <= 0)
-            continue;
-        // Cấn trừ theo Math.min(remainingDeposit, outbound.remainingAmount) -> hỗ trợ đơn giao nhiều lần
-        const applyAmount = (0, core_debt_helper_1.round2)(Math.min(remainingDeposit, outboundRemaining));
-        if (applyAmount <= 0)
-            continue;
-        outboundPaid = (0, core_debt_helper_1.round2)(outboundPaid + applyAmount);
-        outboundRemaining = Math.max(0, (0, core_debt_helper_1.round2)(outboundRemaining - applyAmount));
-        allocationsToCreate.push({
-            outboundId: outbound.outboundId,
-            requestId: deposit.requestId,
-            customerId,
-            amountAllocation: applyAmount,
-            paymentMethod: "MANUAL",
-        });
-    }
-    if (allocationsToCreate.length > 0) {
-        await paymentAllocation_1.PaymentAllocation.bulkCreate(allocationsToCreate, { transaction });
-        await outbound.update({
-            paidAmount: outboundPaid,
-            remainingAmount: outboundRemaining,
-            status: outboundRemaining === 0 ? "paid" : outboundPaid > 0 ? "partial" : "unpaid",
-        }, { transaction });
-    }
 };
 //# sourceMappingURL=outboundService.js.map

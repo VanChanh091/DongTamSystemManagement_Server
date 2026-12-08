@@ -85,4 +85,12 @@ export class AppError extends Error {
         : "Server error";
     return new AppError(fallbackMsg, 500, errorCode, false, messageOrError);
   }
+
+  static ServiceUnavailable(
+    message = "Service temporarily unavailable",
+    errorCode = "REDIS_UNAVAILABLE",
+    cause?: unknown,
+  ) {
+    return new AppError(message, 503, errorCode, true, cause);
+  }
 }

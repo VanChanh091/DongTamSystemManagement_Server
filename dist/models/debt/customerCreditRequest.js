@@ -29,10 +29,11 @@ function initCustomerCreditRequestModel(sequelize) {
         proposedPaymentTermDays: { type: sequelize_1.DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
         reason: { type: sequelize_1.DataTypes.TEXT, allowNull: false },
         status: {
-            type: sequelize_1.DataTypes.ENUM("pending", "approved", "rejected"),
+            type: sequelize_1.DataTypes.ENUM("pending", "pending_admin", "approved", "rejected"),
             allowNull: false,
             defaultValue: "pending",
         },
+        managerBy: { type: sequelize_1.DataTypes.STRING, allowNull: true },
         approverId: { type: sequelize_1.DataTypes.INTEGER, allowNull: true },
         approvedBy: { type: sequelize_1.DataTypes.STRING, allowNull: true },
         rejectReason: { type: sequelize_1.DataTypes.STRING, allowNull: true },

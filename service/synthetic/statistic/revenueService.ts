@@ -12,7 +12,7 @@ import {
   YearSalesData,
 } from "../../../interface/synthetic/revenue.type";
 import { CacheKey } from "../../../utils/helper/cache/cacheKey";
-import redisCache from "../../../assets/configs/connect/redis.connect";
+import { safeRedis } from "../../../assets/configs/connect/redis.connect";
 import { debtRepository } from "../../../repository/debt/debtRepository";
 import { normalizeVN } from "../../../utils/helper/normalizeVN";
 import {
@@ -26,6 +26,7 @@ import {
 import {
   calcBoxInboundStageRevenue,
   calcPaperStageRevenue,
+  reconcileRoundedTotal,
 } from "../../../utils/helper/modelHelper/productionRevenueRule";
 import { dayjsUtc, VN_TZ } from "../../../assets/configs/dayjs/dayjs.config";
 
@@ -79,7 +80,7 @@ export const statisticRevenueService = {
       let isFromCache = false;
 
       if (isPastMonth) {
-        const cached = await redisCache.get(cacheKey);
+        const cached = await safeRedis.get(cacheKey);
         if (cached) {
           if (devEnvironment) console.log("✅ Data Customer Matrix from Redis");
           fullReportData = JSON.parse(cached);
@@ -179,7 +180,7 @@ export const statisticRevenueService = {
           allDetails,
         };
         if (isPastMonth) {
-          await redisCache.set(cacheKey, JSON.stringify(fullReportData), "EX", TIMETTL);
+          await safeRedis.set(cacheKey, JSON.stringify(fullReportData), "EX", TIMETTL);
         }
       }
 
@@ -252,7 +253,7 @@ export const statisticRevenueService = {
       const effectiveUserId = reportEffectiveUserId(dto.currentUser, dto.targetUserId, dto.all);
       const cacheKey = reports.revenue_monthly(year, month, effectiveUserId ?? "all");
 
-      const cached = await redisCache.get(cacheKey);
+      const cached = await safeRedis.get(cacheKey);
       if (cached) {
         if (devEnvironment) console.log("✅ Data Revenue monthly from Redis");
         const cachedData = JSON.parse(cached) as MonthlyRevenueReportResponse;
@@ -356,13 +357,21 @@ export const statisticRevenueService = {
         totalReturn: 0,
       };
 
+      let rawPaperTotal = 0;
+      let rawBoxTotal = 0;
+
       for (let day = 1; day <= daysInMonth; day++) {
         const paddedDay = String(day).padStart(2, "0");
         const dateKey = `${year}-${paddedMonth}-${paddedDay}`;
 
+        const rawPaper = paperProdMap.get(dateKey) || 0;
+        const rawBox = boxProdMap.get(dateKey) || 0;
+        rawPaperTotal += rawPaper;
+        rawBoxTotal += rawBox;
+
         const orderAmount = Math.round(orderMap.get(dateKey) || 0);
-        const paperAmount = Math.round(paperProdMap.get(dateKey) || 0);
-        const boxAmount = Math.round(boxProdMap.get(dateKey) || 0);
+        const paperAmount = Math.round(rawPaper);
+        const boxAmount = Math.round(rawBox);
         const prodAmount = paperAmount + boxAmount;
 
         const totalBeforeVat = Math.round(salesBeforeVatMap.get(dateKey) || 0);
@@ -391,13 +400,34 @@ export const statisticRevenueService = {
         summary.totalSales += saleAmount;
       }
 
+      // Cân bằng làm tròn theo tổng thô cả tháng để khớp tuyệt đối từng 1 đồng với productionReportService
+      summary.totalPaperProduction = reconcileRoundedTotal(
+        details,
+        (r) => r.paperProductionAmount,
+        (r, val) => {
+          r.paperProductionAmount = val;
+          r.productionAmount = val + r.boxProductionAmount;
+        },
+        rawPaperTotal,
+      );
+      summary.totalBoxProduction = reconcileRoundedTotal(
+        details,
+        (r) => r.boxProductionAmount,
+        (r, val) => {
+          r.boxProductionAmount = val;
+          r.productionAmount = r.paperProductionAmount + val;
+        },
+        rawBoxTotal,
+      );
+      summary.totalProduction = summary.totalPaperProduction + summary.totalBoxProduction;
+
       const reportData: MonthlyRevenueReportResponse = {
         message: "Data Revenue monthly generated successfully",
         summary,
         data: details,
       };
 
-      await redisCache.set(
+      await safeRedis.set(
         cacheKey,
         JSON.stringify(reportData),
         "EX",
@@ -449,7 +479,7 @@ export const statisticRevenueService = {
       } | null = null;
 
       let isFromCache = false;
-      const cached = await redisCache.get(cacheKey);
+      const cached = await safeRedis.get(cacheKey);
       if (cached) {
         if (devEnvironment) console.log("✅ Data Multi-Year Matrix from Redis");
         fullReportData = JSON.parse(cached);
@@ -564,7 +594,7 @@ export const statisticRevenueService = {
         };
 
         if (isPastYears) {
-          await redisCache.set(cacheKey, JSON.stringify(fullReportData), "EX", CACHETTL);
+          await safeRedis.set(cacheKey, JSON.stringify(fullReportData), "EX", CACHETTL);
         }
       }
 

@@ -1,7 +1,7 @@
 import dotenv from "dotenv";
 dotenv.config();
 
-import { Op } from "sequelize";
+import { ForeignKeyConstraintError, Op } from "sequelize";
 import { Request } from "express";
 import { Box } from "../models/order/box";
 import { AppError } from "../utils/appError";
@@ -10,7 +10,7 @@ import { meiliService } from "./system/meiliService";
 import { OrderImage } from "../models/order/orderImage";
 import { CacheKey } from "../utils/helper/cache/cacheKey";
 import { orderRepository } from "../repository/orderRepository";
-import redisCache from "../assets/configs/connect/redis.connect";
+import { safeRedis } from "../assets/configs/connect/redis.connect";
 import { CacheManager } from "../utils/helper/cache/cacheManager";
 import { runInTransaction } from "../utils/helper/transactionHelper";
 import { CrudHelper } from "../repository/helper/crud.helper.repository";
@@ -49,7 +49,7 @@ export const orderService = {
       if (isChanged) {
         await CacheManager.clear("orderAcceptted", keyRole);
       } else {
-        const cachedData = await redisCache.get(cacheKey);
+        const cachedData = await safeRedis.get(cacheKey);
         if (cachedData) {
           if (devEnvironment) console.log("✅ Data Order accept from Redis");
           const parsed = JSON.parse(cachedData);
@@ -65,7 +65,7 @@ export const orderService = {
         ownOnly,
       });
 
-      await redisCache.set(cacheKey, JSON.stringify(result), "EX", 3600);
+      await safeRedis.set(cacheKey, JSON.stringify(result), "EX", 3600);
 
       return { message: "Get all orders from DB with status: accept", ...result };
     } catch (error) {
@@ -90,7 +90,7 @@ export const orderService = {
       if (isChanged) {
         await CacheManager.clear("orderPendingReject", keyRole);
       } else {
-        const cachedResult = await cachedStatus(redisCache, "pending", "reject", userId, role);
+        const cachedResult = await cachedStatus(safeRedis, "pending", "reject", userId, role);
 
         if (cachedResult && devEnvironment) {
           console.log("✅ Data Order pending_reject from Redis");
@@ -105,7 +105,7 @@ export const orderService = {
         ownOnly,
       });
 
-      await redisCache.set(cacheKey, JSON.stringify(result), "EX", 3600);
+      await safeRedis.set(cacheKey, JSON.stringify(result), "EX", 3600);
 
       return { message: "Get all orders from DB with status: pending and reject", ...result };
     } catch (error) {
@@ -365,6 +365,19 @@ export const orderService = {
           throw AppError.NotFound("Order not found");
         }
 
+        if (restOrderData.customerId === null || restOrderData.productId === null) {
+          throw AppError.BadRequest("customerId and productId cannot be null", "INVALID_FIELD");
+        }
+
+        const targetCustomerId = restOrderData.customerId ?? order.customerId;
+        const targetProductId = restOrderData.productId ?? order.productId;
+        const validation = await validateCustomerAndProduct(
+          targetCustomerId,
+          targetProductId,
+          transaction,
+        );
+        if (!validation.success) throw AppError.NotFound(validation.message);
+
         const mergedData = { ...order.toJSON(), ...restOrderData };
         const metrics = await calculateOrderMetrics(mergedData, transaction);
 
@@ -438,8 +451,14 @@ export const orderService = {
         return { message: "Order updated successfully", data: order, orderId };
       });
     } catch (error) {
-      console.error("Error in getOrderPendingAndReject:", error);
+      console.error("Error in updateOrder:", error);
       if (error instanceof AppError) throw error;
+      if (error instanceof ForeignKeyConstraintError) {
+        throw AppError.BadRequest(
+          "Invalid customerId or productId reference",
+          "FOREIGN_KEY_CONSTRAINT",
+        );
+      }
       throw AppError.ServerError(error);
     }
   },

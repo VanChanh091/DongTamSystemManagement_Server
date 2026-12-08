@@ -36,6 +36,7 @@ export interface RawProductionReportPaperRow {
     Order?: {
       isBox: boolean | number;
       status: string;
+      totalPrice: number | string;
     };
   };
 }
@@ -91,7 +92,7 @@ export const productionReportRepository = {
           include: [
             {
               model: Order,
-              attributes: ["isBox", "status"],
+              attributes: ["isBox", "status", "totalPrice"],
               where: {
                 status: { [Op.in]: [...PRODUCTION_ACTIVE_ORDER_STATUSES] },
               },

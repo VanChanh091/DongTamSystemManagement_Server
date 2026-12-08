@@ -1,16 +1,10 @@
 import { Router } from "express";
 import authenticate from "../../middlewares/authMiddleware";
 import {
-  createNewResult,
-  createNewSession,
   endShift,
-  getAllQcResult,
   getCurrentShiftActive,
-  getQcSession,
   startShift,
   submitQC,
-  updateResult,
-  updateSession,
 } from "../../controller/user/QC/qcController";
 import { authorizeAccess } from "../../middlewares/permissionMiddleware";
 import { handleUpdateScrapReport } from "../../controller/user/scrap/scrapReportController";
@@ -39,16 +33,6 @@ const authorizeQcAccess = ({
     permissions: [...new Set(["QC", ...permissions])],
     requireDept,
   });
-
-//==================QC SESSION======================
-router.get("/session", authenticate, getQcSession);
-router.post("/session", authenticate, authorizeQcAccess(), createNewSession);
-router.put("/session", authenticate, authorizeQcAccess(), updateSession);
-
-//==================QC RESULT=======================
-router.get("/result", authenticate, getAllQcResult);
-router.post("/result", authenticate, authorizeQcAccess(), createNewResult);
-router.put("/result", authenticate, authorizeQcAccess(), updateResult);
 
 //==================ORCHESTRATOR=======================
 router.post("/submit", authenticate, authorizeQcAccess(), submitQC);

@@ -86,7 +86,7 @@ exports.inspectionWorker = new bullmq_1.Worker("INSPECTION_TIMER_QUEUE", async (
         return;
     }
 }, {
-    connection: redis_connect_1.redisConfig,
+    connection: redis_connect_1.bullmqWorkerConfig,
     concurrency: 5, // Cho phép xử lý đồng thời tối đa 5 jobs
 });
 let isWorkerErrorLogged = false;

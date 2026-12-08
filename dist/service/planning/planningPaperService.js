@@ -15,7 +15,7 @@ const cacheKey_1 = require("../../utils/helper/cache/cacheKey");
 const normalizeVN_1 = require("../../utils/helper/normalizeVN");
 const machinePaper_1 = require("../../models/admin/machine/machinePaper");
 const planningBox_1 = require("../../models/planning/planningBox");
-const redis_connect_1 = __importDefault(require("../../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
@@ -48,7 +48,7 @@ exports.planningPaperService = {
                 await cacheManager_1.CacheManager.clear("planningPaper");
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data PlanningPaper from Redis");
@@ -68,14 +68,14 @@ exports.planningPaperService = {
                 totalPrice: totals.totalPrice,
                 data,
             };
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
             return responseData;
         }
         catch (error) {
             console.error("❌ get planning paper by machine failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //get sort planning
@@ -89,7 +89,7 @@ exports.planningPaperService = {
         }
         catch (error) {
             console.error("Error fetching planning by machine:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //helper function: sắp xếp planning paper theo sortPlanning + ghepKho, sau đó gộp overflow vào sau đơn gốc
@@ -162,7 +162,7 @@ exports.planningPaperService = {
             console.error(`Failed to get planning paper by ${field}`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     changeMachinePlanning: async (planningIds, newMachine) => {
@@ -180,9 +180,17 @@ exports.planningPaperService = {
                 if (!machineExists) {
                     throw appError_1.AppError.BadRequest(`Invalid machine: ${newMachine}`, "INVALID_MACHINE");
                 }
-                const plannings = await planningPaperRepository_1.planningPaperRepository.getPapersById({ planningIds, transaction });
+                const plannings = await planningPaperRepository_1.planningPaperRepository.getPapersById({
+                    planningIds,
+                    options: { include: [{ model: order_1.Order, attributes: ["flute"] }] },
+                    transaction,
+                });
                 if (plannings.length === 0) {
                     throw appError_1.AppError.NotFound("planning not found", "PLANNING_NOT_FOUND");
+                }
+                const hasOneLayer = plannings.some((p) => (p.Order?.flute ?? "").trim().startsWith("1"));
+                if (hasOneLayer && !(0, labelFields_1.isRollPaperMachine)(targetMachine)) {
+                    throw appError_1.AppError.BadRequest("Đơn 1 lớp chỉ được chạy ở Máy Quấn Cuồn", "INVALID_MACHINE_FOR_FLUTE");
                 }
                 for (const planning of plannings) {
                     planning.chooseMachine = targetMachine;
@@ -207,7 +215,7 @@ exports.planningPaperService = {
             console.error("❌ change machine failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     completePlanningPaper: async (planningId, forceComplete = false) => {
@@ -465,7 +473,7 @@ exports.planningPaperService = {
             console.log("error pause or accept planning", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     updateIndex_TimeRunning: async ({ updateIndex, machine, dayStart, timeStart, totalTimeWorking, }) => {
@@ -513,7 +521,7 @@ exports.planningPaperService = {
             console.log("Error in updateIndex_TimeRunning:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     addNoteToPlanning: async (planningId, note) => {
@@ -529,7 +537,7 @@ exports.planningPaperService = {
             console.log("Error in addNoteToPlanning:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //planningPaperUpdated or planningBoxUpdated
@@ -553,7 +561,7 @@ exports.planningPaperService = {
             console.error("❌Lỗi khi gửi socket:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //export excel
@@ -583,7 +591,7 @@ exports.planningPaperService = {
             console.error("Error create inventory:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

@@ -1,14 +1,11 @@
 "use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.calculateMetric = exports.statisticErrProductionService = void 0;
 const sequelize_1 = require("sequelize");
 const appError_1 = require("../../../utils/appError");
 const cacheKey_1 = require("../../../utils/helper/cache/cacheKey");
 const dayjs_config_1 = require("../../../assets/configs/dayjs/dayjs.config");
-const redis_connect_1 = __importDefault(require("../../../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../../../assets/configs/connect/redis.connect");
 const synthetic_reportRepository_1 = require("../../../repository/synthetic/synthetic.reportRepository");
 const criteriaPaperCheck_1 = require("../../../models/admin/criteriaCheck/criteriaPaperCheck");
 const devEnvironment = process.env.NODE_ENV !== "production";
@@ -51,7 +48,7 @@ exports.statisticErrProductionService = {
                 }
                 targetEmployeeName = emp.fullName.trim().toLowerCase();
             }
-            const cached = await redis_connect_1.default.get(cacheKey);
+            const cached = await redis_connect_1.safeRedis.get(cacheKey);
             if (cached) {
                 if (devEnvironment)
                     console.log("✅ Data Error Production Monthly from Redis");
@@ -185,7 +182,7 @@ exports.statisticErrProductionService = {
                 targetEmpName: null,
                 targetMachine: "all",
             });
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(masterResponseData), "EX", ttl);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(masterResponseData), "EX", ttl);
             return filterAndBuildResponse({
                 allRows: allDataRows,
                 daysInMonth,
@@ -195,7 +192,7 @@ exports.statisticErrProductionService = {
         }
         catch (error) {
             console.error("Error getting monthly error report:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getYearlyErrorReport: async (dto) => {
@@ -210,7 +207,7 @@ exports.statisticErrProductionService = {
             ? `${reports.error_yearly(year, type)}:m_${machine || "all"}:e_${effectiveEmployeeId || "all"}`
             : reports.error_yearly(year, type);
         // 2. CHECK REDIS TRƯỚC TIÊN - Cache hit trả về ngay lập tức
-        const cached = await redis_connect_1.default.get(cacheKey);
+        const cached = await redis_connect_1.safeRedis.get(cacheKey);
         if (cached) {
             if (devEnvironment)
                 console.log("✅ Data Error Production Yearly from Redis");
@@ -371,7 +368,7 @@ exports.statisticErrProductionService = {
             // 10. Cache toàn bộ payload vào Redis
             const isPastYear = year < (0, dayjs_config_1.dayjsUtc)().tz(VN_TZ).year();
             const ttl = isPastYear ? TIMETTL : CACHETTL;
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(responsePayload), "EX", ttl);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(responsePayload), "EX", ttl);
             return {
                 message: "Get yearly error report by criteria successfully",
                 ...responsePayload,
@@ -379,7 +376,7 @@ exports.statisticErrProductionService = {
         }
         catch (error) {
             console.error("Error getting yearly error report:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

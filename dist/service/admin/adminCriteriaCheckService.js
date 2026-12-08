@@ -21,7 +21,7 @@ exports.adminCriteriaCheckService = {
         }
         catch (error) {
             console.error("get all Qc Criteria check failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     createNewCriteriaCheck: async (data, isPaper) => {
@@ -39,7 +39,7 @@ exports.adminCriteriaCheckService = {
             console.error("create Qc Criteria check failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     updateCriteriaCheck: async (id, data, isPaper) => {
@@ -60,7 +60,7 @@ exports.adminCriteriaCheckService = {
             console.error("update Qc Criteria failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     deleteCriteriaCheck: async (id, isPaper) => {
@@ -81,7 +81,7 @@ exports.adminCriteriaCheckService = {
             console.error("delete Qc Criteria failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

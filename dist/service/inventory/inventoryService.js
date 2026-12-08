@@ -14,7 +14,7 @@ const order_1 = require("../../models/order/order");
 const labelFields_1 = require("../../assets/labelFields");
 const cacheKey_1 = require("../../utils/helper/cache/cacheKey");
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
-const redis_connect_1 = __importDefault(require("../../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const inventory_1 = require("../../models/warehouse/inventory/inventory");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
@@ -37,7 +37,7 @@ exports.inventoryService = {
                 await cacheManager_1.CacheManager.clear(cachName);
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data inventory from Redis");
@@ -55,12 +55,12 @@ exports.inventoryService = {
                 currentPage: page,
                 totalValueInventory: totals?.totalValueInventory || 0,
             };
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
             return responseData;
         }
         catch (error) {
             console.error("Failed to get inventory:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getInventoryByField: async ({ field, keyword, page, pageSize, filter }) => {
@@ -112,7 +112,7 @@ exports.inventoryService = {
         }
         catch (error) {
             console.error("Failed to get inventory:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     createNewInventory: async (orderId, transaction) => {
@@ -134,7 +134,7 @@ exports.inventoryService = {
             console.error("Failed to create inventory:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     transferOrderQty: async (req, data) => {
@@ -276,7 +276,7 @@ exports.inventoryService = {
             console.log("err to transfer qty: ", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     transferQtyToLiquidationInv: async ({ inventoryId, qtyTransfer, reason, }) => {
@@ -354,7 +354,7 @@ exports.inventoryService = {
             console.log("err to transfer qty to liquidation inventory: ", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     transferToQtyVariance: async ({ inventoryIds }) => {
@@ -394,7 +394,7 @@ exports.inventoryService = {
             console.log("err to transfer qty to liquidation inventory: ", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     exportExcelInventory: async (res, userName, date) => {
@@ -424,7 +424,7 @@ exports.inventoryService = {
             console.error("Error create inventory:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

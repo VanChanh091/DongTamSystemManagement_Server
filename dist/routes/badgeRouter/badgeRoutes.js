@@ -37,7 +37,7 @@ router.get("/count-delivery-request", authMiddleware_1.default, authorizePlannin
 router.get("/count-prepare-goods", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Delivery"], permissions: ["delivery"], requireDept: true }), badgeController_1.countRequestPrepareGoods);
 //debt deduction
 router.get("/count-debt-deduction", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Accountant"], roles: ["manager"], requireDept: true }), badgeController_1.countDebtDeduction);
-//customer credit request (Admin)
-router.get("/count-credit-request", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({}), badgeController_1.countCreditRequest);
+//customer credit request
+router.get("/count-credit-request", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Sale"], roles: ["manager"], requireDept: true }), badgeController_1.countCreditRequest);
 exports.default = router;
 //# sourceMappingURL=badgeRoutes.js.map

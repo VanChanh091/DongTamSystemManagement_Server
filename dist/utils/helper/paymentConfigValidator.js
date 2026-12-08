@@ -1,7 +1,16 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.isCustomerPaymentConfigValid = exports.validateAndNormalizePaymentConfig = void 0;
+exports.isCustomerPaymentConfigValid = exports.validateAndNormalizePaymentConfig = exports.getMinDepositRate = exports.getManagerMaxPaymentTermDays = exports.getManagerCreditLimitThreshold = void 0;
 const appError_1 = require("../appError");
+const getManagerCreditLimitThreshold = () => Number(process.env.MANAGER_CREDIT_LIMIT_THRESHOLD) || 50_000_000;
+exports.getManagerCreditLimitThreshold = getManagerCreditLimitThreshold;
+const getManagerMaxPaymentTermDays = () => Number(process.env.MANAGER_MAX_PAYMENT_TERM_DAYS) || 3;
+exports.getManagerMaxPaymentTermDays = getManagerMaxPaymentTermDays;
+const getMinDepositRate = () => {
+    const rate = Number(process.env.MIN_DEPOSIT_RATE);
+    return Number.isFinite(rate) && rate > 0 && rate <= 1 ? rate : 0.3;
+};
+exports.getMinDepositRate = getMinDepositRate;
 const VALID_PAYMENT_TYPES = ["daily", "weekly", "monthly", "custom_days"];
 /**
  * Chuẩn hóa và validate cấu hình 4 kiểu thanh toán (daily, weekly, monthly, custom_days).

@@ -30,14 +30,6 @@ export const qcSubmitService = {
     isFinal?: boolean;
   }) => {
     try {
-      // console.log("submitQC called with:", {
-      //   inboundQty,
-      //   processType,
-      //   planningId,
-      //   planningBoxId,
-      //   totalSample,
-      // });
-
       return await runInTransaction(async (transaction) => {
         // create session
         const { data: session } = await qcSessionService.createNewSession({

@@ -65,7 +65,7 @@ exports.manuPaperService = {
             console.error("Failed to get planning paper", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getPaperByDateAndShift: async ({ machine, dayCompleted, shiftProduction, }) => {
@@ -89,7 +89,7 @@ exports.manuPaperService = {
             console.error("Error get paper by date:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     addReportPaper: async ({ planningId, data, user, }) => {
@@ -277,7 +277,7 @@ exports.manuPaperService = {
             console.error("Error add Report paper:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     updateReportPaper: async ({ planningId, updateData, user, }) => {
@@ -435,7 +435,7 @@ exports.manuPaperService = {
             console.error("Error update Report paper:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     syncPaperForMeili: async ({ reportId, planningData, transaction, }) => {
@@ -463,7 +463,7 @@ exports.manuPaperService = {
             console.error("Error update meilisearch paper box:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     confirmProducingPaper: async ({ req, planningId, user, }) => {
@@ -535,7 +535,7 @@ exports.manuPaperService = {
             console.error("Error confirming producing paper:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     requestCompletePlanningPaper: async ({ planningId }) => {
@@ -559,7 +559,7 @@ exports.manuPaperService = {
             console.log(`error request complete planning paper`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //confirm fixed err from qc check
@@ -585,7 +585,7 @@ exports.manuPaperService = {
             console.log(`error confirm fixed error`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

@@ -80,24 +80,37 @@ const formatJsonBlock = (label: string, value: unknown, maxLen = 700): string | 
   }
 };
 
-export const cleanStackTrace = (stack: string | undefined, maxLines = 12) => {
+export const cleanStackTrace = (
+  stack: string | undefined,
+  maxLines = 12,
+  fallbackHeader?: string,
+) => {
   if (!stack) return "No stack trace available";
 
   const escapedCwd = process.cwd().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const cwdRegex = new RegExp(escapedCwd, "gi");
 
-  const lines = stack
-    .split("\n")
-    .filter(
-      (line) =>
-        !line.includes("node_modules") &&
-        !line.includes("node:internal") &&
-        !line.includes("internal/modules"),
-    )
-    .map((line) => line.replace(cwdRegex, "."))
-    .slice(0, maxLines);
+  const rawLines = stack.split("\n").map((line) => line.replace(cwdRegex, "."));
+  const firstIsFrame = rawLines[0]?.trim().startsWith("at ");
+  const rawHeader = firstIsFrame ? undefined : rawLines[0];
+  const rawFrames = firstIsFrame ? rawLines : rawLines.slice(1);
 
-  return lines.length > 0 ? lines.join("\n") : stack.split("\n").slice(0, maxLines).join("\n");
+  const header =
+    fallbackHeader && (!rawHeader || rawHeader.trim() === "Error")
+      ? fallbackHeader
+      : rawHeader;
+
+  const appFrames = rawFrames.filter(
+    (line) =>
+      !line.includes("node_modules") &&
+      !line.includes("node:internal") &&
+      !line.includes("internal/modules"),
+  );
+
+  const framesToShow = appFrames.length > 0 ? appFrames : rawFrames;
+  const resultLines = header ? [header, ...framesToShow] : framesToShow;
+
+  return resultLines.slice(0, maxLines).join("\n");
 };
 
 const extractErrorDetails = (err: any) => {
@@ -105,6 +118,7 @@ const extractErrorDetails = (err: any) => {
     ? err.cause
     : err;
 
+  const name = root?.name || err?.name || "Error";
   const message = root?.message || err?.message || String(err);
   const code = err?.errorCode || root?.code || root?.original?.code || root?.parent?.code;
   const stack = root?.stack || err?.stack;
@@ -121,6 +135,7 @@ const extractErrorDetails = (err: any) => {
   const axiosUrl = root?.config?.url;
 
   return {
+    name,
     message,
     code,
     stack,
@@ -130,6 +145,15 @@ const extractErrorDetails = (err: any) => {
     axiosStatus,
     axiosUrl,
   };
+};
+
+const formatAlertStack = (
+  details: { name: string; message: string; stack?: string },
+  maxLines: number,
+) => {
+  const shortMsg =
+    details.message.length > 180 ? `${details.message.slice(0, 180)}...` : details.message;
+  return cleanStackTrace(details.stack, maxLines, `${details.name}: ${shortMsg}`);
 };
 
 export const buildServerErrorAlertMessage = (err: any, req: Request): string => {
@@ -170,7 +194,7 @@ export const buildServerErrorAlertMessage = (err: any, req: Request): string => 
     formatJsonBlock("Body", req.body, 700),
   ].filter(Boolean) as string[];
 
-  const cleanedStack = cleanStackTrace(details.stack, 12);
+  const cleanedStack = formatAlertStack(details, 12);
 
   const sections = [
     `🚨 <b>SERVER ERROR (500)</b> [<code>${envLabel}</code>]`,
@@ -190,7 +214,7 @@ export const buildProcessCrashAlertMessage = (source: string, error: unknown): s
   const envLabel = devEnvironment ? "DEV" : "PROD";
   const timeStr = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
   const details = extractErrorDetails(error);
-  const cleanedStack = cleanStackTrace(details.stack, 15);
+  const cleanedStack = formatAlertStack(details, 15);
 
   const sections = [
     `💀 <b>PROCESS CRASH (${escapeHtml(source)})</b> [<code>${envLabel}</code>]`,

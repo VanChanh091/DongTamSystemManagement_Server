@@ -25,6 +25,7 @@ var RequestType;
     // customer credit request
     RequestType["CREDIT_LIMIT_REQUEST"] = "CREDIT_LIMIT_REQUEST";
     RequestType["CREDIT_LIMIT_RESUBMITTED"] = "CREDIT_LIMIT_RESUBMITTED";
+    RequestType["CREDIT_LIMIT_ESCALATED"] = "CREDIT_LIMIT_ESCALATED";
     RequestType["CREDIT_LIMIT_APPROVED"] = "CREDIT_LIMIT_APPROVED";
     RequestType["CREDIT_LIMIT_REJECTED"] = "CREDIT_LIMIT_REJECTED";
     // order escalation
@@ -99,6 +100,13 @@ exports.REQUEST_CONFIG = {
         titleCreate: (customerName) => customerName
             ? `Gửi lại đề xuất duyệt công nợ khách hàng ${customerName}`
             : "Gửi lại đề xuất duyệt công nợ khách hàng",
+        titleApproved: "Đề xuất duyệt công nợ khách hàng đã được duyệt",
+        titleRejected: "Đề xuất duyệt công nợ khách hàng đã bị từ chối",
+    },
+    [RequestType.CREDIT_LIMIT_ESCALATED]: {
+        titleCreate: (customerName) => customerName
+            ? `QL Kinh doanh chuyển tiếp Admin duyệt hạn mức: ${customerName}`
+            : "QL Kinh doanh chuyển tiếp Admin duyệt hạn mức",
         titleApproved: "Đề xuất duyệt công nợ khách hàng đã được duyệt",
         titleRejected: "Đề xuất duyệt công nợ khách hàng đã bị từ chối",
     },

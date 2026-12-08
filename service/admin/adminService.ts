@@ -10,13 +10,14 @@ import { Customer } from "../../models/customer/customer";
 import { Order, OrderStatus } from "../../models/order/order";
 import { OrderApproved } from "../../models/order/orderApproved";
 import { inventoryService } from "../inventory/inventoryService";
-import redisCache from "../../assets/configs/connect/redis.connect";
+import redisCache, { execRedisOtp, safeRedis } from "../../assets/configs/connect/redis.connect";
 import { debtRepository } from "../../repository/debt/debtRepository";
 import { Inventory } from "../../models/warehouse/inventory/inventory";
 import { CustomerPayment } from "../../models/customer/customerPayment";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { MEILI_INDEX, validPermissions } from "../../assets/labelFields";
 import { adminRepository } from "../../repository/admin/adminRepository";
+import { notificationRepository } from "../../repository/notificationRepository";
 import { NotificationModel } from "../../models/notification/notification";
 import { CrudHelper } from "../../repository/helper/crud.helper.repository";
 import { sendTelegramAlertOtp } from "../../utils/telegram/telegramSendAlert";
@@ -282,7 +283,7 @@ export const adminService = {
 
             // RULE 5: Có OTP -> Verify kèm Snapshot (chống sửa đơn sau khi cấp OTP)
             if (confirmationOTP !== undefined && confirmationOTP !== null) {
-              const rawOtp = await redisCache.get(redisKey);
+              const rawOtp = await execRedisOtp(() => redisCache.get(redisKey));
               if (!rawOtp) {
                 throw AppError.BadRequest("Mã OTP không hợp lệ hoặc đã hết hạn.", "INVALID_OTP");
               }
@@ -386,7 +387,7 @@ export const adminService = {
       });
 
       if (shouldDeleteOtp) {
-        await redisCache.del(redisKey);
+        await safeRedis.del(redisKey);
       }
 
       return result;
@@ -454,7 +455,7 @@ export const adminService = {
         price: Number(order.price || 0),
       });
 
-      await redisCache.set(redisKey, snapshotPayload, "EX", 1800);
+      await execRedisOtp(() => redisCache.set(redisKey, snapshotPayload, "EX", 1800));
 
       const customerName = order.Customer?.customerName || order.customerId;
       const message = orderApprovalReasonOtpTemplate({
@@ -515,10 +516,7 @@ export const adminService = {
         return foundOrder;
       });
 
-      const admins = await User.findAll({
-        where: { role: "admin" },
-        attributes: ["userId", "department"],
-      });
+      const admins = await notificationRepository.findAdminReceivers();
 
       if (admins.length > 0) {
         const config = REQUEST_CONFIG[RequestType.ORDER_ESCALATE_ADMIN];

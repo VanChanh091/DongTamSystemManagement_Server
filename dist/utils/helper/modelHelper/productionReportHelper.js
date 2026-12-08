@@ -95,7 +95,7 @@ const finalizeReportRow = (acc, scrapKg, plannedMinutes) => {
         totalScrapKg,
         scrapRate,
         averageSpeed,
-        totalRevenue: Math.round(acc.totalPrice * 100) / 100,
+        totalRevenue: Math.round(acc.totalPrice),
         fulfillmentRate: adherence.fulfillmentRate,
         timeAdherenceRate: adherence.timeAdherenceRate,
         totalQcErrors: Math.round(acc.totalQcErrors),

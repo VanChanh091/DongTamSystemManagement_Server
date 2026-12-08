@@ -22,7 +22,7 @@ exports.paymentAllocationService = {
             console.error("get outbound allocation history failed", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     exportExcelPaymentAllocations: async ({ res, fromDate, toDate, username, }) => {

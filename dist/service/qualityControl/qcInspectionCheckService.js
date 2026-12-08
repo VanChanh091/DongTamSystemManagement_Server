@@ -1,10 +1,7 @@
 "use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.qcInspectionService = void 0;
-const redis_connect_1 = __importDefault(require("../../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const criteriaBoxCheck_1 = require("../../models/admin/criteriaCheck/criteriaBoxCheck");
 const criteriaPaperCheck_1 = require("../../models/admin/criteriaCheck/criteriaPaperCheck");
 const planningPaper_1 = require("../../models/planning/planningPaper");
@@ -32,7 +29,7 @@ exports.qcInspectionService = {
                 await cacheManager_1.CacheManager.clear("inspectionPaper");
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data Inspection Paper from Redis");
@@ -51,12 +48,12 @@ exports.qcInspectionService = {
                 totalPages: Math.ceil(count / pageSize),
                 currentPage: page,
             };
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
             return responseData;
         }
         catch (error) {
             console.error("get all Qc Inspection Paper failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getInspectionPaperByField: async ({ page, pageSize, machine, field, keyword, }) => {
@@ -104,7 +101,7 @@ exports.qcInspectionService = {
         }
         catch (error) {
             console.error("Failed to get Qc Inspection Paper by field:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getInspectionPaperErr: async (planningId) => {
@@ -118,7 +115,7 @@ exports.qcInspectionService = {
         }
         catch (error) {
             console.error("get inspection paper errors failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     checkingInspectionPaper: async ({ req, checking, errProgress, otherData, }) => {
@@ -192,7 +189,7 @@ exports.qcInspectionService = {
             console.error("Error checking inspection paper:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //paper or box
@@ -267,7 +264,7 @@ exports.qcInspectionService = {
             console.error("Error summing errors in inspection:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //===============================INSPECTION BOX===================================
@@ -279,7 +276,7 @@ exports.qcInspectionService = {
                 await cacheManager_1.CacheManager.clear("inspectionBox");
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data Inspection Box from Redis");
@@ -298,12 +295,12 @@ exports.qcInspectionService = {
                 totalPages: Math.ceil(count / pageSize),
                 currentPage: page,
             };
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
             return responseData;
         }
         catch (error) {
             console.error("get all Qc Inspection Box failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getInspectionBoxByField: async ({ page, pageSize, machine, field, keyword, }) => {
@@ -351,7 +348,7 @@ exports.qcInspectionService = {
         }
         catch (error) {
             console.error("Failed to get Qc Inspection Box by field:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getInspectionBoxErr: async (planningBoxId, machine) => {
@@ -372,7 +369,7 @@ exports.qcInspectionService = {
         }
         catch (error) {
             console.error("get inspection box errors failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     checkingInspectionBox: async ({ req, errProgress, otherData, }) => {
@@ -439,7 +436,7 @@ exports.qcInspectionService = {
             console.error("Error checking inspection box:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

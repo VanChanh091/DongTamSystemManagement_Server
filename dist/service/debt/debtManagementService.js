@@ -93,7 +93,7 @@ exports.debtManagementService = {
             console.error("Error in getCustomerDebtSummary:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     // hàm này chỉ check termPaymentDays của khách hàng, không check closingDays
@@ -141,7 +141,7 @@ exports.debtManagementService = {
             console.error("Error occurred while closing debt for single customer:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     processAutoDebtClosing: async (targetDate = new Date()) => {
@@ -198,7 +198,7 @@ exports.debtManagementService = {
             console.error("Error in process auto debt closing:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     exportCustomerDebtSummaryToExcel: async (res, targetDate) => {
@@ -320,7 +320,7 @@ exports.debtManagementService = {
             console.error("Error occurred while processing customer payment:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     importAmountPaymentFromExcel: async (fileBuffer) => {
@@ -385,7 +385,7 @@ exports.debtManagementService = {
             console.error("Error occurred while importing payment amounts from Excel:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     writeOffDebt: async (outboundSlipCode) => {
@@ -415,7 +415,7 @@ exports.debtManagementService = {
             console.error("Error occurred while writing off debt:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

@@ -1,13 +1,10 @@
 "use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.statisticRevenueService = void 0;
 const appError_1 = require("../../../utils/appError");
 const synthetic_reportRepository_1 = require("../../../repository/synthetic/synthetic.reportRepository");
 const cacheKey_1 = require("../../../utils/helper/cache/cacheKey");
-const redis_connect_1 = __importDefault(require("../../../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../../../assets/configs/connect/redis.connect");
 const debtRepository_1 = require("../../../repository/debt/debtRepository");
 const normalizeVN_1 = require("../../../utils/helper/normalizeVN");
 const revenueHelper_1 = require("../../../utils/helper/modelHelper/revenueHelper");
@@ -42,7 +39,7 @@ exports.statisticRevenueService = {
             let fullReportData = null;
             let isFromCache = false;
             if (isPastMonth) {
-                const cached = await redis_connect_1.default.get(cacheKey);
+                const cached = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cached) {
                     if (devEnvironment)
                         console.log("✅ Data Customer Matrix from Redis");
@@ -129,7 +126,7 @@ exports.statisticRevenueService = {
                     allDetails,
                 };
                 if (isPastMonth) {
-                    await redis_connect_1.default.set(cacheKey, JSON.stringify(fullReportData), "EX", TIMETTL);
+                    await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(fullReportData), "EX", TIMETTL);
                 }
             }
             // Lọc theo tên khách hàng & Tính lại Summary tương ứng
@@ -172,7 +169,7 @@ exports.statisticRevenueService = {
         }
         catch (error) {
             console.error("Error getting daily revenue report:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //revenue monthly
@@ -185,7 +182,7 @@ exports.statisticRevenueService = {
             // Phân quyền
             const effectiveUserId = (0, revenueHelper_1.reportEffectiveUserId)(dto.currentUser, dto.targetUserId, dto.all);
             const cacheKey = reports.revenue_monthly(year, month, effectiveUserId ?? "all");
-            const cached = await redis_connect_1.default.get(cacheKey);
+            const cached = await redis_connect_1.safeRedis.get(cacheKey);
             if (cached) {
                 if (devEnvironment)
                     console.log("✅ Data Revenue monthly from Redis");
@@ -276,12 +273,18 @@ exports.statisticRevenueService = {
                 totalSales: 0,
                 totalReturn: 0,
             };
+            let rawPaperTotal = 0;
+            let rawBoxTotal = 0;
             for (let day = 1; day <= daysInMonth; day++) {
                 const paddedDay = String(day).padStart(2, "0");
                 const dateKey = `${year}-${paddedMonth}-${paddedDay}`;
+                const rawPaper = paperProdMap.get(dateKey) || 0;
+                const rawBox = boxProdMap.get(dateKey) || 0;
+                rawPaperTotal += rawPaper;
+                rawBoxTotal += rawBox;
                 const orderAmount = Math.round(orderMap.get(dateKey) || 0);
-                const paperAmount = Math.round(paperProdMap.get(dateKey) || 0);
-                const boxAmount = Math.round(boxProdMap.get(dateKey) || 0);
+                const paperAmount = Math.round(rawPaper);
+                const boxAmount = Math.round(rawBox);
                 const prodAmount = paperAmount + boxAmount;
                 const totalBeforeVat = Math.round(salesBeforeVatMap.get(dateKey) || 0);
                 const totalVat = Math.round(salesVatMap.get(dateKey) || 0);
@@ -306,17 +309,27 @@ exports.statisticRevenueService = {
                 summary.totalVat += totalVat;
                 summary.totalSales += saleAmount;
             }
+            // Cân bằng làm tròn theo tổng thô cả tháng để khớp tuyệt đối từng 1 đồng với productionReportService
+            summary.totalPaperProduction = (0, productionRevenueRule_1.reconcileRoundedTotal)(details, (r) => r.paperProductionAmount, (r, val) => {
+                r.paperProductionAmount = val;
+                r.productionAmount = val + r.boxProductionAmount;
+            }, rawPaperTotal);
+            summary.totalBoxProduction = (0, productionRevenueRule_1.reconcileRoundedTotal)(details, (r) => r.boxProductionAmount, (r, val) => {
+                r.boxProductionAmount = val;
+                r.productionAmount = r.paperProductionAmount + val;
+            }, rawBoxTotal);
+            summary.totalProduction = summary.totalPaperProduction + summary.totalBoxProduction;
             const reportData = {
                 message: "Data Revenue monthly generated successfully",
                 summary,
                 data: details,
             };
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(reportData), "EX", isClosedMonth ? TIMETTL : CACHETTL);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(reportData), "EX", isClosedMonth ? TIMETTL : CACHETTL);
             return reportData;
         }
         catch (error) {
             console.error("Error getting monthly revenue report:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //revenue year
@@ -341,7 +354,7 @@ exports.statisticRevenueService = {
             const cacheKey = reports.revenue_yearly(fromYear, toYear, effectiveUserId ?? "all");
             let fullReportData = null;
             let isFromCache = false;
-            const cached = await redis_connect_1.default.get(cacheKey);
+            const cached = await redis_connect_1.safeRedis.get(cacheKey);
             if (cached) {
                 if (devEnvironment)
                     console.log("✅ Data Multi-Year Matrix from Redis");
@@ -443,7 +456,7 @@ exports.statisticRevenueService = {
                     yearsList,
                 };
                 if (isPastYears) {
-                    await redis_connect_1.default.set(cacheKey, JSON.stringify(fullReportData), "EX", CACHETTL);
+                    await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(fullReportData), "EX", CACHETTL);
                 }
             }
             // Lọc theo tên khách hàng & Tính lại Summary tương ứng
@@ -494,7 +507,7 @@ exports.statisticRevenueService = {
             console.error("Error getting multi-year revenue report:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

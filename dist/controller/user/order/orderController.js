@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getPaperCodeForStructure = exports.deleteOrder = exports.updateOrder = exports.addOrder = exports.getOrderPendingAndReject = exports.getOrderAcceptted = exports.getCloudinarySignature = exports.getOrderDetail = exports.getOrderIdRaw = void 0;
+exports.getPaperCodeForStructure = exports.deleteOrder = exports.updateOrder = exports.addOrder = exports.getOrderPendingAndReject = exports.getOrderAcceptted = exports.getCloudinarySignature = exports.getOrderDetail = exports.getPendingOrdersByCustomer = exports.getOrderIdRaw = void 0;
 const dotenv_1 = __importDefault(require("dotenv"));
 dotenv_1.default.config();
 const orderService_1 = require("../../../service/orderService");
@@ -20,6 +20,17 @@ const getOrderIdRaw = async (req, res, next) => {
     }
 };
 exports.getOrderIdRaw = getOrderIdRaw;
+const getPendingOrdersByCustomer = async (req, res, next) => {
+    const { customerId } = req.query;
+    try {
+        const response = await orderService_1.orderService.getPendingOrdersByCustomer(customerId || "");
+        return res.status(200).json(response);
+    }
+    catch (error) {
+        next(error);
+    }
+};
+exports.getPendingOrdersByCustomer = getPendingOrdersByCustomer;
 const getOrderDetail = async (req, res, next) => {
     const { orderId } = req.query;
     try {

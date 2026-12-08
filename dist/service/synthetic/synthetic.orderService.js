@@ -1,7 +1,4 @@
 "use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.syntheticOrderService = void 0;
 const sequelize_1 = require("sequelize");
@@ -13,7 +10,7 @@ const product_1 = require("../../models/product/product");
 const cacheKey_1 = require("../../utils/helper/cache/cacheKey");
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 const orderRepository_1 = require("../../repository/orderRepository");
-const redis_connect_1 = __importDefault(require("../../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const planningPaper_1 = require("../../models/planning/planningPaper");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const inventory_1 = require("../../models/warehouse/inventory/inventory");
@@ -55,7 +52,7 @@ exports.syntheticOrderService = {
                 await cacheManager_1.CacheManager.clear("syntheticOrder");
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data PlanningPaper from Redis");
@@ -78,12 +75,12 @@ exports.syntheticOrderService = {
                 totalPages: Math.ceil(count / pageSize),
                 currentPage: page,
             };
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 1800);
             return responseData;
         }
         catch (error) {
             console.error("Error get all orders:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getPlanningBoxDetail: async (orderId) => {
@@ -96,7 +93,7 @@ exports.syntheticOrderService = {
         }
         catch (error) {
             console.error("Error get box detail:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getSyntheticOrderByField: async ({ field, keyword, page, pageSize, status, allOrders, startDate, endDate, }) => {
@@ -165,7 +162,7 @@ exports.syntheticOrderService = {
         }
         catch (error) {
             console.error("Error get box detail:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     completeOrder: async (orderIds) => {
@@ -291,7 +288,7 @@ exports.syntheticOrderService = {
             console.error("Error complete orders:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     exportExcelOrder: async (res, { fromDate, toDate }, userName) => {
@@ -322,7 +319,7 @@ exports.syntheticOrderService = {
         }
         catch (error) {
             console.error("❌ Export Excel error:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

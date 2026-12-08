@@ -16,7 +16,7 @@ const qcSession_1 = require("../../models/qualityControl/qcSession");
 const deliveryPlan_1 = require("../../models/delivery/deliveryPlan");
 const deliveryItem_1 = require("../../models/delivery/deliveryItem");
 const orderRepository_1 = require("../../repository/orderRepository");
-const redis_connect_1 = __importDefault(require("../../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const planningPaper_1 = require("../../models/planning/planningPaper");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const outboundDetail_1 = require("../../models/warehouse/outbound/outboundDetail");
@@ -43,7 +43,7 @@ exports.deliveryScheduleService = {
                 await cacheManager_1.CacheManager.clear("schedule");
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ get schedule delivery from cache");
@@ -58,14 +58,14 @@ exports.deliveryScheduleService = {
             });
             sortDeliveryPlanItems(finalData);
             //save
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(finalData), "EX", 3600);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(finalData), "EX", 3600);
             return { message: "get schedule delivery successfully", data: finalData };
         }
         catch (error) {
             console.error("❌ get schedule delivery failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //start auto complete
@@ -78,7 +78,7 @@ exports.deliveryScheduleService = {
             console.error("❌ get delivery items by orderId failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getDeliveryItemsById: async (deliveryItemId) => {
@@ -90,7 +90,7 @@ exports.deliveryScheduleService = {
             console.error("❌ get delivery items by deliveryItemId failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //end auto complete
@@ -220,7 +220,7 @@ exports.deliveryScheduleService = {
             console.error("❌ get schedule delivery failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     _syncOrderForMeili: async (orderIds, transaction) => {
@@ -240,7 +240,7 @@ exports.deliveryScheduleService = {
             console.error("❌ get schedule delivery failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     exportScheduleDelivery: async (res, deliveryDate) => {
@@ -259,7 +259,7 @@ exports.deliveryScheduleService = {
             console.error("❌ Export Excel error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //=================================PREPARE GOODS=====================================
@@ -276,7 +276,7 @@ exports.deliveryScheduleService = {
             console.error("❌ Get request prepare goods failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     requestOrPreparedGoods: async ({ deliveryItemIds, isRequest, empCode, lisencePlate, }) => {
@@ -329,7 +329,7 @@ exports.deliveryScheduleService = {
             console.error("❌ request prepare goods failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     updateLicensePlate: async ({ deliveryItemId, newLicensePlate, }) => {
@@ -347,7 +347,7 @@ exports.deliveryScheduleService = {
             console.error("❌ update license plate failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //socket
@@ -362,7 +362,7 @@ exports.deliveryScheduleService = {
             console.error("❌Lỗi khi gửi socket:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };

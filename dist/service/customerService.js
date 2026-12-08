@@ -14,7 +14,7 @@ const labelFields_1 = require("../assets/labelFields");
 const customer_1 = require("../models/customer/customer");
 const cacheKey_1 = require("../utils/helper/cache/cacheKey");
 const dayjs_config_1 = require("../assets/configs/dayjs/dayjs.config");
-const redis_connect_1 = __importDefault(require("../assets/configs/connect/redis.connect"));
+const redis_connect_1 = require("../assets/configs/connect/redis.connect");
 const cacheManager_1 = require("../utils/helper/cache/cacheManager");
 const customerPayment_1 = require("../models/customer/customerPayment");
 const transactionHelper_1 = require("../utils/helper/transactionHelper");
@@ -39,7 +39,7 @@ exports.customerService = {
                 await cacheManager_1.CacheManager.clear("customer");
             }
             else {
-                const cachedData = await redis_connect_1.default.get(cacheKey);
+                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
                 if (cachedData) {
                     if (devEnvironment)
                         console.log("✅ Data Customer from Redis");
@@ -77,12 +77,12 @@ exports.customerService = {
                 totalPages,
                 currentPage: noPagingMode ? 1 : page,
             };
-            await redis_connect_1.default.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
             return responseData;
         }
         catch (error) {
             console.error("❌ get all customer failed:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     getCustomerByFields: async ({ field, keyword, page, pageSize, startDate, endDate, }) => {
@@ -156,7 +156,7 @@ exports.customerService = {
             console.error(`Failed to get customers by ${field}`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     //auto generate username and userId
@@ -172,7 +172,7 @@ exports.customerService = {
             console.error("Failed to get all user sale", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     createCustomer: async (data, currentUser) => {
@@ -234,7 +234,7 @@ exports.customerService = {
             console.error("❌ Failed to create customer:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     updateCustomer: async (customerId, customerData, currentUser) => {
@@ -275,7 +275,7 @@ exports.customerService = {
             console.error("❌ Update customer failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     syncCustomerForMeili: async (customerId, transaction) => {
@@ -294,7 +294,7 @@ exports.customerService = {
             console.error("❌ sync customer failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     deleteCustomer: async (customerId, role) => {
@@ -327,7 +327,7 @@ exports.customerService = {
             console.error("❌ Delete customer failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
     exportExcelCustomer: async (res, { fromDate, toDate, all = false }) => {
@@ -358,7 +358,7 @@ exports.customerService = {
         }
         catch (error) {
             console.error("❌ Export Excel error:", error);
-            throw appError_1.AppError.ServerError();
+            throw appError_1.AppError.ServerError(error);
         }
     },
 };
