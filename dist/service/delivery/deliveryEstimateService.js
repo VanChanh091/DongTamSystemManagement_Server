@@ -19,32 +19,9 @@ const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.
 const planningBoxMachineTime_1 = require("../../models/planning/planningBoxMachineTime");
 const meiliTransformer_1 = require("../../assets/configs/meilisearch/meiliTransformer");
 const planningPaperRepository_1 = require("../../repository/planning/planningPaperRepository");
-const sortPlanningEstimates = (plannings) => {
-    return [...plannings].sort((a, b) => {
-        const nameA = (a.Order?.Customer?.customerName ?? "").toString();
-        const nameB = (b.Order?.Customer?.customerName ?? "").toString();
-        const nameCompare = nameA.localeCompare(nameB, "vi");
-        if (nameCompare !== 0)
-            return nameCompare;
-        const sortA = Number(a.Order?.orderSortValue ?? 0);
-        const sortB = Number(b.Order?.orderSortValue ?? 0);
-        return sortA - sortB;
-    });
-};
 exports.deliveryEstimateService = {
     getPlanningEstimateTime: async ({ page = 1, pageSize = 20, dayStart, estimateTime, userId, all = "false", }) => {
-        // const cacheKey = estimate.page(page);
         try {
-            // const { isChanged } = await CacheManager.check(PlanningPaper, "estimate");
-            // if (isChanged) {
-            //   await CacheManager.clear("estimate");
-            // } else {
-            //   const cachedData = await redisCache.get(cacheKey);
-            //   if (cachedData) {
-            //     if (devEnvironment) console.log("✅ get planning estimate time from cache");
-            //     return { ...JSON.parse(cachedData), message: "get all planning estimate from cache" };
-            //   }
-            // }
             const [endHour, endMinute] = estimateTime.split(":").map(Number);
             if (isNaN(endHour) ||
                 isNaN(endMinute) ||
@@ -365,5 +342,18 @@ exports.deliveryEstimateService = {
             throw appError_1.AppError.ServerError(error);
         }
     },
+};
+const viCollator = new Intl.Collator("vi");
+const sortPlanningEstimates = (plannings) => {
+    return [...plannings].sort((a, b) => {
+        const nameA = (a.Order?.Customer?.customerName ?? "").toString();
+        const nameB = (b.Order?.Customer?.customerName ?? "").toString();
+        const nameCompare = viCollator.compare(nameA, nameB);
+        if (nameCompare !== 0)
+            return nameCompare;
+        const sortA = Number(a.Order?.orderSortValue ?? 0);
+        const sortB = Number(b.Order?.orderSortValue ?? 0);
+        return sortA - sortB;
+    });
 };
 //# sourceMappingURL=deliveryEstimateService.js.map

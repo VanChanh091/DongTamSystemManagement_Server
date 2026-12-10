@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.orderRepository = void 0;
 const sequelize_1 = require("sequelize");
 const customer_1 = require("../models/customer/customer");
+const customerPayment_1 = require("../models/customer/customerPayment");
 const box_1 = require("../models/order/box");
 const product_1 = require("../models/product/product");
 const user_1 = require("../models/user/user");
@@ -94,7 +95,17 @@ exports.orderRepository = {
                 ],
             },
             include: [
-                { model: customer_1.Customer, attributes: ["customerName"] },
+                {
+                    model: customer_1.Customer,
+                    attributes: ["customerId", "customerName", "companyName"],
+                    include: [
+                        {
+                            model: customerPayment_1.CustomerPayment,
+                            as: "payment",
+                            attributes: { exclude: ["createdAt", "updatedAt"] },
+                        },
+                    ],
+                },
                 { model: product_1.Product, attributes: ["maKhuon"] },
                 {
                     model: box_1.Box,

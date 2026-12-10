@@ -51,12 +51,10 @@ const countWaitingCheck = async (req, res, next) => {
     try {
         let response;
         if (type === "paper") {
-            const data = await warehouseRepository_1.warehouseRepository.getPaperWaitingChecked();
-            response = data.length;
+            response = await warehouseRepository_1.warehouseRepository.countPaperWaitingChecked();
         }
         else if (type === "box") {
-            const data = await warehouseRepository_1.warehouseRepository.getBoxWaitingChecked();
-            response = data.length;
+            response = await warehouseRepository_1.warehouseRepository.countBoxWaitingChecked();
         }
         else if (type === "scrap") {
             response = await scrapReport_1.ScrapReport.count({ where: { status: "pending" } });

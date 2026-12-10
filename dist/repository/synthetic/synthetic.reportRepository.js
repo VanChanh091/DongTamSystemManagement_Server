@@ -146,6 +146,32 @@ exports.syntheticReportRepository = {
             nest: true,
         });
     },
+    getAggregatedOutboundMultiYear: async ({ startDate, endDate, userId, }) => {
+        const yearExpr = (0, sequelize_1.fn)("YEAR", (0, sequelize_1.col)("OutboundHistory.dateOutbound"));
+        const monthExpr = (0, sequelize_1.fn)("MONTH", (0, sequelize_1.col)("OutboundHistory.dateOutbound"));
+        return (await outboundHistory_1.OutboundHistory.findAll({
+            attributes: [
+                [(0, sequelize_1.col)("Customer.customerId"), "customerId"],
+                [(0, sequelize_1.col)("Customer.customerName"), "customerName"],
+                [yearExpr, "reportYear"],
+                [monthExpr, "reportMonth"],
+                [(0, sequelize_1.fn)("COALESCE", (0, sequelize_1.fn)("SUM", (0, sequelize_1.col)("OutboundHistory.totalPriceOrder")), 0), "totalAmount"],
+            ],
+            where: {
+                dateOutbound: { [sequelize_1.Op.between]: [startDate, endDate] },
+            },
+            include: [
+                {
+                    model: customer_1.Customer,
+                    required: true,
+                    attributes: [],
+                    where: userId ? { userId } : undefined,
+                },
+            ],
+            group: [(0, sequelize_1.col)("Customer.customerId"), (0, sequelize_1.col)("Customer.customerName"), yearExpr, monthExpr],
+            raw: true,
+        }));
+    },
     //====================================ERROR PRODUCTION=======================================
     getEmployeeErrorProduction: async (employeeId) => {
         return await employeeBasicInfo_1.EmployeeBasicInfo.findByPk(Number(employeeId), {

@@ -9,13 +9,6 @@ const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 exports.qcSubmitService = {
     submitQC: async ({ inboundQty, processType, planningId, planningBoxId, totalSample = 3, samples, user, isFinal, }) => {
         try {
-            // console.log("submitQC called with:", {
-            //   inboundQty,
-            //   processType,
-            //   planningId,
-            //   planningBoxId,
-            //   totalSample,
-            // });
             return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
                 // create session
                 const { data: session } = await qcSessionService_1.qcSessionService.createNewSession({

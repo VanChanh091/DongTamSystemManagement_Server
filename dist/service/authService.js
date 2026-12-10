@@ -124,6 +124,7 @@ exports.authService = {
                 message: "Đăng nhập thành công",
                 user: {
                     userId: existUser.userId,
+                    fullName: existUser.fullName,
                     email: existUser.email,
                     role: existUser.role,
                     department: existUser.department,

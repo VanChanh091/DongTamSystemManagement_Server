@@ -132,21 +132,32 @@ exports.customerService = {
             // Sắp xếp lại thứ tự của SQL theo đúng thứ tự của Meilisearch
             const finalData = customerIds
                 .map((id) => customers.find((customer) => customer.customerId === id))
-                .filter(Boolean);
-            // Gắn nợ động từ debtRepository
+                .filter((customer) => Boolean(customer));
+            // Gắn nợ động từ debtRepository (giống luồng duyệt đơn)
             const validCustomerIds = finalData.map((c) => c.customerId).filter(Boolean);
-            if (validCustomerIds.length > 0) {
-                const debtMap = await debtRepository_1.debtRepository.getCustomersCurrentDebt(validCustomerIds);
-                for (const cust of finalData) {
-                    if (cust && cust.payment) {
-                        const currentDebt = debtMap.get(cust.customerId) || 0;
-                        cust.payment.setDataValue("debtCurrent", currentDebt);
+            const minDepositRate = (0, paymentConfigValidator_1.getMinDepositRate)();
+            const [debtMap, pendingOutboundDebtMap, overdueCustomerSet] = validCustomerIds.length > 0
+                ? await Promise.all([
+                    debtRepository_1.debtRepository.getCustomersCurrentDebt(validCustomerIds),
+                    debtRepository_1.debtRepository.getCustomersPendingOutboundDebt(validCustomerIds),
+                    debtRepository_1.debtRepository.getOverdueCustomerIds(validCustomerIds),
+                ])
+                : [new Map(), new Map(), new Set()];
+            const enrichedData = finalData.map((cust) => ({
+                ...cust.toJSON(),
+                payment: cust.payment
+                    ? {
+                        ...cust.payment.toJSON(),
+                        debtCurrent: Math.round(debtMap.get(cust.customerId) ?? 0),
+                        pendingOutboundDebt: pendingOutboundDebtMap.get(cust.customerId) ?? 0,
                     }
-                }
-            }
+                    : null,
+                hasOverdueDebt: overdueCustomerSet.has(cust.customerId),
+                minDepositRate,
+            }));
             return {
                 message: "Get customers from Meilisearch & DB successfully",
-                data: finalData,
+                data: enrichedData,
                 totalCustomers: searchResult.totalHits,
                 totalPages: searchResult.totalPages,
                 currentPage: searchResult.page,
@@ -192,12 +203,9 @@ exports.customerService = {
                 closingDays: payment.closingDays,
                 paymentTermDays: payment.paymentTermDays,
             });
-            const hasConfig = normalized.debtLimit > 0 ||
-                normalized.paymentTermDays > 0 ||
-                normalized.paymentType !== "daily";
             initialPayment = {
                 ...normalized,
-                hasCredit: payment.hasCredit !== undefined ? Boolean(payment.hasCredit) : hasConfig,
+                hasCredit: false,
             };
         }
         try {
@@ -244,13 +252,13 @@ exports.customerService = {
             return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
                 const customer = await customerRepository_1.customerRepository.findCustomerByPk({
                     customerId,
-                    options: { transaction },
+                    options: { transaction, includePayment: true },
                 });
                 if (!customer) {
                     throw appError_1.AppError.NotFound("Customer not found", "CUSTOMER_NOT_FOUND");
                 }
                 await customer.update({ userId, ...restCustomerData }, { transaction });
-                // Sale/Manager bị khóa sửa trực tiếp CustomerPayment; Admin sửa qua validate & mặc định hasCredit = true
+                // Sale/Manager bị khóa sửa trực tiếp CustomerPayment; Admin sửa qua validate & giữ nguyên hasCredit hiện tại
                 if (isAdmin && payment) {
                     const normalized = (0, paymentConfigValidator_1.validateAndNormalizePaymentConfig)({
                         debtLimit: payment.debtLimit,
@@ -258,11 +266,11 @@ exports.customerService = {
                         closingDays: payment.closingDays,
                         paymentTermDays: payment.paymentTermDays,
                     });
-                    const nextHasCredit = payment.hasCredit !== undefined ? Boolean(payment.hasCredit) : true;
+                    const currentHasCredit = Boolean(customer.payment?.hasCredit);
                     await (0, orderHelpers_1.updateChildTable)({
                         model: customerPayment_1.CustomerPayment,
                         where: { customerId },
-                        data: { customerId, ...normalized, hasCredit: nextHasCredit },
+                        data: { customerId, ...normalized, hasCredit: currentHasCredit },
                         transaction,
                     });
                 }

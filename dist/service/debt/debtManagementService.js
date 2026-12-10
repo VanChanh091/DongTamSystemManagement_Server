@@ -205,7 +205,7 @@ exports.debtManagementService = {
         try {
             // 1. Kéo toàn bộ dữ liệu & chạy logic tổng hợp như getCustomerDebtSummary
             const unpaidOutbounds = await debtRepository_1.debtRepository.findOutboundUnpaid({ targetDate });
-            const { sortedCustomers, grandTotal } = (0, core_debt_helper_1.processDebtAggregation)(unpaidOutbounds);
+            const { sortedCustomers, grandTotal } = (0, core_debt_helper_1.processDebtAggregation)(unpaidOutbounds, targetDate);
             const dateStr = dayjs_config_1.dayjsUtc.tz(targetDate, dayjs_config_1.VN_TZ).format("DD-MM-YYYY");
             const fileName = `debt_customer_${dateStr}`;
             // 2. Cấu hình Header HTTP Response
@@ -293,6 +293,7 @@ exports.debtManagementService = {
                     paymentMethod,
                     outboundSlipCodes,
                     customerOutbounds: outbounds,
+                    allocatedAt: new Date(),
                     updatedOutboundMap,
                     allocationsToCreate,
                 });
@@ -350,6 +351,7 @@ exports.debtManagementService = {
                 const updatedOutboundMap = new Map();
                 const allocationsToCreate = [];
                 let totalAllocated = 0;
+                const allocatedAt = new Date();
                 for (const row of parsedRows) {
                     const customerOutbounds = customerOutboundsMap.get(row.customerId) || [];
                     const excess = (0, core_debt_helper_1.coreCustomerPayment)({
@@ -357,6 +359,7 @@ exports.debtManagementService = {
                         paymentMethod: row.paymentMethod,
                         outboundSlipCodes: undefined,
                         customerOutbounds,
+                        allocatedAt,
                         updatedOutboundMap,
                         allocationsToCreate,
                     });
@@ -407,6 +410,7 @@ exports.debtManagementService = {
                     outboundId: outbound.outboundId,
                     amountAllocation: remaining,
                     customerId: outbound.customerId,
+                    allocatedAt: new Date(),
                 }, { transaction });
                 return { message: "Xóa nợ phiếu xuất kho thành công", writtenOffAmount: remaining };
             });

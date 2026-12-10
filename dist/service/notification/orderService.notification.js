@@ -26,7 +26,11 @@ exports.OrderServiceNotification = {
             action: requestType_1.RequestAction.REQUEST,
         };
         if (requestType === "ORDER_CHANGE_DATE") {
-            payload.newDeliveryDate = newDeliveryDate;
+            const normalizedDate = (0, requestType_1.normalizeDeliveryDate)(newDeliveryDate);
+            if (!normalizedDate) {
+                throw appError_1.AppError.BadRequest("Ngày giao hàng mới không hợp lệ", "INVALID_NEW_DELIVERY_DATE");
+            }
+            payload.newDeliveryDate = normalizedDate;
         }
         let createdNotifData = null;
         try {

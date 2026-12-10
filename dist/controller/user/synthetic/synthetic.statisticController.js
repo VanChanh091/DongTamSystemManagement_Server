@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getReportProductionComparison = exports.getReportProduction = exports.getErrorProductionReport = exports.getRevenueReport = void 0;
+exports.getReportProductionEntityComparison = exports.getReportProductionComparison = exports.getReportProduction = exports.getErrorProductionReport = exports.getRevenueReport = void 0;
 const revenueService_1 = require("../../../service/synthetic/statistic/revenueService");
 const errProductionService_1 = require("../../../service/synthetic/statistic/errProductionService");
 const appError_1 = require("../../../utils/appError");
@@ -134,4 +134,19 @@ const getReportProductionComparison = async (req, res, next) => {
     }
 };
 exports.getReportProductionComparison = getReportProductionComparison;
+const getReportProductionEntityComparison = async (req, res, next) => {
+    const { year, target } = req.query;
+    try {
+        const parsedYear = year ? Number(year) : undefined;
+        const result = await productionReportService_1.productionReportService.getProductionEntityComparison({
+            year: parsedYear && !isNaN(parsedYear) ? parsedYear : undefined,
+            target: target === "worker" ? "worker" : "machine",
+        });
+        return res.status(200).json(result);
+    }
+    catch (error) {
+        next(error);
+    }
+};
+exports.getReportProductionEntityComparison = getReportProductionEntityComparison;
 //# sourceMappingURL=synthetic.statisticController.js.map

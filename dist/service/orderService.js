@@ -14,6 +14,7 @@ const meiliService_1 = require("./system/meiliService");
 const orderImage_1 = require("../models/order/orderImage");
 const cacheKey_1 = require("../utils/helper/cache/cacheKey");
 const orderRepository_1 = require("../repository/orderRepository");
+const debtRepository_1 = require("../repository/debt/debtRepository");
 const redis_connect_1 = require("../assets/configs/connect/redis.connect");
 const cacheManager_1 = require("../utils/helper/cache/cacheManager");
 const transactionHelper_1 = require("../utils/helper/transactionHelper");
@@ -201,7 +202,32 @@ exports.orderService = {
             if (!data) {
                 throw appError_1.AppError.NotFound("OrderId not found", "ORDER_ID_NOT_FOUND");
             }
-            return { message: "Get orderId autocomplete successfully", data };
+            const customerId = data.customerId;
+            const [currentDebt, pendingOutboundDebt, hasOverdueDebt] = customerId
+                ? await Promise.all([
+                    debtRepository_1.debtRepository.getCustomerCurrentDebt(customerId),
+                    debtRepository_1.debtRepository.getCustomerPendingOutboundDebt(customerId),
+                    debtRepository_1.debtRepository.hasOverdueOutbound(customerId),
+                ])
+                : [0, 0, false];
+            const plainData = {
+                ...data.toJSON(),
+                Customer: data.Customer
+                    ? {
+                        ...data.Customer.toJSON(),
+                        payment: data.Customer.payment
+                            ? {
+                                ...data.Customer.payment.toJSON(),
+                                debtCurrent: Math.round(currentDebt),
+                                pendingOutboundDebt,
+                            }
+                            : null,
+                    }
+                    : null,
+                hasOverdueDebt,
+                minDepositRate: (0, paymentConfigValidator_1.getMinDepositRate)(),
+            };
+            return { message: "Get orderId autocomplete successfully", data: plainData };
         }
         catch (error) {
             console.error("Error in getOrderAutocomplete:", error);
@@ -305,6 +331,14 @@ exports.orderService = {
                 if (!order) {
                     throw appError_1.AppError.NotFound("Order not found");
                 }
+                if (restOrderData.customerId === null || restOrderData.productId === null) {
+                    throw appError_1.AppError.BadRequest("customerId and productId cannot be null", "INVALID_FIELD");
+                }
+                const targetCustomerId = restOrderData.customerId ?? order.customerId;
+                const targetProductId = restOrderData.productId ?? order.productId;
+                const validation = await (0, orderHelpers_1.validateCustomerAndProduct)(targetCustomerId, targetProductId, transaction);
+                if (!validation.success)
+                    throw appError_1.AppError.NotFound(validation.message);
                 const mergedData = { ...order.toJSON(), ...restOrderData };
                 const metrics = await (0, orderHelpers_1.calculateOrderMetrics)(mergedData, transaction);
                 //Cập nhật thông tin hoặc xóa hình ảnh
@@ -369,9 +403,12 @@ exports.orderService = {
             });
         }
         catch (error) {
-            console.error("Error in getOrderPendingAndReject:", error);
+            console.error("Error in updateOrder:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            if (error instanceof sequelize_1.ForeignKeyConstraintError) {
+                throw appError_1.AppError.BadRequest("Invalid customerId or productId reference", "FOREIGN_KEY_CONSTRAINT");
+            }
             throw appError_1.AppError.ServerError(error);
         }
     },

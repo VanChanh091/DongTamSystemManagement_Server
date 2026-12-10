@@ -3,12 +3,9 @@
     <channel>
         <title>DongTam Updates</title>
         <item>
-            <title>Version 5.0.0</title>
-            <sparkle:version>5.0.0</sparkle:version> 
+            <title>Version 5.0.1</title>
+            <sparkle:version>5.0.1</sparkle:version> 
             <description>
-                Khóa phần nhập công nợ cho khách hàng, chỉ cho phép gửi biểu mẫu xin công nợ
-                Thêm chức năng cọc tiền thanh toán cho khách hàng mới
-                Thêm 7 loại cảnh báo mới cho phần duyệt đơn
             </description>
             <pubDate>Thu, 12 November 2026</pubDate>
             <enclosure url="dongtam.exe" 

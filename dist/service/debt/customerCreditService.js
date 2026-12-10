@@ -8,6 +8,7 @@ const customerCreditRequest_1 = require("../../models/debt/customerCreditRequest
 const notification_1 = require("../../models/notification/notification");
 const userNotifications_1 = require("../../models/notification/userNotifications");
 const user_1 = require("../../models/user/user");
+const notificationRepository_1 = require("../../repository/notificationRepository");
 const customerCreditRepository_1 = require("../../repository/debt/customerCreditRepository");
 const appError_1 = require("../../utils/appError");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
@@ -38,6 +39,7 @@ exports.customerCreditService = {
                 totalPages,
                 currentPage: page,
                 managerLimitThreshold: (0, paymentConfigValidator_1.getManagerCreditLimitThreshold)(),
+                managerMaxPaymentTermDays: (0, paymentConfigValidator_1.getManagerMaxPaymentTermDays)(),
             };
         }
         catch (error) {
@@ -254,8 +256,9 @@ exports.customerCreditService = {
                 throw appError_1.AppError.BadRequest("Trạng thái duyệt không hợp lệ", "INVALID_STATUS");
             }
             const managerThreshold = (0, paymentConfigValidator_1.getManagerCreditLimitThreshold)();
+            const managerMaxTermDays = (0, paymentConfigValidator_1.getManagerMaxPaymentTermDays)();
             const config = requestType_1.REQUEST_CONFIG[requestType_1.RequestType.CREDIT_LIMIT_REQUEST];
-            const { responseData, notificationPayload, escalatePayload, appliedToCustomer, } = await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
+            const { responseData, notificationPayload, escalatePayload, appliedToCustomer } = await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
                 const request = await customerCreditRepository_1.customerCreditRepository.findCreditRequestById({
                     requestId,
                     includeCustomer: true,
@@ -303,8 +306,10 @@ exports.customerCreditService = {
                         },
                     };
                 }
-                // APPROVED bước 1 của Quản lý Kinh doanh khi hạn mức vượt ngưỡng -> chuyển tiếp Admin
-                if (!isAdmin && Number(request.proposedDebtLimit) > managerThreshold) {
+                // APPROVED bước 1 của Quản lý Kinh doanh khi vượt hạn mức hoặc vượt số ngày công nợ -> chuyển tiếp Admin
+                const exceedsManagerAuthority = Number(request.proposedDebtLimit) > managerThreshold ||
+                    Number(request.proposedPaymentTermDays) > managerMaxTermDays;
+                if (!isAdmin && exceedsManagerAuthority) {
                     await request.update({
                         status: "pending_admin",
                         managerBy: currentUser.fullName,
@@ -420,16 +425,10 @@ const notifyCreditApprovers = async ({ target, sender, customerId, customerName,
                 where: { role: "manager", department: "Sale" },
                 attributes: ["userId", "department"],
             })
-            : await user_1.User.findAll({
-                where: { role: "admin" },
-                attributes: ["userId", "department"],
-            });
+            : await notificationRepository_1.notificationRepository.findAdminReceivers();
         // Fallback nếu chưa có Sale Manager trong hệ thống thì gửi thẳng Admin
         if (target === "sale_manager" && receivers.length === 0) {
-            receivers = await user_1.User.findAll({
-                where: { role: "admin" },
-                attributes: ["userId", "department"],
-            });
+            receivers = await notificationRepository_1.notificationRepository.findAdminReceivers();
         }
         if (receivers.length === 0)
             return;

@@ -11,8 +11,6 @@ const evaluateOrderApprovalRules = async ({ order, transaction, }) => {
     const debtLimit = Number(payment?.debtLimit || 0);
     const paymentTermDays = Number(payment?.paymentTermDays || 0);
     const orderPrice = Number(order.totalPriceVAT || 0);
-    const managerLimit = (0, paymentConfigValidator_1.getManagerCreditLimitThreshold)();
-    const maxTermDays = (0, paymentConfigValidator_1.getManagerMaxPaymentTermDays)();
     const minDepositRate = (0, paymentConfigValidator_1.getMinDepositRate)();
     const depositPercent = Math.round(minDepositRate * 100);
     const metrics = {
@@ -74,6 +72,8 @@ const evaluateOrderApprovalRules = async ({ order, transaction, }) => {
         }
         return { allowed: true, otpReasonSummary: "Đủ điều kiện duyệt", metrics };
     }
+    console.log(`payment data: ${JSON.stringify(payment)}`);
+    console.log((0, paymentConfigValidator_1.isCustomerPaymentConfigValid)(payment));
     // Khách hàng cũ thiếu cấu hình thanh toán
     if (!(0, paymentConfigValidator_1.isCustomerPaymentConfigValid)(payment)) {
         return {
@@ -105,18 +105,6 @@ const evaluateOrderApprovalRules = async ({ order, transaction, }) => {
                 metrics,
             };
         }
-    }
-    // Quyền hạn QLKD: paymentTermDays <= maxTermDays VÀ (debtLimit > 0 ? debtLimit : orderPrice) <= managerLimit
-    const amountToCheck = debtLimit > 0 ? debtLimit : orderPrice;
-    if (paymentTermDays > maxTermDays || amountToCheck > managerLimit) {
-        return {
-            allowed: false,
-            code: "EXCEED_MANAGER_APPROVAL_LIMIT",
-            httpStatus: 403,
-            message: `Đơn hàng vượt quá quyền hạn duyệt đơn. Vui lòng gửi lên Admin duyệt hoặc xin công nợ mới!`,
-            otpReasonSummary: `Vượt quá quyền hạn duyệt đơn`,
-            metrics,
-        };
     }
     return { allowed: true, otpReasonSummary: "Đủ điều kiện duyệt", metrics };
 };

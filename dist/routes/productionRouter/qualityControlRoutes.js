@@ -16,14 +16,6 @@ const authorizeQcAccess = ({ departments = [], permissions = [], requireDept = t
     permissions: [...new Set(["QC", ...permissions])],
     requireDept,
 });
-//==================QC SESSION======================
-router.get("/session", authMiddleware_1.default, qcController_1.getQcSession);
-router.post("/session", authMiddleware_1.default, authorizeQcAccess(), qcController_1.createNewSession);
-router.put("/session", authMiddleware_1.default, authorizeQcAccess(), qcController_1.updateSession);
-//==================QC RESULT=======================
-router.get("/result", authMiddleware_1.default, qcController_1.getAllQcResult);
-router.post("/result", authMiddleware_1.default, authorizeQcAccess(), qcController_1.createNewResult);
-router.put("/result", authMiddleware_1.default, authorizeQcAccess(), qcController_1.updateResult);
 //==================ORCHESTRATOR=======================
 router.post("/submit", authMiddleware_1.default, authorizeQcAccess(), qcController_1.submitQC);
 //====================QC SHIFT======================

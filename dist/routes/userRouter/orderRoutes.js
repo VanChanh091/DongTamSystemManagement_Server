@@ -18,7 +18,7 @@ const authorizeSaleAccess = ({ departments = [], permissions = [], requireDept =
 exports.authorizeSaleAccess = authorizeSaleAccess;
 //===============================ORDERS=====================================
 router.get("/accept", authMiddleware_1.default, (0, exports.authorizeSaleAccess)(), orderController_1.getOrderAcceptted);
-router.get("/pending-reject", authMiddleware_1.default, (0, exports.authorizeSaleAccess)(), orderController_1.getOrderPendingAndReject);
+router.get("/pending-reject", authMiddleware_1.default, (0, exports.authorizeSaleAccess)({ departments: ["Operation"] }), orderController_1.getOrderPendingAndReject);
 router.get("/pending-by-customer", authMiddleware_1.default, (0, exports.authorizeSaleAccess)(), orderController_1.getPendingOrdersByCustomer);
 router.post("/", authMiddleware_1.default, uploadImage_1.default.single("orderImage"), (0, exports.authorizeSaleAccess)(), orderController_1.addOrder);
 router.put("/", authMiddleware_1.default, uploadImage_1.default.single("orderImage"), (0, exports.authorizeSaleAccess)(), orderController_1.updateOrder);

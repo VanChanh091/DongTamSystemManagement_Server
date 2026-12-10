@@ -130,6 +130,58 @@ exports.warehouseRepository = {
             return minQtyProduced > totalInbound;
         });
     },
+    countPaperWaitingChecked: async () => {
+        const papers = await planningPaper_1.PlanningPaper.findAll({
+            attributes: ["planningId", "qtyProduced"],
+            where: {
+                hasBox: false,
+                qtyProduced: { [sequelize_1.Op.ne]: 0 },
+                statusRequest: { [sequelize_1.Op.in]: ["requested", "inbounded"] },
+            },
+            include: [{ model: order_1.Order, attributes: [], where: { isBox: false } }],
+            raw: true,
+        });
+        if (papers.length === 0)
+            return 0;
+        const inboundSums = await exports.warehouseRepository.getInboundSumByPlanning("planningId", papers.map((p) => p.planningId));
+        const inboundMap = new Map(inboundSums.map((item) => [item.planningId, Number(item.totalInbound) || 0]));
+        let count = 0;
+        for (const p of papers) {
+            if ((p.qtyProduced ?? 0) > (inboundMap.get(p.planningId) ?? 0))
+                count++;
+        }
+        return count;
+    },
+    countBoxWaitingChecked: async () => {
+        const boxes = await planningBox_1.PlanningBox.findAll({
+            attributes: ["planningBoxId"],
+            where: { statusRequest: { [sequelize_1.Op.in]: ["requested", "inbounded"] } },
+            raw: true,
+        });
+        if (boxes.length === 0)
+            return 0;
+        const boxIds = boxes.map((b) => b.planningBoxId);
+        const [minProducedRows, inboundSums] = await Promise.all([
+            planningBoxMachineTime_1.PlanningBoxTime.findAll({
+                attributes: [
+                    "planningBoxId",
+                    [sequelize_1.Sequelize.fn("MIN", sequelize_1.Sequelize.fn("COALESCE", sequelize_1.Sequelize.col("qtyProduced"), 0)), "minQty"],
+                ],
+                where: { planningBoxId: { [sequelize_1.Op.in]: boxIds } },
+                group: ["planningBoxId"],
+                raw: true,
+            }),
+            exports.warehouseRepository.getInboundSumByPlanning("planningBoxId", boxIds),
+        ]);
+        const minMap = new Map(minProducedRows.map((r) => [r.planningBoxId, Number(r.minQty) || 0]));
+        const inboundMap = new Map(inboundSums.map((item) => [item.planningBoxId, Number(item.totalInbound) || 0]));
+        let count = 0;
+        for (const id of boxIds) {
+            if ((minMap.get(id) ?? 0) > (inboundMap.get(id) ?? 0))
+                count++;
+        }
+        return count;
+    },
     getBoxCheckedDetail: async (planningBoxId) => {
         return await planningBox_1.PlanningBox.findByPk(planningBoxId, {
             attributes: ["planningBoxId", "qtyPaper", "hasOverFlow", "orderId", "planningId"],

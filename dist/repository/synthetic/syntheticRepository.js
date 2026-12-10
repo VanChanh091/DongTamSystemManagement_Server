@@ -59,9 +59,6 @@ exports.syntheticRepository = {
                 "orderSortValue",
                 "statusPriority",
                 "price",
-                "pricePaper",
-                "totalPrice",
-                "totalPriceVAT",
                 "vat",
                 "orderIdCustomer",
             ],
@@ -71,6 +68,8 @@ exports.syntheticRepository = {
                 { model: inventory_1.Inventory, attributes: ["totalQtyOutbound", "qtyInventory", "qtyVariance"] },
                 { model: user_1.User, attributes: ["fullName"] },
             ],
+            raw: true,
+            nest: true,
         };
         if (page && pageSize) {
             query.offset = (page - 1) * pageSize;
@@ -78,11 +77,17 @@ exports.syntheticRepository = {
             query.order = [
                 // sort theo orderId
                 ["orderSortValue", "DESC"],
-                // sort theo accept -> planning | pending -> reject
-                ["statusPriority", "DESC"],
             ];
         }
-        return await order_1.Order.findAndCountAll(query);
+        const result = await order_1.Order.findAndCountAll(query);
+        for (const row of result.rows) {
+            row.isBox = Boolean(row.isBox);
+            row.isFSC = Boolean(row.isFSC);
+            if (row.Inventory?.qtyInventory == null && row.Inventory?.totalQtyOutbound == null) {
+                row.Inventory = null;
+            }
+        }
+        return result;
     },
     getPlanningBoxDetail: async (orderId) => {
         return await planningBox_1.PlanningBox.findOne({

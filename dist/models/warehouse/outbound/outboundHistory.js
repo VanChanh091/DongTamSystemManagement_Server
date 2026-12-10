@@ -26,6 +26,7 @@ function initOutboundHistoryModel(sequelize) {
         totalPricePayment: { type: sequelize_1.DataTypes.DOUBLE, allowNull: false },
         totalOutboundQty: { type: sequelize_1.DataTypes.INTEGER, allowNull: false },
         dueDate: { type: sequelize_1.DataTypes.DATE, comment: "Thời hạn thanh toán PXK" },
+        closedAt: { type: sequelize_1.DataTypes.DATE, allowNull: true, comment: "Thời điểm chốt công nợ PXK" },
         paidAmount: { type: sequelize_1.DataTypes.DOUBLE, comment: "Số tiền đã thanh toán" },
         remainingAmount: { type: sequelize_1.DataTypes.DOUBLE, comment: "Số tiền còn lại phải thanh toán" },
         outboundBy: { type: sequelize_1.DataTypes.STRING, allowNull: false },

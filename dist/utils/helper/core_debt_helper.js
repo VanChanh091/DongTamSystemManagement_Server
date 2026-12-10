@@ -73,6 +73,9 @@ exports.calculateGrandTotalFromCustomers = calculateGrandTotalFromCustomers;
 const processDebtAggregation = (unpaidOutbounds, targetDate) => {
     const baseDate = targetDate ? new Date(targetDate) : new Date();
     baseDate.setHours(0, 0, 0, 0);
+    const targetEndOfDayMs = targetDate
+        ? dayjs_config_1.dayjsUtc.tz(targetDate, dayjs_config_1.VN_TZ).endOf("day").valueOf()
+        : null;
     const customerMap = new Map();
     const grandTotal = {
         customerId: "",
@@ -120,7 +123,11 @@ const processDebtAggregation = (unpaidOutbounds, targetDate) => {
         summary.totalDebt += remaining;
         summary.unpaidOutboundCount += 1;
         grandTotal.totalDebt += remaining;
-        if (pxk.dueDate) {
+        const isClosedAtTarget = Boolean(pxk.dueDate) &&
+            (targetEndOfDayMs === null ||
+                !pxk.closedAt ||
+                new Date(pxk.closedAt).getTime() <= targetEndOfDayMs);
+        if (isClosedAtTarget) {
             summary.closedDebt += remaining;
             grandTotal.closedDebt += remaining;
             const dueDate = new Date(pxk.dueDate);
@@ -226,7 +233,7 @@ const checkIsClosingDay = ({ paymentType, closingDays, targetDate = new Date(), 
 };
 exports.checkIsClosingDay = checkIsClosingDay;
 //helper payment debt
-const coreCustomerPayment = ({ amount, paymentMethod, outboundSlipCodes, customerOutbounds, updatedOutboundMap, allocationsToCreate, }) => {
+const coreCustomerPayment = ({ amount, paymentMethod, outboundSlipCodes, customerOutbounds, allocatedAt = new Date(), updatedOutboundMap, allocationsToCreate, }) => {
     let remainingPaymentPool = (0, exports.round2)(amount);
     // cấn trừ công nợ theo PXK được chỉ định
     if (outboundSlipCodes && outboundSlipCodes.length > 0) {
@@ -258,6 +265,7 @@ const coreCustomerPayment = ({ amount, paymentMethod, outboundSlipCodes, custome
                 amountAllocation: payAmount,
                 paymentMethod,
                 customerId: outbound.customerId,
+                allocatedAt,
             });
             remainingPaymentPool = Math.max(0, (0, exports.round2)(remainingPaymentPool - payAmount));
         }
@@ -287,6 +295,7 @@ const coreCustomerPayment = ({ amount, paymentMethod, outboundSlipCodes, custome
                 amountAllocation: payAmount,
                 paymentMethod,
                 customerId: outbound.customerId,
+                allocatedAt,
             });
             remainingPaymentPool = Math.max(0, (0, exports.round2)(remainingPaymentPool - payAmount));
         }

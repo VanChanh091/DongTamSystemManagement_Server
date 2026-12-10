@@ -153,7 +153,7 @@ const syncDataOutbound = async (outboundId, orderIds, transaction) => {
     }
 };
 exports.syncDataOutbound = syncDataOutbound;
-const applyOrderDepositsToOutbound = async ({ outbound, groupAmountMap, customerId, transaction, }) => {
+const applyOrderDepositsToOutbound = async ({ outbound, groupAmountMap, customerId, transaction, preservedAllocatedAtMap, }) => {
     const groupCodes = Array.from(groupAmountMap.keys());
     if (groupCodes.length === 0)
         return;
@@ -201,6 +201,7 @@ const applyOrderDepositsToOutbound = async ({ outbound, groupAmountMap, customer
             customerId,
             amountAllocation: applyAmount,
             paymentMethod: "MANUAL",
+            allocatedAt: preservedAllocatedAtMap?.get(deposit.requestId) ?? new Date(),
         });
     }
     if (allocationsToCreate.length > 0) {
@@ -244,11 +245,16 @@ const recalculateOutboundDeposits = async ({ outbound, groupAmountMap, customerI
     });
     const depositRequestIdSet = new Set(depositRequestIds);
     const depositAllocationIds = [];
+    const preservedAllocatedAtMap = new Map();
     let totalDepositAllocated = 0;
     for (const alloc of existingAllocations) {
         if (alloc.requestId && depositRequestIdSet.has(alloc.requestId)) {
             depositAllocationIds.push(alloc.allocationId);
             totalDepositAllocated += Number(alloc.amountAllocation || 0);
+            const allocDate = alloc.allocatedAt || alloc.createdAt;
+            if (allocDate && !preservedAllocatedAtMap.has(alloc.requestId)) {
+                preservedAllocatedAtMap.set(alloc.requestId, new Date(allocDate));
+            }
         }
     }
     const roundedDepositAllocated = (0, core_debt_helper_1.round2)(totalDepositAllocated);
@@ -282,6 +288,7 @@ const recalculateOutboundDeposits = async ({ outbound, groupAmountMap, customerI
             groupAmountMap,
             customerId,
             transaction,
+            preservedAllocatedAtMap,
         });
     }
 };

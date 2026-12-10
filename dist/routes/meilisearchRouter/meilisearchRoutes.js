@@ -28,12 +28,17 @@ const syncFunctions = {
     inspectionBox: syncMeili_1.syncInspectionBoxToMeili,
     dashboard: syncMeili_1.syncDashboardToMeili,
 };
+const parseSyncQuery = (query) => {
+    const { isDeleteAll, isResync, mode } = query;
+    return {
+        isDeleteAll: isDeleteAll === "true" || mode === "delete",
+        isResync: isResync === "true" || mode === "resync",
+    };
+};
 router.get("/:entity", authMiddleware_1.default, async (req, res, next) => {
     try {
         const { entity } = req.params;
-        const { isDeleteAll, isResync, mode } = req.query;
-        const shouldDeleteOnly = isDeleteAll === "true" || mode === "delete";
-        const shouldResync = isResync === "true" || mode === "resync";
+        const { isDeleteAll: shouldDeleteOnly, isResync: shouldResync } = parseSyncQuery(req.query);
         const syncFn = syncFunctions[entity];
         if (!syncFn) {
             throw appError_1.AppError.BadRequest(`Thực thể '${entity}' không được hỗ trợ đồng bộ`, "INVALID_SYNC_ENTITY");
@@ -66,9 +71,14 @@ router.delete("/", authMiddleware_1.default, async (req, res, next) => {
 });
 router.delete("/all", authMiddleware_1.default, async (req, res, next) => {
     try {
-        const { isDeleteAll } = req.query;
-        await (0, syncAllMeili_1.syncOrDeleteAllDataToMeili)(isDeleteAll);
-        return res.status(200).json({ message: "Delete all data from Meilisearch successfully" });
+        const { isDeleteAll, isResync } = parseSyncQuery(req.query);
+        await (0, syncAllMeili_1.syncOrDeleteAllDataToMeili)({ isDeleteAll, isResync });
+        const actionMessage = isDeleteAll
+            ? "Delete all data from Meilisearch successfully"
+            : isResync
+                ? "Reset and re-sync all data to Meilisearch successfully"
+                : "Sync all data to Meilisearch successfully";
+        return res.status(200).json({ message: actionMessage });
     }
     catch (error) {
         next(error);

@@ -10,6 +10,7 @@ const userNotifications_1 = require("../../models/notification/userNotifications
 const notificationRepository_1 = require("../../repository/notificationRepository");
 const order_1 = require("../../models/order/order");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
+const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 exports.planningServiceNotification = {
     //notification
     handleRequestChangeInfoOrder: async ({ req, notificationId, senderId, action, }) => {
@@ -35,9 +36,15 @@ exports.planningServiceNotification = {
                 const rootNotificationId = originalNotif.notificationId;
                 originalSenderId = originalNotif.senderId;
                 //update order
+                const normalizedDeliveryDate = originalNotif.type === requestType_1.RequestType.ORDER_CHANGE_DATE
+                    ? (0, requestType_1.normalizeDeliveryDate)(payload.newDeliveryDate)
+                    : null;
                 if (action === "approved") {
                     if (originalNotif.type === requestType_1.RequestType.ORDER_CHANGE_DATE) {
-                        const [updatedRows] = await order_1.Order.update({ dateRequestShipping: payload.newDeliveryDate }, { where: { orderId: payload.orderId }, transaction });
+                        if (!normalizedDeliveryDate) {
+                            throw appError_1.AppError.BadRequest("Ngày giao hàng mới không hợp lệ", "INVALID_NEW_DELIVERY_DATE");
+                        }
+                        const [updatedRows] = await order_1.Order.update({ dateRequestShipping: dayjs_config_1.dayjsUtc.utc(normalizedDeliveryDate).toDate() }, { where: { orderId: payload.orderId }, transaction });
                         if (updatedRows === 0) {
                             throw appError_1.AppError.NotFound("Không tìm thấy đơn hàng để cập nhật", "ORDER_NOT_FOUND");
                         }
@@ -91,7 +98,7 @@ exports.planningServiceNotification = {
                             payload: {
                                 notificationId: rootNotificationId,
                                 orderId: payload.orderId,
-                                newDeliveryDate: payload.newDeliveryDate,
+                                newDeliveryDate: normalizedDeliveryDate ?? payload.newDeliveryDate,
                                 reason: payload.reason,
                                 action: requestType_1.RequestAction.RESPONSE,
                             },

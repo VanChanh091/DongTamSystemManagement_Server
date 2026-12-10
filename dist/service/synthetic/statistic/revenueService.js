@@ -365,39 +365,29 @@ exports.statisticRevenueService = {
                 const startDate = `${fromYear}-01-01 00:00:00`;
                 const endDate = `${toYear}-12-31 23:59:59`;
                 const [rawRecords, unpaidOutbounds] = await Promise.all([
-                    synthetic_reportRepository_1.syntheticReportRepository.getRawOutboundMultiYear({
+                    synthetic_reportRepository_1.syntheticReportRepository.getAggregatedOutboundMultiYear({
                         startDate,
                         endDate,
                         userId: effectiveUserId,
                     }),
-                    debtRepository_1.debtRepository.findOutboundUnpaid({
+                    debtRepository_1.debtRepository.sumOutboundUnpaidByCustomer({
                         userId: effectiveUserId ?? undefined,
                     }),
                 ]);
-                // Gom nhóm dư nợ theo từng customerId
-                const debtMap = new Map();
-                for (const pxk of unpaidOutbounds) {
-                    const custId = String(pxk.customerId);
-                    const remaining = (0, revenueHelper_1.roundInt)(pxk.remainingAmount);
-                    debtMap.set(custId, (debtMap.get(custId) || 0) + remaining);
-                }
+                const debtMap = new Map(unpaidOutbounds.map((pxk) => [String(pxk.customerId), Number(pxk.totalDebt) || 0]));
                 // Danh sách các năm cần render: [fromYear, ..., toYear]
                 const yearsList = [];
                 for (let y = fromYear; y <= toYear; y++)
                     yearsList.push(y);
                 const customerMap = new Map();
-                // Gom số thô doanh số vào Map
+                // Gom số doanh số đã aggregate vào Map
                 for (const record of rawRecords) {
-                    const customer = record.Customer;
-                    if (!customer?.customerId)
+                    if (!record.customerId)
                         continue;
-                    const custId = String(customer.customerId);
-                    const vnDate = (0, revenueHelper_1.toVNDate)(record.dateOutbound, VN_TIMEZONE_OFFSET_MS);
-                    if (!vnDate)
-                        continue;
-                    const reportYear = vnDate.getUTCFullYear();
-                    const reportMonth = vnDate.getUTCMonth() + 1;
-                    const amount = Number(record.totalPriceOrder) || 0;
+                    const custId = String(record.customerId);
+                    const reportYear = Number(record.reportYear);
+                    const reportMonth = Number(record.reportMonth);
+                    const amount = Number(record.totalAmount) || 0;
                     if (!yearsList.includes(reportYear))
                         continue;
                     if (!customerMap.has(custId)) {
@@ -406,7 +396,7 @@ exports.statisticRevenueService = {
                             initialYears[y] = (0, revenueHelper_1.createEmptyYear)();
                         customerMap.set(custId, {
                             customerId: custId,
-                            customerName: customer.customerName,
+                            customerName: record.customerName,
                             currentDebt: 0,
                             years: initialYears,
                             grandTotal: 0,
@@ -415,40 +405,32 @@ exports.statisticRevenueService = {
                     const customerRow = customerMap.get(custId);
                     customerRow.years[reportYear].months[reportMonth] += amount;
                 }
-                // Gán dư nợ, làm tròn từng tháng và tính tổng cho từng khách
+                const summaryYears = {};
+                for (const y of yearsList)
+                    summaryYears[y] = (0, revenueHelper_1.createEmptyYear)();
+                let summaryGrandTotal = 0;
+                let totalCurrentDebt = 0;
+                // Gán dư nợ, làm tròn từng tháng và tính tổng cho từng khách + tổng footer trong 1 lượt
                 const allDetails = Array.from(customerMap.values()).map((customer) => {
                     let customerGrandTotal = 0;
                     customer.currentDebt = (0, revenueHelper_1.roundInt)(debtMap.get(customer.customerId) || 0);
+                    totalCurrentDebt += customer.currentDebt;
                     for (const y of yearsList) {
                         let yearTotal = 0;
                         for (let m = 1; m <= 12; m++) {
                             const roundedVal = (0, revenueHelper_1.roundInt)(customer.years[y].months[m]);
                             customer.years[y].months[m] = roundedVal;
                             yearTotal += roundedVal;
+                            summaryYears[y].months[m] += roundedVal;
                         }
                         customer.years[y].yearTotal = yearTotal;
+                        summaryYears[y].yearTotal += yearTotal;
                         customerGrandTotal += yearTotal;
                     }
                     customer.grandTotal = customerGrandTotal;
+                    summaryGrandTotal += customerGrandTotal;
                     return customer;
                 });
-                // Khởi tạo và tính toán Footer chân trang từ allDetails đã làm tròn
-                const summaryYears = {};
-                for (const y of yearsList)
-                    summaryYears[y] = (0, revenueHelper_1.createEmptyYear)();
-                let summaryGrandTotal = 0;
-                for (const y of yearsList) {
-                    let yearSum = 0;
-                    for (let m = 1; m <= 12; m++) {
-                        const monthSum = allDetails.reduce((sum, c) => sum + c.years[y].months[m], 0);
-                        summaryYears[y].months[m] = monthSum;
-                        yearSum += monthSum;
-                    }
-                    summaryYears[y].yearTotal = yearSum;
-                    summaryGrandTotal += yearSum;
-                }
-                // Tổng nợ của các khách hàng có phát sinh doanh số trong danh sách
-                const totalCurrentDebt = allDetails.reduce((sum, c) => sum + c.currentDebt, 0);
                 allDetails.sort((a, b) => b.grandTotal - a.grandTotal);
                 fullReportData = {
                     summary: { years: summaryYears, grandTotal: summaryGrandTotal, totalCurrentDebt },

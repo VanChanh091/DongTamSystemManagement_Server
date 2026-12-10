@@ -125,6 +125,7 @@ exports.CacheKey = {
             //production report
             report_production: (startDate, endDate) => `report:v2:production:${startDate}-${endDate}`,
             report_production_compare: (year, target, filterKey) => `report:v3:prod_compare:${year}:${target}:${filterKey || "all"}`,
+            prod_entity: (year, target) => `report:pe:${year}:${target}`,
         },
         actionPlan: {
             yearly: (year) => `actionPlan:yearly:${year}`,

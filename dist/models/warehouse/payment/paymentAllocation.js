@@ -14,6 +14,12 @@ function initPaymentAllocationModel(sequelize) {
         allocationId: { type: sequelize_1.DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
         amountAllocation: { type: sequelize_1.DataTypes.DOUBLE, allowNull: false },
         paymentMethod: { type: sequelize_1.DataTypes.STRING, allowNull: false, defaultValue: "MANUAL" },
+        allocatedAt: {
+            type: sequelize_1.DataTypes.DATE,
+            // allowNull: false,
+            defaultValue: sequelize_1.DataTypes.NOW,
+            comment: "Thời điểm phân bổ thanh toán thực tế",
+        },
         //FK
         outboundId: { type: sequelize_1.DataTypes.INTEGER, allowNull: false },
         requestId: { type: sequelize_1.DataTypes.INTEGER },
@@ -22,7 +28,12 @@ function initPaymentAllocationModel(sequelize) {
         sequelize,
         tableName: "payment_allocations",
         timestamps: true,
-        indexes: [{ fields: ["outboundId"] }, { fields: ["requestId"] }],
+        indexes: [
+            { fields: ["outboundId"] },
+            { fields: ["requestId"] },
+            { fields: ["allocatedAt"] },
+            { name: "idx_payment_alloc_outbound_allocated", fields: ["outboundId", "allocatedAt"] },
+        ],
     });
     return PaymentAllocation;
 }

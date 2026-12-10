@@ -20,6 +20,8 @@ exports.deliveryRepository = {
     buildPlanningEstimateOptions: ({ whereCondition, userId, all = "false", dayStart, isSearch, }) => {
         const queryOptions = {
             where: whereCondition,
+            raw: true,
+            nest: true,
             attributes: [
                 "planningId",
                 "dayStart",
@@ -75,18 +77,6 @@ exports.deliveryRepository = {
                     model: planningBox_1.PlanningBox,
                     required: false,
                     attributes: ["planningBoxId"],
-                    include: [
-                        {
-                            model: planningBoxMachineTime_1.PlanningBoxTime,
-                            as: "boxTimes",
-                            attributes: ["timeRunning", "dayStart", "qtyProduced", "machine"],
-                            separate: true,
-                            where: {
-                                dayStart: { [sequelize_1.Op.lte]: dayStart },
-                                timeRunning: { [sequelize_1.Op.ne]: null },
-                            },
-                        },
-                    ],
                 },
             ],
         };
@@ -99,21 +89,22 @@ exports.deliveryRepository = {
         }
         return queryOptions;
     },
-    getPlanningEstimateTime: ({ dayStart, userId, all, }) => {
-        return planningPaper_1.PlanningPaper.findAll(exports.deliveryRepository.buildPlanningEstimateOptions({
+    getPlanningEstimateTime: async ({ dayStart, userId, all, }) => {
+        const plannings = await planningPaper_1.PlanningPaper.findAll(exports.deliveryRepository.buildPlanningEstimateOptions({
             whereCondition: {
                 dayStart: { [sequelize_1.Op.lte]: dayStart },
                 status: { [sequelize_1.Op.notIn]: ["stop", "cancel"] },
-                deliveryPlanned: { [sequelize_1.Op.ne]: "delivered" },
+                deliveryPlanned: { [sequelize_1.Op.in]: ["none", "pending", "planned"] },
             },
             userId,
             all,
             dayStart,
             isSearch: false,
         }));
+        return attachBoxTimesRaw(plannings, dayStart);
     },
     getPlanningEstimateByField: async ({ planningIds, dayStart, all, }) => {
-        return await planningPaper_1.PlanningPaper.findAll(exports.deliveryRepository.buildPlanningEstimateOptions({
+        const plannings = await planningPaper_1.PlanningPaper.findAll(exports.deliveryRepository.buildPlanningEstimateOptions({
             whereCondition: {
                 planningId: { [sequelize_1.Op.in]: planningIds },
                 dayStart: { [sequelize_1.Op.lte]: dayStart },
@@ -122,6 +113,7 @@ exports.deliveryRepository = {
             all,
             isSearch: true,
         }));
+        return attachBoxTimesRaw(plannings, dayStart);
     },
     getPaperWaitingRegister: async (planningId, transaction) => {
         return await planningPaper_1.PlanningPaper.findOne({
@@ -301,6 +293,8 @@ exports.deliveryRepository = {
     buildMeiliDeliveryRequestOptions: ({ whereCondition, transaction, }) => {
         const queryOptions = {
             where: whereCondition,
+            raw: true,
+            nest: true,
             attributes: ["requestId", "status"],
             include: [
                 {
@@ -517,5 +511,48 @@ exports.deliveryRepository = {
         });
     },
     //end auto complete
+};
+const attachBoxTimesRaw = async (plannings, dayStart) => {
+    const boxIds = [];
+    for (const p of plannings) {
+        p.hasBox = Boolean(p.hasBox);
+        if (p.Order) {
+            p.Order.isBox = Boolean(p.Order.isBox);
+            if (p.Order.Inventory?.inventoryId == null) {
+                p.Order.Inventory = null;
+            }
+        }
+        if (p.PlanningBox?.planningBoxId == null) {
+            p.PlanningBox = null;
+        }
+        else {
+            boxIds.push(p.PlanningBox.planningBoxId);
+        }
+    }
+    if (boxIds.length === 0)
+        return plannings;
+    const boxTimes = await planningBoxMachineTime_1.PlanningBoxTime.findAll({
+        where: {
+            planningBoxId: { [sequelize_1.Op.in]: boxIds },
+            dayStart: { [sequelize_1.Op.lte]: dayStart },
+            timeRunning: { [sequelize_1.Op.ne]: null },
+        },
+        attributes: ["planningBoxId", "timeRunning", "dayStart", "qtyProduced", "machine"],
+        raw: true,
+    });
+    const boxTimeMap = new Map();
+    for (const bt of boxTimes) {
+        const list = boxTimeMap.get(bt.planningBoxId);
+        if (list)
+            list.push(bt);
+        else
+            boxTimeMap.set(bt.planningBoxId, [bt]);
+    }
+    for (const p of plannings) {
+        if (p.PlanningBox) {
+            p.PlanningBox.boxTimes = boxTimeMap.get(p.PlanningBox.planningBoxId) ?? [];
+        }
+    }
+    return plannings;
 };
 //# sourceMappingURL=deliveryRepository.js.map

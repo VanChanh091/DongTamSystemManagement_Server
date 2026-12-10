@@ -1,0 +1,164 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const globals_1 = require("@jest/globals");
+globals_1.jest.mock("../assets/configs/connect/redis.connect", () => ({
+    __esModule: true,
+    default: {},
+    safeRedis: { get: globals_1.jest.fn(), set: globals_1.jest.fn(), del: globals_1.jest.fn() },
+}));
+globals_1.jest.mock("../assets/configs/connect/meilisearch.connect", () => ({ meiliClient: { index: globals_1.jest.fn() } }));
+globals_1.jest.mock("../utils/helper/transactionHelper", () => ({
+    runInTransaction: globals_1.jest.fn(async (cb) => cb({ LOCK: { UPDATE: "UPDATE" } })),
+}));
+globals_1.jest.mock("../utils/helper/cache/cacheManager", () => ({ CacheManager: { check: globals_1.jest.fn(), clear: globals_1.jest.fn() } }));
+globals_1.jest.mock("../service/system/meiliService", () => ({ meiliService: { syncOrUpdateMeiliData: globals_1.jest.fn(), deleteMeiliData: globals_1.jest.fn() } }));
+globals_1.jest.mock("../service/inventory/inventoryLogService", () => ({ inventoryLogService: { followInventoryChange: globals_1.jest.fn() } }));
+globals_1.jest.mock("../models/order/order", () => ({ Order: { findAll: globals_1.jest.fn(), update: globals_1.jest.fn() } }));
+globals_1.jest.mock("../models/product/product", () => ({ Product: {} }));
+globals_1.jest.mock("../models/planning/planningPaper", () => ({ PlanningPaper: { findAll: globals_1.jest.fn(), update: globals_1.jest.fn() } }));
+globals_1.jest.mock("../models/warehouse/inventory/inventory", () => ({ Inventory: { findAll: globals_1.jest.fn(), bulkCreate: globals_1.jest.fn() } }));
+globals_1.jest.mock("../models/admin/criteriaCheck/criteriaPaperCheck", () => ({ CriteriaPaperCheck: { findAll: globals_1.jest.fn() } }));
+globals_1.jest.mock("../repository/synthetic/syntheticRepository", () => ({
+    syntheticRepository: {
+        getAllOrderByStatus: globals_1.jest.fn(),
+        getPlanningBoxDetail: globals_1.jest.fn(),
+        getAllSyntheticPlanning: globals_1.jest.fn(),
+        getSyntheticPlanningDetail: globals_1.jest.fn(),
+    },
+}));
+globals_1.jest.mock("../repository/synthetic/synthetic.reportRepository", () => ({
+    syntheticReportRepository: {
+        getDailyOutboundRevenue: globals_1.jest.fn(),
+        getDailyApprovedOrders: globals_1.jest.fn(),
+        getDailyPaperProduction: globals_1.jest.fn(),
+        getDailyBoxProductionInbound: globals_1.jest.fn(),
+        getDailyProductionOutbound: globals_1.jest.fn(),
+        getAggregatedOutboundMultiYear: globals_1.jest.fn(),
+        getEmployeeErrorProduction: globals_1.jest.fn(),
+        getQcInspectionPaper: globals_1.jest.fn(),
+        getQcInspectionBox: globals_1.jest.fn(),
+        getReportPlanningPaper: globals_1.jest.fn(),
+        getReportPlanningBox: globals_1.jest.fn(),
+        getPaperRequirement: globals_1.jest.fn(),
+    },
+}));
+globals_1.jest.mock("../repository/synthetic/productionReportRepository", () => ({
+    productionReportRepository: {
+        getProductionReportPapers: globals_1.jest.fn(),
+        getReportPapersByDayRange: globals_1.jest.fn(),
+        getPaperRequirementsByPlanningIds: globals_1.jest.fn(),
+        getScrapDataByDayRange: globals_1.jest.fn(),
+        getQcErrorsByDayRange: globals_1.jest.fn(),
+        getDayPlanningsByDayRange: globals_1.jest.fn(),
+        getProductionYearlyRaw: globals_1.jest.fn(),
+    },
+}));
+globals_1.jest.mock("../repository/debt/debtRepository", () => ({ debtRepository: { sumOutboundUnpaidByCustomer: globals_1.jest.fn(async () => []) } }));
+globals_1.jest.mock("../repository/orderRepository", () => ({ orderRepository: { syncOrdersForMeili: globals_1.jest.fn(async () => []) } }));
+globals_1.jest.mock("../repository/planning/planningPaperRepository", () => ({ planningPaperRepository: { syncAllPaperToMeili: globals_1.jest.fn(async () => []) } }));
+const redis_connect_1 = require("../assets/configs/connect/redis.connect");
+const cacheManager_1 = require("../utils/helper/cache/cacheManager");
+const order_1 = require("../models/order/order");
+const planningPaper_1 = require("../models/planning/planningPaper");
+const inventory_1 = require("../models/warehouse/inventory/inventory");
+const criteriaPaperCheck_1 = require("../models/admin/criteriaCheck/criteriaPaperCheck");
+const syntheticRepository_1 = require("../repository/synthetic/syntheticRepository");
+const synthetic_reportRepository_1 = require("../repository/synthetic/synthetic.reportRepository");
+const productionReportRepository_1 = require("../repository/synthetic/productionReportRepository");
+const inventoryLogService_1 = require("../service/inventory/inventoryLogService");
+const synthetic_orderService_1 = require("../service/synthetic/synthetic.orderService");
+const synthetic_planningService_1 = require("../service/synthetic/synthetic.planningService");
+const revenueService_1 = require("../service/synthetic/statistic/revenueService");
+const revenueHelper_1 = require("../utils/helper/modelHelper/revenueHelper");
+const productionReportService_1 = require("../service/synthetic/statistic/productionReportService");
+const productionReportHelper_1 = require("../utils/helper/modelHelper/productionReportHelper");
+const errProductionService_1 = require("../service/synthetic/statistic/errProductionService");
+(0, globals_1.describe)("syntheticOrderService & syntheticPlanningService", () => {
+    (0, globals_1.beforeEach)(() => {
+        globals_1.jest.clearAllMocks();
+        globals_1.jest.mocked(cacheManager_1.CacheManager.check).mockResolvedValue({ isChanged: false });
+        globals_1.jest.mocked(redis_connect_1.safeRedis.get).mockResolvedValue(null);
+    });
+    (0, globals_1.it)("getAllOrderByStatus bỏ qua cache với trạng thái biến động 'accept'/'planning'", async () => {
+        globals_1.jest.mocked(syntheticRepository_1.syntheticRepository.getAllOrderByStatus).mockResolvedValueOnce({ rows: [], count: 0 });
+        await synthetic_orderService_1.syntheticOrderService.getAllOrderByStatus({ page: 1, pageSize: 20, status: "accept" });
+        (0, globals_1.expect)(cacheManager_1.CacheManager.check).not.toHaveBeenCalled();
+        globals_1.jest.mocked(syntheticRepository_1.syntheticRepository.getAllOrderByStatus).mockResolvedValueOnce({ rows: [], count: 0 });
+        await synthetic_orderService_1.syntheticOrderService.getAllOrderByStatus({ page: 1, pageSize: 20, status: "completed" });
+        (0, globals_1.expect)(cacheManager_1.CacheManager.check).toHaveBeenCalled();
+    });
+    (0, globals_1.it)("completeOrder kiểm tra 404, chưa xếp kế hoạch (400), qtyProduced = 0 (400), miễn trừ Phí Khác & reset tồn âm", async () => {
+        globals_1.jest.mocked(order_1.Order.findAll).mockResolvedValueOnce([]);
+        await (0, globals_1.expect)(synthetic_orderService_1.syntheticOrderService.completeOrder(["DH1"])).rejects.toMatchObject({ statusCode: 404, errorCode: "ORDERS_NOT_FOUND" });
+        globals_1.jest.mocked(order_1.Order.findAll).mockResolvedValueOnce([{ orderId: "DH1", status: "accept", quantityManufacture: 100, Product: { typeProduct: "Thùng" } }]);
+        await (0, globals_1.expect)(synthetic_orderService_1.syntheticOrderService.completeOrder(["DH1"])).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_ORDER_STATUS" });
+        globals_1.jest.mocked(order_1.Order.findAll).mockResolvedValueOnce([{ orderId: "DH1", status: "planning", quantityManufacture: 100, Product: { typeProduct: "Thùng" } }]);
+        globals_1.jest.mocked(planningPaper_1.PlanningPaper.findAll).mockResolvedValueOnce([{ planningId: 1, qtyProduced: 0, Order: { quantityManufacture: 100 } }]);
+        await (0, globals_1.expect)(synthetic_orderService_1.syntheticOrderService.completeOrder(["DH1"])).rejects.toMatchObject({ statusCode: 400, errorCode: "ZERO_QTY_PRODUCED" });
+        globals_1.jest.mocked(order_1.Order.findAll).mockResolvedValueOnce([
+            { orderId: "DH1", status: "planning", quantityManufacture: 100, Product: { typeProduct: "Thùng" } },
+            { orderId: "DH_FEE", status: "accept", quantityManufacture: 1, Product: { typeProduct: "Phí Khác" } },
+        ]);
+        globals_1.jest.mocked(planningPaper_1.PlanningPaper.findAll).mockResolvedValueOnce([{ planningId: 1, qtyProduced: 100, Order: { quantityManufacture: 100 } }]);
+        globals_1.jest.mocked(inventory_1.Inventory.findAll).mockResolvedValueOnce([{ inventoryId: 9, orderId: "DH1", qtyInventory: -5, qtyVariance: 0 }]);
+        await synthetic_orderService_1.syntheticOrderService.completeOrder(["DH1", "DH_FEE"]);
+        (0, globals_1.expect)(inventory_1.Inventory.bulkCreate).toHaveBeenCalledWith([globals_1.expect.objectContaining({ inventoryId: 9, qtyInventory: 0, qtyVariance: -5 })], globals_1.expect.any(Object));
+        (0, globals_1.expect)(inventoryLogService_1.inventoryLogService.followInventoryChange).toHaveBeenCalledWith(globals_1.expect.objectContaining({ type: "ADJUSTMENT_OUTBOUND" }));
+    });
+    (0, globals_1.it)("syntheticPlanningService chặn INVALID_FIELD và trả rỗng khi không có PlanningBox", async () => {
+        await (0, globals_1.expect)(synthetic_planningService_1.syntheticPlanningService.getSyntheticPlanningByFields({ field: "bad", keyword: "a", page: 1, pageSize: 10 })).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_FIELD" });
+        globals_1.jest.mocked(syntheticRepository_1.syntheticRepository.getSyntheticPlanningDetail).mockResolvedValueOnce({ planningId: 1, PlanningBox: null });
+        (0, globals_1.expect)((await synthetic_planningService_1.syntheticPlanningService.getSyntheticPlanningDetail(1)).data).toEqual([]);
+    });
+});
+(0, globals_1.describe)("statisticRevenueService, productionReportService & statisticErrProductionService", () => {
+    (0, globals_1.beforeEach)(() => {
+        globals_1.jest.clearAllMocks();
+        globals_1.jest.mocked(redis_connect_1.safeRedis.get).mockResolvedValue(null);
+    });
+    (0, globals_1.it)("revenueHelper.getPaperShiftDate dịch biên 05:59 vs 06:00 và reportEffectiveUserId phân quyền đúng", () => {
+        (0, globals_1.expect)((0, revenueHelper_1.getPaperShiftDate)(new Date("2026-12-10T05:59:00+07:00"))).toBe("2026-12-09");
+        (0, globals_1.expect)((0, revenueHelper_1.getPaperShiftDate)(new Date("2026-12-10T06:00:00+07:00"))).toBe("2026-12-10");
+        (0, globals_1.expect)((0, revenueHelper_1.reportEffectiveUserId)({ userId: 5, role: "user", department: "Sale" })).toBe(5);
+        (0, globals_1.expect)((0, revenueHelper_1.reportEffectiveUserId)({ userId: 5, role: "manager", department: "Production" }, 10)).toBeNull();
+    });
+    (0, globals_1.it)("getMultiYearRevenueReport chặn fromYear > toYear, khoảng > 3 năm và cho phép biên đúng 3 năm", async () => {
+        await (0, globals_1.expect)(revenueService_1.statisticRevenueService.getMultiYearRevenueReport({ fromYear: 2027, toYear: 2026, currentUser: { userId: 1, role: "admin" } })).rejects.toMatchObject({ statusCode: 400 });
+        await (0, globals_1.expect)(revenueService_1.statisticRevenueService.getMultiYearRevenueReport({ fromYear: 2023, toYear: 2026, currentUser: { userId: 1, role: "admin" } })).rejects.toMatchObject({ statusCode: 400 });
+        globals_1.jest.mocked(synthetic_reportRepository_1.syntheticReportRepository.getAggregatedOutboundMultiYear).mockResolvedValueOnce([]);
+        const ok = await revenueService_1.statisticRevenueService.getMultiYearRevenueReport({ fromYear: 2024, toYear: 2026, currentUser: { userId: 1, role: "admin" } });
+        (0, globals_1.expect)(ok.years).toEqual([2024, 2025, 2026]);
+    });
+    (0, globals_1.it)("getMonthlyRevenueReport áp dụng tỉ lệ 80% máy sóng + 20% nhập kho thùng", async () => {
+        globals_1.jest.mocked(synthetic_reportRepository_1.syntheticReportRepository.getDailyApprovedOrders).mockResolvedValueOnce([]);
+        globals_1.jest.mocked(synthetic_reportRepository_1.syntheticReportRepository.getDailyPaperProduction).mockResolvedValueOnce([
+            { dayReport: "2026-12-10T08:00:00+07:00", totalPrice: 10_000_000, qtyProduced: 100, PlanningPaper: { runningPlan: 100, Order: { isBox: true, totalPrice: 10_000_000 } } },
+        ]);
+        globals_1.jest.mocked(synthetic_reportRepository_1.syntheticReportRepository.getDailyBoxProductionInbound).mockResolvedValueOnce([{ dateInbound: "2026-12-10T10:00:00+07:00", totalPrice: 10_000_000 }]);
+        globals_1.jest.mocked(synthetic_reportRepository_1.syntheticReportRepository.getDailyProductionOutbound).mockResolvedValueOnce([]);
+        const res = await revenueService_1.statisticRevenueService.getMonthlyRevenueReport({ year: 2026, month: 12, currentUser: { userId: 1, role: "admin" } });
+        (0, globals_1.expect)(res.summary.totalProduction).toBe(10_000_000);
+    });
+    (0, globals_1.it)("productionReportHelper, productionReportService & statisticErrProductionService (Ca 1/Ca 2 & bẫy chia 0)", async () => {
+        (0, globals_1.expect)((0, productionReportHelper_1.calculateEarnedMinutes)({ reportQty: 0, runningPlan: 100, plannedDuration: 60 })).toBe(0);
+        const row = (0, productionReportHelper_1.finalizeReportRow)((0, productionReportHelper_1.createReportAccumulator)("Máy 1800"), 0, 0);
+        (0, globals_1.expect)(row.scrapRate).toBe(0);
+        (0, globals_1.expect)(row.qcErrorPerTon).toBe(0);
+        globals_1.jest.mocked(productionReportRepository_1.productionReportRepository.getProductionReportPapers).mockResolvedValueOnce([]);
+        (0, globals_1.expect)((await productionReportService_1.productionReportService.getReportProduction({ startDate: "2026-12-10" })).data).toEqual({ machines: [], workers: [] });
+        (0, globals_1.expect)(redis_connect_1.safeRedis.set).not.toHaveBeenCalled();
+        (0, globals_1.expect)((0, errProductionService_1.calculateMetric)(5, 0)).toEqual({ errorCount: 5, tonnage: 0, errorRate: 0 });
+        (0, globals_1.expect)((0, errProductionService_1.calculateMetric)(2, 4)).toEqual({ errorCount: 2, tonnage: 4, errorRate: 50 });
+        globals_1.jest.mocked(synthetic_reportRepository_1.syntheticReportRepository.getEmployeeErrorProduction).mockResolvedValueOnce(null);
+        const notFoundEmp = await errProductionService_1.statisticErrProductionService.getMonthlyErrorReport({
+            year: 2026,
+            month: 12,
+            type: "paper",
+            employeeId: 999,
+            currentUser: { userId: 1, role: "admin", fullName: "Admin" },
+        });
+        (0, globals_1.expect)(notFoundEmp.data).toEqual([]);
+        globals_1.jest.mocked(criteriaPaperCheck_1.CriteriaPaperCheck.findAll).mockResolvedValueOnce([]);
+    });
+});
+//# sourceMappingURL=synthetic.test.js.map

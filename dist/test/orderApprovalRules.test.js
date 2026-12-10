@@ -395,8 +395,8 @@ const makeOrder = ({ orderId = "100/26/12/D001", customerId = "KH00000001", tota
             (0, globals_1.expect)(item2.code).toBe("DEBT_LIMIT_EXCEEDED");
             (0, globals_1.expect)(item2.metrics.debtToCheck).toBe(115_000_000);
         });
-        (0, globals_1.it)("chặn ở biên vượt +1đ và ưu tiên DEBT_LIMIT_EXCEEDED trước EXCEED_MANAGER_APPROVAL_LIMIT", async () => {
-            // debtLimit = 100tr (> 50tr ngưỡng QLKD), tổng nợ = 100,000,001 (> 100tr)
+        (0, globals_1.it)("chặn ở biên vượt +1đ (DEBT_LIMIT_EXCEEDED)", async () => {
+            // debtLimit = 100tr, tổng nợ = 100,000,001 (> 100tr)
             mockedDebtRepo.getCustomerCurrentDebt.mockResolvedValue(80_000_000);
             mockedDebtRepo.getCustomerPendingOutboundDebt.mockResolvedValue(0);
             const res = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
@@ -415,60 +415,26 @@ const makeOrder = ({ orderId = "100/26/12/D001", customerId = "KH00000001", tota
             (0, globals_1.expect)(res.metrics.debtToCheck).toBe(100_000_001);
         });
     });
-    (0, globals_1.describe)("Ưu tiên 6: Quyền hạn QLKD (EXCEED_MANAGER_APPROVAL_LIMIT) & Case hợp lệ", () => {
-        (0, globals_1.it)("kiểm tra biên paymentTermDays (3 vs 4) và biên debtLimit (50tr vs 50tr + 1đ)", async () => {
-            const term3Pass = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+    (0, globals_1.describe)("Ưu tiên 6: Case hợp lệ (không còn giới hạn quyền hạn QLKD khi duyệt đơn)", () => {
+        (0, globals_1.it)("cho phép duyệt đơn khi paymentTermDays > 3 hoặc debtLimit > 50tr nếu trong hạn mức nợ", async () => {
+            const res = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
                 order: makeOrder({
                     totalPriceVAT: 20_000_000,
                     payment: {
                         hasCredit: true,
                         paymentType: "weekly",
                         closingDays: [1],
-                        paymentTermDays: 3,
-                        debtLimit: 50_000_000,
+                        paymentTermDays: 10,
+                        debtLimit: 100_000_000,
                     },
                 }),
             });
-            (0, globals_1.expect)(term3Pass.allowed).toBe(true);
-            const term4Fail = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
-                order: makeOrder({
-                    totalPriceVAT: 20_000_000,
-                    payment: {
-                        hasCredit: true,
-                        paymentType: "weekly",
-                        closingDays: [1],
-                        paymentTermDays: 4,
-                        debtLimit: 50_000_000,
-                    },
-                }),
-            });
-            (0, globals_1.expect)(term4Fail).toMatchObject({
-                allowed: false,
-                code: "EXCEED_MANAGER_APPROVAL_LIMIT",
-                httpStatus: 403,
-            });
-            const limitPlus1Fail = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
-                order: makeOrder({
-                    totalPriceVAT: 10_000_000,
-                    payment: {
-                        hasCredit: true,
-                        paymentType: "weekly",
-                        closingDays: [1],
-                        paymentTermDays: 3,
-                        debtLimit: 50_000_001,
-                    },
-                }),
-            });
-            (0, globals_1.expect)(limitPlus1Fail).toMatchObject({
-                allowed: false,
-                code: "EXCEED_MANAGER_APPROVAL_LIMIT",
-                httpStatus: 403,
-            });
+            (0, globals_1.expect)(res.allowed).toBe(true);
         });
-        (0, globals_1.it)("khi debtLimit == 0 (không giới hạn HM), kiểm tra orderPrice ở biên 50tr vs 50tr + 1đ", async () => {
-            const passAt50M = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+        (0, globals_1.it)("khi debtLimit == 0 (không giới hạn HM), cho phép duyệt đơn kể cả orderPrice > 50tr", async () => {
+            const res = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
                 order: makeOrder({
-                    totalPriceVAT: 50_000_000,
+                    totalPriceVAT: 80_000_000,
                     payment: {
                         hasCredit: true,
                         paymentType: "daily",
@@ -477,23 +443,7 @@ const makeOrder = ({ orderId = "100/26/12/D001", customerId = "KH00000001", tota
                     },
                 }),
             });
-            (0, globals_1.expect)(passAt50M.allowed).toBe(true);
-            const failAt50MPlus1 = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
-                order: makeOrder({
-                    totalPriceVAT: 50_000_001,
-                    payment: {
-                        hasCredit: true,
-                        paymentType: "daily",
-                        paymentTermDays: 0,
-                        debtLimit: 0,
-                    },
-                }),
-            });
-            (0, globals_1.expect)(failAt50MPlus1).toMatchObject({
-                allowed: false,
-                code: "EXCEED_MANAGER_APPROVAL_LIMIT",
-                httpStatus: 403,
-            });
+            (0, globals_1.expect)(res.allowed).toBe(true);
         });
     });
 });

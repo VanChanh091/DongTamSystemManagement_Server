@@ -54,6 +54,7 @@ const customerPayment_1 = require("../../models/customer/customerPayment");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const labelFields_1 = require("../../assets/labelFields");
 const adminRepository_1 = require("../../repository/admin/adminRepository");
+const notificationRepository_1 = require("../../repository/notificationRepository");
 const notification_1 = require("../../models/notification/notification");
 const crud_helper_repository_1 = require("../../repository/helper/crud.helper.repository");
 const telegramSendAlert_1 = require("../../utils/telegram/telegramSendAlert");
@@ -456,10 +457,7 @@ exports.adminService = {
                 await foundOrder.update({ isEscalated: true }, { transaction });
                 return foundOrder;
             });
-            const admins = await user_1.User.findAll({
-                where: { role: "admin" },
-                attributes: ["userId", "department"],
-            });
+            const admins = await notificationRepository_1.notificationRepository.findAdminReceivers();
             if (admins.length > 0) {
                 const config = requestType_1.REQUEST_CONFIG[requestType_1.RequestType.ORDER_ESCALATE_ADMIN];
                 const newNotif = await notification_1.NotificationModel.create({
