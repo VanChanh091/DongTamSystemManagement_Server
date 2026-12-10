@@ -1,3 +1,20 @@
+import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
+
+/**
+ * Chuẩn hóa ngày giao hàng về chuỗi "YYYY-MM-DD" theo múi giờ VN (VN_TZ) bằng dayjsUtc.
+ * - Chuỗi có offset/Z (vd "...Z"): parse UTC/offset rồi đổi sang VN_TZ.
+ * - Chuỗi không có offset (vd "YYYY-MM-DD" hoặc "YYYY-MM-DDTHH:mm:ss.000"): parse trực tiếp theo VN_TZ.
+ */
+export const normalizeDeliveryDate = (value: unknown): string | null => {
+  if (!value) return null;
+  const raw = String(value).trim();
+  if (!raw) return null;
+
+  const hasTimezone = /(Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+  const parsed = hasTimezone ? dayjsUtc(raw).tz(VN_TZ) : dayjsUtc.tz(raw, VN_TZ);
+  return parsed.isValid() ? parsed.format("YYYY-MM-DD") : null;
+};
+
 export enum RequestType {
   // order
   ORDER_CHANGE_DATE = "ORDER_CHANGE_DATE",

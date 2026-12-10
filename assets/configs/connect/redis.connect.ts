@@ -15,7 +15,7 @@ const baseHostPort = {
 
 const defaultRetryStrategy = (times: number) => Math.min(times * 500, 10000);
 
-// 1. Config cho API Cache & OTP: FAIL-FAST, tuyệt đối không treo HTTP request
+// Config cho API Cache & OTP: FAIL-FAST, tuyệt đối không treo HTTP request
 export const redisCacheConfig: RedisOptions = {
   ...baseHostPort,
   keepAlive: 5000, // Gửi TCP keepalive probe mỗi 5 giây
@@ -27,7 +27,7 @@ export const redisCacheConfig: RedisOptions = {
   retryStrategy: defaultRetryStrategy,
 };
 
-// 2. Config cho Socket.IO Redis Adapter (pub/sub): giữ enableOfflineQueue: true
+// Config cho Socket.IO Redis Adapter (pub/sub): giữ enableOfflineQueue: true
 // vì @socket.io/redis-adapter gọi pubClient.publish() không await/catch
 export const redisPubSubConfig: RedisOptions = {
   ...baseHostPort,
@@ -39,7 +39,7 @@ export const redisPubSubConfig: RedisOptions = {
   retryStrategy: defaultRetryStrategy,
 };
 
-// 3. Config cho BullMQ Queue (producer từ HTTP API): fail-fast nếu Redis mất kết nối
+// Config cho BullMQ Queue (producer từ HTTP API): fail-fast nếu Redis mất kết nối
 export const bullmqQueueConfig: RedisOptions = {
   ...baseHostPort,
   keepAlive: 5000,
@@ -51,7 +51,7 @@ export const bullmqQueueConfig: RedisOptions = {
   retryStrategy: defaultRetryStrategy,
 };
 
-// 4. Config cho BullMQ Worker (background consumer): chờ tự động kết nối lại
+// Config cho BullMQ Worker: chờ tự động kết nối lại
 export const bullmqWorkerConfig: RedisOptions = {
   ...baseHostPort,
   keepAlive: 5000,
@@ -82,10 +82,10 @@ function handleClientReady(name: string) {
   // Khi cả 3 client đều đã sẵn sàng thì mới log 1 dòng duy nhất
   if (connectedClients.size === 3) {
     if (isRedisDown) {
-      console.log(`[${getTimestamp()}] ✅ Redis đã kết nối lại thành công! (Cache, Pub, Sub)`);
+      console.log(`✅ Redis đã kết nối lại thành công! (Cache, Pub, Sub) [${getTimestamp()}]`);
       isRedisDown = false;
     } else {
-      console.log(`[${getTimestamp()}] ✅ Redis connected! (Cache, Pub, Sub)`);
+      console.log(`✅ Redis connected! (Cache, Pub, Sub) [${getTimestamp()}]`);
     }
   }
 }

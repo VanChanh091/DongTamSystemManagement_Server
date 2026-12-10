@@ -1,5 +1,6 @@
 import { FindOptions, Op, Transaction } from "sequelize";
 import { Customer } from "../models/customer/customer";
+import { CustomerPayment } from "../models/customer/customerPayment";
 import { Box } from "../models/order/box";
 import { Product } from "../models/product/product";
 import { User } from "../models/user/user";
@@ -115,7 +116,17 @@ export const orderRepository = {
         ],
       },
       include: [
-        { model: Customer, attributes: ["customerName"] },
+        {
+          model: Customer,
+          attributes: ["customerId", "customerName", "companyName"],
+          include: [
+            {
+              model: CustomerPayment,
+              as: "payment",
+              attributes: { exclude: ["createdAt", "updatedAt"] },
+            },
+          ],
+        },
         { model: Product, attributes: ["maKhuon"] },
         {
           model: Box,

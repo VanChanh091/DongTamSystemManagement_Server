@@ -10,6 +10,7 @@ import { meiliService } from "./system/meiliService";
 import { OrderImage } from "../models/order/orderImage";
 import { CacheKey } from "../utils/helper/cache/cacheKey";
 import { orderRepository } from "../repository/orderRepository";
+import { debtRepository } from "../repository/debt/debtRepository";
 import { safeRedis } from "../assets/configs/connect/redis.connect";
 import { CacheManager } from "../utils/helper/cache/cacheManager";
 import { runInTransaction } from "../utils/helper/transactionHelper";
@@ -240,7 +241,34 @@ export const orderService = {
         throw AppError.NotFound("OrderId not found", "ORDER_ID_NOT_FOUND");
       }
 
-      return { message: "Get orderId autocomplete successfully", data };
+      const customerId = data.customerId;
+      const [currentDebt, pendingOutboundDebt, hasOverdueDebt] = customerId
+        ? await Promise.all([
+            debtRepository.getCustomerCurrentDebt(customerId),
+            debtRepository.getCustomerPendingOutboundDebt(customerId),
+            debtRepository.hasOverdueOutbound(customerId),
+          ])
+        : [0, 0, false];
+
+      const plainData = {
+        ...data.toJSON(),
+        Customer: data.Customer
+          ? {
+              ...data.Customer.toJSON(),
+              payment: data.Customer.payment
+                ? {
+                    ...data.Customer.payment.toJSON(),
+                    debtCurrent: Math.round(currentDebt),
+                    pendingOutboundDebt,
+                  }
+                : null,
+            }
+          : null,
+        hasOverdueDebt,
+        minDepositRate: getMinDepositRate(),
+      };
+
+      return { message: "Get orderId autocomplete successfully", data: plainData };
     } catch (error) {
       console.error("Error in getOrderAutocomplete:", error);
       if (error instanceof AppError) throw error;

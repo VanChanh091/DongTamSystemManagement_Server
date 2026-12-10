@@ -23,7 +23,7 @@ import { customerColumns, mappingCustomerRow } from "../utils/mapping/customerRo
 import { createDataTable, updateChildTable } from "../utils/helper/modelHelper/orderHelpers";
 import { User } from "../models/user/user";
 import { debtRepository } from "../repository/debt/debtRepository";
-import { validateAndNormalizePaymentConfig } from "../utils/helper/paymentConfigValidator";
+import { getMinDepositRate, validateAndNormalizePaymentConfig } from "../utils/helper/paymentConfigValidator";
 
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { customer } = CacheKey;
@@ -164,23 +164,36 @@ export const customerService = {
       // Sắp xếp lại thứ tự của SQL theo đúng thứ tự của Meilisearch
       const finalData = customerIds
         .map((id) => customers.find((customer) => customer.customerId === id))
-        .filter(Boolean);
+        .filter((customer): customer is Customer => Boolean(customer));
 
-      // Gắn nợ động từ debtRepository
-      const validCustomerIds = finalData.map((c: any) => c.customerId).filter(Boolean);
-      if (validCustomerIds.length > 0) {
-        const debtMap = await debtRepository.getCustomersCurrentDebt(validCustomerIds);
-        for (const cust of finalData) {
-          if (cust && cust.payment) {
-            const currentDebt = debtMap.get(cust.customerId) || 0;
-            (cust.payment as any).setDataValue("debtCurrent", currentDebt);
-          }
-        }
-      }
+      // Gắn nợ động từ debtRepository (giống luồng duyệt đơn)
+      const validCustomerIds = finalData.map((c) => c.customerId).filter(Boolean);
+      const minDepositRate = getMinDepositRate();
+      const [debtMap, pendingOutboundDebtMap, overdueCustomerSet] =
+        validCustomerIds.length > 0
+          ? await Promise.all([
+              debtRepository.getCustomersCurrentDebt(validCustomerIds),
+              debtRepository.getCustomersPendingOutboundDebt(validCustomerIds),
+              debtRepository.getOverdueCustomerIds(validCustomerIds),
+            ])
+          : [new Map<string, number>(), new Map<string, number>(), new Set<string>()];
+
+      const enrichedData = finalData.map((cust) => ({
+        ...cust.toJSON(),
+        payment: cust.payment
+          ? {
+              ...cust.payment.toJSON(),
+              debtCurrent: Math.round(debtMap.get(cust.customerId) ?? 0),
+              pendingOutboundDebt: pendingOutboundDebtMap.get(cust.customerId) ?? 0,
+            }
+          : null,
+        hasOverdueDebt: overdueCustomerSet.has(cust.customerId),
+        minDepositRate,
+      }));
 
       return {
         message: "Get customers from Meilisearch & DB successfully",
-        data: finalData,
+        data: enrichedData,
         totalCustomers: searchResult.totalHits,
         totalPages: searchResult.totalPages,
         currentPage: searchResult.page,

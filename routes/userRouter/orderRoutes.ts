@@ -31,13 +31,13 @@ export const authorizeSaleAccess = ({
 
 //===============================ORDERS=====================================
 router.get("/accept", authenticate, authorizeSaleAccess(), getOrderAcceptted);
-router.get("/pending-reject", authenticate, authorizeSaleAccess(), getOrderPendingAndReject);
 router.get(
-  "/pending-by-customer",
+  "/pending-reject",
   authenticate,
-  authorizeSaleAccess(),
-  getPendingOrdersByCustomer,
+  authorizeSaleAccess({ departments: ["Operation"] }),
+  getOrderPendingAndReject,
 );
+router.get("/pending-by-customer", authenticate, authorizeSaleAccess(), getPendingOrdersByCustomer);
 router.post("/", authenticate, upload.single("orderImage"), authorizeSaleAccess(), addOrder);
 router.put("/", authenticate, upload.single("orderImage"), authorizeSaleAccess(), updateOrder);
 router.delete("/", authenticate, authorizeSaleAccess(), deleteOrder);

@@ -43,7 +43,7 @@ export function initProductModel(sequelize: Sequelize): typeof Product {
   Product.init(
     {
       productId: {
-        type: DataTypes.STRING(14),
+        type: DataTypes.STRING(15),
         allowNull: false,
         primaryKey: true,
       },

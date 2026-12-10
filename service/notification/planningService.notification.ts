@@ -3,11 +3,12 @@ import { User } from "../../models/user/user";
 import { AppError } from "../../utils/appError";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { NotificationModel } from "../../models/notification/notification";
-import { REQUEST_CONFIG, RequestAction, RequestType } from "./requestType";
+import { REQUEST_CONFIG, RequestAction, RequestType, normalizeDeliveryDate } from "./requestType";
 import { UserNotifications } from "../../models/notification/userNotifications";
 import { notificationRepository } from "../../repository/notificationRepository";
 import { Order } from "../../models/order/order";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
+import { dayjsUtc } from "../../assets/configs/dayjs/dayjs.config";
 
 export const planningServiceNotification = {
   //notification
@@ -49,10 +50,22 @@ export const planningServiceNotification = {
         originalSenderId = originalNotif.senderId;
 
         //update order
+        const normalizedDeliveryDate =
+          originalNotif.type === RequestType.ORDER_CHANGE_DATE
+            ? normalizeDeliveryDate(payload.newDeliveryDate)
+            : null;
+
         if (action === "approved") {
           if (originalNotif.type === RequestType.ORDER_CHANGE_DATE) {
+            if (!normalizedDeliveryDate) {
+              throw AppError.BadRequest(
+                "Ngày giao hàng mới không hợp lệ",
+                "INVALID_NEW_DELIVERY_DATE",
+              );
+            }
+
             const [updatedRows] = await Order.update(
-              { dateRequestShipping: payload.newDeliveryDate },
+              { dateRequestShipping: dayjsUtc.utc(normalizedDeliveryDate).toDate() },
               { where: { orderId: payload.orderId }, transaction },
             );
 
@@ -120,7 +133,7 @@ export const planningServiceNotification = {
               payload: {
                 notificationId: rootNotificationId,
                 orderId: payload.orderId,
-                newDeliveryDate: payload.newDeliveryDate,
+                newDeliveryDate: normalizedDeliveryDate ?? payload.newDeliveryDate,
                 reason: payload.reason,
                 action: RequestAction.RESPONSE,
               },

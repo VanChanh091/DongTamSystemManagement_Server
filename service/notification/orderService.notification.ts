@@ -1,6 +1,6 @@
 import { Request } from "express";
 import { User } from "../../models/user/user";
-import { REQUEST_CONFIG, RequestAction } from "./requestType";
+import { REQUEST_CONFIG, RequestAction, normalizeDeliveryDate } from "./requestType";
 import { AppError } from "../../utils/appError";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { notificationRepository } from "../../repository/notificationRepository";
@@ -41,7 +41,11 @@ export const OrderServiceNotification = {
     };
 
     if (requestType === "ORDER_CHANGE_DATE") {
-      payload.newDeliveryDate = newDeliveryDate;
+      const normalizedDate = normalizeDeliveryDate(newDeliveryDate);
+      if (!normalizedDate) {
+        throw AppError.BadRequest("Ngày giao hàng mới không hợp lệ", "INVALID_NEW_DELIVERY_DATE");
+      }
+      payload.newDeliveryDate = normalizedDate;
     }
 
     let createdNotifData: any = null;
