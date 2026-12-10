@@ -1,0 +1,192 @@
+import { jest, describe, it, expect, beforeEach } from "@jest/globals";
+
+jest.mock("../assets/configs/connect/redis.connect", () => ({
+  __esModule: true,
+  default: {},
+  safeRedis: { get: jest.fn(), set: jest.fn(), del: jest.fn() },
+}));
+jest.mock("../assets/configs/connect/meilisearch.connect", () => ({ meiliClient: { index: jest.fn() } }));
+jest.mock("../utils/helper/transactionHelper", () => ({
+  runInTransaction: jest.fn(async (cb: any) => cb({ LOCK: { UPDATE: "UPDATE" } })),
+}));
+jest.mock("../utils/helper/cache/cacheManager", () => ({ CacheManager: { check: jest.fn(), clear: jest.fn() } }));
+jest.mock("../service/system/meiliService", () => ({ meiliService: { syncOrUpdateMeiliData: jest.fn(), deleteMeiliData: jest.fn() } }));
+jest.mock("../service/inventory/inventoryLogService", () => ({ inventoryLogService: { followInventoryChange: jest.fn() } }));
+
+jest.mock("../models/order/order", () => ({ Order: { findAll: jest.fn(), update: jest.fn() } }));
+jest.mock("../models/product/product", () => ({ Product: {} }));
+jest.mock("../models/planning/planningPaper", () => ({ PlanningPaper: { findAll: jest.fn(), update: jest.fn() } }));
+jest.mock("../models/warehouse/inventory/inventory", () => ({ Inventory: { findAll: jest.fn(), bulkCreate: jest.fn() } }));
+jest.mock("../models/admin/criteriaCheck/criteriaPaperCheck", () => ({ CriteriaPaperCheck: { findAll: jest.fn() } }));
+
+jest.mock("../repository/synthetic/syntheticRepository", () => ({
+  syntheticRepository: {
+    getAllOrderByStatus: jest.fn(),
+    getPlanningBoxDetail: jest.fn(),
+    getAllSyntheticPlanning: jest.fn(),
+    getSyntheticPlanningDetail: jest.fn(),
+  },
+}));
+jest.mock("../repository/synthetic/synthetic.reportRepository", () => ({
+  syntheticReportRepository: {
+    getDailyOutboundRevenue: jest.fn(),
+    getDailyApprovedOrders: jest.fn(),
+    getDailyPaperProduction: jest.fn(),
+    getDailyBoxProductionInbound: jest.fn(),
+    getDailyProductionOutbound: jest.fn(),
+    getAggregatedOutboundMultiYear: jest.fn(),
+    getEmployeeErrorProduction: jest.fn(),
+    getQcInspectionPaper: jest.fn(),
+    getQcInspectionBox: jest.fn(),
+    getReportPlanningPaper: jest.fn(),
+    getReportPlanningBox: jest.fn(),
+    getPaperRequirement: jest.fn(),
+  },
+}));
+jest.mock("../repository/synthetic/productionReportRepository", () => ({
+  productionReportRepository: {
+    getProductionReportPapers: jest.fn(),
+    getReportPapersByDayRange: jest.fn(),
+    getPaperRequirementsByPlanningIds: jest.fn(),
+    getScrapDataByDayRange: jest.fn(),
+    getQcErrorsByDayRange: jest.fn(),
+    getDayPlanningsByDayRange: jest.fn(),
+    getProductionYearlyRaw: jest.fn(),
+  },
+}));
+jest.mock("../repository/debt/debtRepository", () => ({ debtRepository: { sumOutboundUnpaidByCustomer: jest.fn(async () => []) } }));
+jest.mock("../repository/orderRepository", () => ({ orderRepository: { syncOrdersForMeili: jest.fn(async () => []) } }));
+jest.mock("../repository/planning/planningPaperRepository", () => ({ planningPaperRepository: { syncAllPaperToMeili: jest.fn(async () => []) } }));
+
+import { safeRedis } from "../assets/configs/connect/redis.connect";
+import { CacheManager } from "../utils/helper/cache/cacheManager";
+import { Order } from "../models/order/order";
+import { PlanningPaper } from "../models/planning/planningPaper";
+import { Inventory } from "../models/warehouse/inventory/inventory";
+import { CriteriaPaperCheck } from "../models/admin/criteriaCheck/criteriaPaperCheck";
+import { syntheticRepository } from "../repository/synthetic/syntheticRepository";
+import { syntheticReportRepository } from "../repository/synthetic/synthetic.reportRepository";
+import { productionReportRepository } from "../repository/synthetic/productionReportRepository";
+import { inventoryLogService } from "../service/inventory/inventoryLogService";
+import { syntheticOrderService } from "../service/synthetic/synthetic.orderService";
+import { syntheticPlanningService } from "../service/synthetic/synthetic.planningService";
+import { statisticRevenueService } from "../service/synthetic/statistic/revenueService";
+import { getPaperShiftDate, reportEffectiveUserId } from "../utils/helper/modelHelper/revenueHelper";
+import { productionReportService } from "../service/synthetic/statistic/productionReportService";
+import { calculateEarnedMinutes, finalizeReportRow, createReportAccumulator } from "../utils/helper/modelHelper/productionReportHelper";
+import { calculateMetric, statisticErrProductionService } from "../service/synthetic/statistic/errProductionService";
+
+describe("syntheticOrderService & syntheticPlanningService", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(CacheManager.check).mockResolvedValue({ isChanged: false } as any);
+    jest.mocked(safeRedis.get).mockResolvedValue(null);
+  });
+
+  it("getAllOrderByStatus bỏ qua cache với trạng thái biến động 'accept'/'planning'", async () => {
+    jest.mocked(syntheticRepository.getAllOrderByStatus).mockResolvedValueOnce({ rows: [], count: 0 } as any);
+    await syntheticOrderService.getAllOrderByStatus({ page: 1, pageSize: 20, status: "accept" });
+    expect(CacheManager.check).not.toHaveBeenCalled();
+
+    jest.mocked(syntheticRepository.getAllOrderByStatus).mockResolvedValueOnce({ rows: [], count: 0 } as any);
+    await syntheticOrderService.getAllOrderByStatus({ page: 1, pageSize: 20, status: "completed" });
+    expect(CacheManager.check).toHaveBeenCalled();
+  });
+
+  it("completeOrder kiểm tra 404, chưa xếp kế hoạch (400), qtyProduced = 0 (400), miễn trừ Phí Khác & reset tồn âm", async () => {
+    jest.mocked(Order.findAll).mockResolvedValueOnce([]);
+    await expect(syntheticOrderService.completeOrder(["DH1"])).rejects.toMatchObject({ statusCode: 404, errorCode: "ORDERS_NOT_FOUND" });
+
+    jest.mocked(Order.findAll).mockResolvedValueOnce([{ orderId: "DH1", status: "accept", quantityManufacture: 100, Product: { typeProduct: "Thùng" } }] as any);
+    await expect(syntheticOrderService.completeOrder(["DH1"])).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_ORDER_STATUS" });
+
+    jest.mocked(Order.findAll).mockResolvedValueOnce([{ orderId: "DH1", status: "planning", quantityManufacture: 100, Product: { typeProduct: "Thùng" } }] as any);
+    jest.mocked(PlanningPaper.findAll).mockResolvedValueOnce([{ planningId: 1, qtyProduced: 0, Order: { quantityManufacture: 100 } }] as any);
+    await expect(syntheticOrderService.completeOrder(["DH1"])).rejects.toMatchObject({ statusCode: 400, errorCode: "ZERO_QTY_PRODUCED" });
+
+    jest.mocked(Order.findAll).mockResolvedValueOnce([
+      { orderId: "DH1", status: "planning", quantityManufacture: 100, Product: { typeProduct: "Thùng" } },
+      { orderId: "DH_FEE", status: "accept", quantityManufacture: 1, Product: { typeProduct: "Phí Khác" } },
+    ] as any);
+    jest.mocked(PlanningPaper.findAll).mockResolvedValueOnce([{ planningId: 1, qtyProduced: 100, Order: { quantityManufacture: 100 } }] as any);
+    jest.mocked(Inventory.findAll).mockResolvedValueOnce([{ inventoryId: 9, orderId: "DH1", qtyInventory: -5, qtyVariance: 0 }] as any);
+
+    await syntheticOrderService.completeOrder(["DH1", "DH_FEE"]);
+    expect(Inventory.bulkCreate).toHaveBeenCalledWith([expect.objectContaining({ inventoryId: 9, qtyInventory: 0, qtyVariance: -5 })], expect.any(Object));
+    expect(inventoryLogService.followInventoryChange).toHaveBeenCalledWith(expect.objectContaining({ type: "ADJUSTMENT_OUTBOUND" }));
+  });
+
+  it("syntheticPlanningService chặn INVALID_FIELD và trả rỗng khi không có PlanningBox", async () => {
+    await expect(
+      syntheticPlanningService.getSyntheticPlanningByFields({ field: "bad", keyword: "a", page: 1, pageSize: 10 }),
+    ).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_FIELD" });
+
+    jest.mocked(syntheticRepository.getSyntheticPlanningDetail).mockResolvedValueOnce({ planningId: 1, PlanningBox: null } as any);
+    expect((await syntheticPlanningService.getSyntheticPlanningDetail(1)).data).toEqual([]);
+  });
+});
+
+describe("statisticRevenueService, productionReportService & statisticErrProductionService", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(safeRedis.get).mockResolvedValue(null);
+  });
+
+  it("revenueHelper.getPaperShiftDate dịch biên 05:59 vs 06:00 và reportEffectiveUserId phân quyền đúng", () => {
+    expect(getPaperShiftDate(new Date("2026-12-10T05:59:00+07:00"))).toBe("2026-12-09");
+    expect(getPaperShiftDate(new Date("2026-12-10T06:00:00+07:00"))).toBe("2026-12-10");
+    expect(reportEffectiveUserId({ userId: 5, role: "user", department: "Sale" })).toBe(5);
+    expect(reportEffectiveUserId({ userId: 5, role: "manager", department: "Production" }, 10)).toBeNull();
+  });
+
+  it("getMultiYearRevenueReport chặn fromYear > toYear, khoảng > 3 năm và cho phép biên đúng 3 năm", async () => {
+    await expect(
+      statisticRevenueService.getMultiYearRevenueReport({ fromYear: 2027, toYear: 2026, currentUser: { userId: 1, role: "admin" } } as any),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    await expect(
+      statisticRevenueService.getMultiYearRevenueReport({ fromYear: 2023, toYear: 2026, currentUser: { userId: 1, role: "admin" } } as any),
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    jest.mocked(syntheticReportRepository.getAggregatedOutboundMultiYear).mockResolvedValueOnce([]);
+    const ok = await statisticRevenueService.getMultiYearRevenueReport({ fromYear: 2024, toYear: 2026, currentUser: { userId: 1, role: "admin" } } as any);
+    expect(ok.years).toEqual([2024, 2025, 2026]);
+  });
+
+  it("getMonthlyRevenueReport áp dụng tỉ lệ 80% máy sóng + 20% nhập kho thùng", async () => {
+    jest.mocked(syntheticReportRepository.getDailyApprovedOrders).mockResolvedValueOnce([]);
+    jest.mocked(syntheticReportRepository.getDailyPaperProduction).mockResolvedValueOnce([
+      { dayReport: "2026-12-10T08:00:00+07:00", totalPrice: 10_000_000, qtyProduced: 100, PlanningPaper: { runningPlan: 100, Order: { isBox: true, totalPrice: 10_000_000 } } },
+    ] as any);
+    jest.mocked(syntheticReportRepository.getDailyBoxProductionInbound).mockResolvedValueOnce([{ dateInbound: "2026-12-10T10:00:00+07:00", totalPrice: 10_000_000 }] as any);
+    jest.mocked(syntheticReportRepository.getDailyProductionOutbound).mockResolvedValueOnce([]);
+
+    const res = await statisticRevenueService.getMonthlyRevenueReport({ year: 2026, month: 12, currentUser: { userId: 1, role: "admin" } } as any);
+    expect(res.summary.totalProduction).toBe(10_000_000);
+  });
+
+  it("productionReportHelper, productionReportService & statisticErrProductionService (Ca 1/Ca 2 & bẫy chia 0)", async () => {
+    expect(calculateEarnedMinutes({ reportQty: 0, runningPlan: 100, plannedDuration: 60 })).toBe(0);
+    const row = finalizeReportRow(createReportAccumulator("Máy 1800"), 0, 0);
+    expect(row.scrapRate).toBe(0);
+    expect(row.qcErrorPerTon).toBe(0);
+
+    jest.mocked(productionReportRepository.getProductionReportPapers).mockResolvedValueOnce([]);
+    expect((await productionReportService.getReportProduction({ startDate: "2026-12-10" })).data).toEqual({ machines: [], workers: [] });
+    expect(safeRedis.set).not.toHaveBeenCalled();
+
+    expect(calculateMetric(5, 0)).toEqual({ errorCount: 5, tonnage: 0, errorRate: 0 });
+    expect(calculateMetric(2, 4)).toEqual({ errorCount: 2, tonnage: 4, errorRate: 50 });
+
+    jest.mocked(syntheticReportRepository.getEmployeeErrorProduction).mockResolvedValueOnce(null);
+    const notFoundEmp = await statisticErrProductionService.getMonthlyErrorReport({
+      year: 2026,
+      month: 12,
+      type: "paper",
+      employeeId: 999,
+      currentUser: { userId: 1, role: "admin", fullName: "Admin" },
+    });
+    expect(notFoundEmp.data).toEqual([]);
+
+    jest.mocked(CriteriaPaperCheck.findAll).mockResolvedValueOnce([]);
+  });
+});
