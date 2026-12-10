@@ -234,6 +234,50 @@ export const syntheticReportRepository = {
     });
   },
 
+  getAggregatedOutboundMultiYear: async ({
+    startDate,
+    endDate,
+    userId,
+  }: {
+    startDate: string;
+    endDate: string;
+    userId?: number | null;
+  }): Promise<
+    Array<{
+      customerId: string;
+      customerName: string;
+      reportYear: number;
+      reportMonth: number;
+      totalAmount: number;
+    }>
+  > => {
+    const yearExpr = fn("YEAR", col("OutboundHistory.dateOutbound"));
+    const monthExpr = fn("MONTH", col("OutboundHistory.dateOutbound"));
+
+    return (await OutboundHistory.findAll({
+      attributes: [
+        [col("Customer.customerId"), "customerId"],
+        [col("Customer.customerName"), "customerName"],
+        [yearExpr, "reportYear"],
+        [monthExpr, "reportMonth"],
+        [fn("COALESCE", fn("SUM", col("OutboundHistory.totalPriceOrder")), 0), "totalAmount"],
+      ],
+      where: {
+        dateOutbound: { [Op.between]: [startDate, endDate] },
+      },
+      include: [
+        {
+          model: Customer,
+          required: true,
+          attributes: [],
+          where: userId ? { userId } : undefined,
+        },
+      ],
+      group: [col("Customer.customerId"), col("Customer.customerName"), yearExpr, monthExpr],
+      raw: true,
+    })) as any;
+  },
+
   //====================================ERROR PRODUCTION=======================================
   getEmployeeErrorProduction: async (employeeId: number) => {
     return await EmployeeBasicInfo.findByPk(Number(employeeId), {

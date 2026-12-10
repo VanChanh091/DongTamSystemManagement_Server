@@ -30,6 +30,8 @@ export const deliveryRepository = {
   }): FindOptions => {
     const queryOptions: FindOptions = {
       where: whereCondition,
+      raw: true,
+      nest: true,
       attributes: [
         "planningId",
         "dayStart",
@@ -85,18 +87,6 @@ export const deliveryRepository = {
           model: PlanningBox,
           required: false,
           attributes: ["planningBoxId"],
-          include: [
-            {
-              model: PlanningBoxTime,
-              as: "boxTimes",
-              attributes: ["timeRunning", "dayStart", "qtyProduced", "machine"],
-              separate: true,
-              where: {
-                dayStart: { [Op.lte]: dayStart },
-                timeRunning: { [Op.ne]: null },
-              },
-            },
-          ],
         },
       ],
     };
@@ -112,7 +102,7 @@ export const deliveryRepository = {
     return queryOptions;
   },
 
-  getPlanningEstimateTime: ({
+  getPlanningEstimateTime: async ({
     dayStart,
     userId,
     all,
@@ -121,12 +111,12 @@ export const deliveryRepository = {
     userId: number;
     all: string;
   }) => {
-    return PlanningPaper.findAll(
+    const plannings = await PlanningPaper.findAll(
       deliveryRepository.buildPlanningEstimateOptions({
         whereCondition: {
           dayStart: { [Op.lte]: dayStart },
           status: { [Op.notIn]: ["stop", "cancel"] },
-          deliveryPlanned: { [Op.ne]: "delivered" },
+          deliveryPlanned: { [Op.in]: ["none", "pending", "planned"] },
         },
         userId,
         all,
@@ -134,6 +124,7 @@ export const deliveryRepository = {
         isSearch: false,
       }),
     );
+    return attachBoxTimesRaw(plannings, dayStart);
   },
 
   getPlanningEstimateByField: async ({
@@ -145,7 +136,7 @@ export const deliveryRepository = {
     dayStart: Date;
     all: string;
   }) => {
-    return await PlanningPaper.findAll(
+    const plannings = await PlanningPaper.findAll(
       deliveryRepository.buildPlanningEstimateOptions({
         whereCondition: {
           planningId: { [Op.in]: planningIds },
@@ -156,6 +147,7 @@ export const deliveryRepository = {
         isSearch: true,
       }),
     );
+    return attachBoxTimesRaw(plannings, dayStart);
   },
 
   getPaperWaitingRegister: async (planningId: number, transaction: Transaction) => {
@@ -386,6 +378,8 @@ export const deliveryRepository = {
   }): FindOptions => {
     const queryOptions: FindOptions = {
       where: whereCondition,
+      raw: true,
+      nest: true,
       attributes: ["requestId", "status"],
       include: [
         {
@@ -633,4 +627,46 @@ export const deliveryRepository = {
     });
   },
   //end auto complete
+};
+
+const attachBoxTimesRaw = async (plannings: any[], dayStart: Date) => {
+  const boxIds: number[] = [];
+  for (const p of plannings) {
+    p.hasBox = Boolean(p.hasBox);
+    if (p.Order) {
+      p.Order.isBox = Boolean(p.Order.isBox);
+      if (p.Order.Inventory?.inventoryId == null) {
+        p.Order.Inventory = null;
+      }
+    }
+    if (p.PlanningBox?.planningBoxId == null) {
+      p.PlanningBox = null;
+    } else {
+      boxIds.push(p.PlanningBox.planningBoxId);
+    }
+  }
+  if (boxIds.length === 0) return plannings;
+
+  const boxTimes = await PlanningBoxTime.findAll({
+    where: {
+      planningBoxId: { [Op.in]: boxIds },
+      dayStart: { [Op.lte]: dayStart },
+      timeRunning: { [Op.ne]: null },
+    },
+    attributes: ["planningBoxId", "timeRunning", "dayStart", "qtyProduced", "machine"],
+    raw: true,
+  });
+
+  const boxTimeMap = new Map<number, any[]>();
+  for (const bt of boxTimes) {
+    const list = boxTimeMap.get(bt.planningBoxId);
+    if (list) list.push(bt);
+    else boxTimeMap.set(bt.planningBoxId, [bt]);
+  }
+  for (const p of plannings) {
+    if (p.PlanningBox) {
+      p.PlanningBox.boxTimes = boxTimeMap.get(p.PlanningBox.planningBoxId) ?? [];
+    }
+  }
+  return plannings;
 };

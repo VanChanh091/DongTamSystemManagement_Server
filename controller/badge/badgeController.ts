@@ -53,11 +53,9 @@ export const countWaitingCheck = async (req: Request, res: Response, next: NextF
     let response;
 
     if (type === "paper") {
-      const data = await warehouseRepository.getPaperWaitingChecked();
-      response = data.length;
+      response = await warehouseRepository.countPaperWaitingChecked();
     } else if (type === "box") {
-      const data = await warehouseRepository.getBoxWaitingChecked();
-      response = data.length;
+      response = await warehouseRepository.countBoxWaitingChecked();
     } else if (type === "scrap") {
       response = await ScrapReport.count({ where: { status: "pending" } });
     } else {

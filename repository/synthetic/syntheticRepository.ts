@@ -71,9 +71,6 @@ export const syntheticRepository = {
         "orderSortValue",
         "statusPriority",
         "price",
-        "pricePaper",
-        "totalPrice",
-        "totalPriceVAT",
         "vat",
         "orderIdCustomer",
       ],
@@ -83,6 +80,8 @@ export const syntheticRepository = {
         { model: Inventory, attributes: ["totalQtyOutbound", "qtyInventory", "qtyVariance"] },
         { model: User, attributes: ["fullName"] },
       ],
+      raw: true,
+      nest: true,
     };
 
     if (page && pageSize) {
@@ -92,12 +91,18 @@ export const syntheticRepository = {
       query.order = [
         // sort theo orderId
         ["orderSortValue", "DESC"],
-        // sort theo accept -> planning | pending -> reject
-        ["statusPriority", "DESC"],
       ];
     }
 
-    return await Order.findAndCountAll(query);
+    const result = await Order.findAndCountAll(query);
+    for (const row of result.rows as any[]) {
+      row.isBox = Boolean(row.isBox);
+      row.isFSC = Boolean(row.isFSC);
+      if (row.Inventory?.qtyInventory == null && row.Inventory?.totalQtyOutbound == null) {
+        row.Inventory = null;
+      }
+    }
+    return result;
   },
 
   getPlanningBoxDetail: async (orderId: string) => {

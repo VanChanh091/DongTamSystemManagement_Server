@@ -491,23 +491,19 @@ export const statisticRevenueService = {
         const endDate = `${toYear}-12-31 23:59:59`;
 
         const [rawRecords, unpaidOutbounds] = await Promise.all([
-          syntheticReportRepository.getRawOutboundMultiYear({
+          syntheticReportRepository.getAggregatedOutboundMultiYear({
             startDate,
             endDate,
             userId: effectiveUserId,
           }),
-          debtRepository.findOutboundUnpaid({
+          debtRepository.sumOutboundUnpaidByCustomer({
             userId: effectiveUserId ?? undefined,
           }),
         ]);
 
-        // Gom nhóm dư nợ theo từng customerId
-        const debtMap = new Map<string, number>();
-        for (const pxk of unpaidOutbounds) {
-          const custId = String(pxk.customerId);
-          const remaining = roundInt(pxk.remainingAmount);
-          debtMap.set(custId, (debtMap.get(custId) || 0) + remaining);
-        }
+        const debtMap = new Map<string, number>(
+          unpaidOutbounds.map((pxk) => [String(pxk.customerId), Number(pxk.totalDebt) || 0]),
+        );
 
         // Danh sách các năm cần render: [fromYear, ..., toYear]
         const yearsList: number[] = [];
@@ -515,18 +511,13 @@ export const statisticRevenueService = {
 
         const customerMap = new Map<string, CustomerMultiYearSales>();
 
-        // Gom số thô doanh số vào Map
+        // Gom số doanh số đã aggregate vào Map
         for (const record of rawRecords) {
-          const customer = record.Customer;
-          if (!customer?.customerId) continue;
-
-          const custId = String(customer.customerId);
-          const vnDate = toVNDate(record.dateOutbound, VN_TIMEZONE_OFFSET_MS);
-          if (!vnDate) continue;
-
-          const reportYear = vnDate.getUTCFullYear();
-          const reportMonth = vnDate.getUTCMonth() + 1;
-          const amount = Number(record.totalPriceOrder) || 0;
+          if (!record.customerId) continue;
+          const custId = String(record.customerId);
+          const reportYear = Number(record.reportYear);
+          const reportMonth = Number(record.reportMonth);
+          const amount = Number(record.totalAmount) || 0;
 
           if (!yearsList.includes(reportYear)) continue;
 
@@ -536,7 +527,7 @@ export const statisticRevenueService = {
 
             customerMap.set(custId, {
               customerId: custId,
-              customerName: customer.customerName,
+              customerName: record.customerName,
               currentDebt: 0,
               years: initialYears,
               grandTotal: 0,
@@ -547,10 +538,16 @@ export const statisticRevenueService = {
           customerRow.years[reportYear].months[reportMonth] += amount;
         }
 
-        // Gán dư nợ, làm tròn từng tháng và tính tổng cho từng khách
+        const summaryYears: Record<number, YearSalesData> = {};
+        for (const y of yearsList) summaryYears[y] = createEmptyYear();
+        let summaryGrandTotal = 0;
+        let totalCurrentDebt = 0;
+
+        // Gán dư nợ, làm tròn từng tháng và tính tổng cho từng khách + tổng footer trong 1 lượt
         const allDetails = Array.from(customerMap.values()).map((customer) => {
           let customerGrandTotal = 0;
           customer.currentDebt = roundInt(debtMap.get(customer.customerId) || 0);
+          totalCurrentDebt += customer.currentDebt;
 
           for (const y of yearsList) {
             let yearTotal = 0;
@@ -558,33 +555,18 @@ export const statisticRevenueService = {
               const roundedVal = roundInt(customer.years[y].months[m]);
               customer.years[y].months[m] = roundedVal;
               yearTotal += roundedVal;
+              summaryYears[y].months[m] += roundedVal;
             }
             customer.years[y].yearTotal = yearTotal;
+            summaryYears[y].yearTotal += yearTotal;
             customerGrandTotal += yearTotal;
           }
 
           customer.grandTotal = customerGrandTotal;
+          summaryGrandTotal += customerGrandTotal;
           return customer;
         });
 
-        // Khởi tạo và tính toán Footer chân trang từ allDetails đã làm tròn
-        const summaryYears: Record<number, YearSalesData> = {};
-        for (const y of yearsList) summaryYears[y] = createEmptyYear();
-
-        let summaryGrandTotal = 0;
-        for (const y of yearsList) {
-          let yearSum = 0;
-          for (let m = 1; m <= 12; m++) {
-            const monthSum = allDetails.reduce((sum, c) => sum + c.years[y].months[m], 0);
-            summaryYears[y].months[m] = monthSum;
-            yearSum += monthSum;
-          }
-          summaryYears[y].yearTotal = yearSum;
-          summaryGrandTotal += yearSum;
-        }
-
-        // Tổng nợ của các khách hàng có phát sinh doanh số trong danh sách
-        const totalCurrentDebt = allDetails.reduce((sum, c) => sum + c.currentDebt, 0);
         allDetails.sort((a, b) => b.grandTotal - a.grandTotal);
 
         fullReportData = {

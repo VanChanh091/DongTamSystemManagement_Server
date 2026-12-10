@@ -136,6 +136,67 @@ export const warehouseRepository = {
     });
   },
 
+  countPaperWaitingChecked: async (): Promise<number> => {
+    const papers = await PlanningPaper.findAll({
+      attributes: ["planningId", "qtyProduced"],
+      where: {
+        hasBox: false,
+        qtyProduced: { [Op.ne]: 0 },
+        statusRequest: { [Op.in]: ["requested", "inbounded"] },
+      },
+      include: [{ model: Order, attributes: [], where: { isBox: false } }],
+      raw: true,
+    });
+    if (papers.length === 0) return 0;
+
+    const inboundSums = await warehouseRepository.getInboundSumByPlanning(
+      "planningId",
+      papers.map((p) => p.planningId),
+    );
+    const inboundMap = new Map(
+      inboundSums.map((item) => [item.planningId!, Number(item.totalInbound) || 0]),
+    );
+
+    let count = 0;
+    for (const p of papers) {
+      if ((p.qtyProduced ?? 0) > (inboundMap.get(p.planningId) ?? 0)) count++;
+    }
+    return count;
+  },
+
+  countBoxWaitingChecked: async (): Promise<number> => {
+    const boxes = await PlanningBox.findAll({
+      attributes: ["planningBoxId"],
+      where: { statusRequest: { [Op.in]: ["requested", "inbounded"] } },
+      raw: true,
+    });
+    if (boxes.length === 0) return 0;
+
+    const boxIds = boxes.map((b) => b.planningBoxId);
+    const [minProducedRows, inboundSums] = await Promise.all([
+      PlanningBoxTime.findAll({
+        attributes: [
+          "planningBoxId",
+          [Sequelize.fn("MIN", Sequelize.fn("COALESCE", Sequelize.col("qtyProduced"), 0)), "minQty"],
+        ],
+        where: { planningBoxId: { [Op.in]: boxIds } },
+        group: ["planningBoxId"],
+        raw: true,
+      }) as Promise<any[]>,
+      warehouseRepository.getInboundSumByPlanning("planningBoxId", boxIds),
+    ]);
+
+    const minMap = new Map(minProducedRows.map((r) => [r.planningBoxId, Number(r.minQty) || 0]));
+    const inboundMap = new Map(
+      inboundSums.map((item) => [item.planningBoxId!, Number(item.totalInbound) || 0]),
+    );
+    let count = 0;
+    for (const id of boxIds) {
+      if ((minMap.get(id) ?? 0) > (inboundMap.get(id) ?? 0)) count++;
+    }
+    return count;
+  },
+
   getBoxCheckedDetail: async (planningBoxId: number) => {
     return await PlanningBox.findByPk(planningBoxId, {
       attributes: ["planningBoxId", "qtyPaper", "hasOverFlow", "orderId", "planningId"],

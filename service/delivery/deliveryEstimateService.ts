@@ -494,11 +494,13 @@ export const deliveryEstimateService = {
   },
 };
 
+const viCollator = new Intl.Collator("vi");
+
 const sortPlanningEstimates = (plannings: any[]) => {
   return [...plannings].sort((a, b) => {
     const nameA = (a.Order?.Customer?.customerName ?? "").toString();
     const nameB = (b.Order?.Customer?.customerName ?? "").toString();
-    const nameCompare = nameA.localeCompare(nameB, "vi");
+    const nameCompare = viCollator.compare(nameA, nameB);
     if (nameCompare !== 0) return nameCompare;
 
     const sortA = Number(a.Order?.orderSortValue ?? 0);
