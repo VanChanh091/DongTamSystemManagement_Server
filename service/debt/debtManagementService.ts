@@ -224,7 +224,7 @@ export const debtManagementService = {
     try {
       // 1. Kéo toàn bộ dữ liệu & chạy logic tổng hợp như getCustomerDebtSummary
       const unpaidOutbounds = await debtRepository.findOutboundUnpaid({ targetDate });
-      const { sortedCustomers, grandTotal } = processDebtAggregation(unpaidOutbounds);
+      const { sortedCustomers, grandTotal } = processDebtAggregation(unpaidOutbounds, targetDate);
 
       const dateStr = dayjsUtc.tz(targetDate, VN_TZ).format("DD-MM-YYYY");
       const fileName = `debt_customer_${dateStr}`;
@@ -343,6 +343,7 @@ export const debtManagementService = {
           paymentMethod,
           outboundSlipCodes,
           customerOutbounds: outbounds,
+          allocatedAt: new Date(),
           updatedOutboundMap,
           allocationsToCreate,
         });
@@ -411,6 +412,7 @@ export const debtManagementService = {
         const allocationsToCreate: any[] = [];
         let totalAllocated = 0;
 
+        const allocatedAt = new Date();
         for (const row of parsedRows) {
           const customerOutbounds = customerOutboundsMap.get(row.customerId) || [];
 
@@ -419,6 +421,7 @@ export const debtManagementService = {
             paymentMethod: row.paymentMethod,
             outboundSlipCodes: undefined,
             customerOutbounds,
+            allocatedAt,
             updatedOutboundMap,
             allocationsToCreate,
           });
@@ -483,6 +486,7 @@ export const debtManagementService = {
             outboundId: outbound.outboundId,
             amountAllocation: remaining,
             customerId: outbound.customerId,
+            allocatedAt: new Date(),
           },
           { transaction },
         );

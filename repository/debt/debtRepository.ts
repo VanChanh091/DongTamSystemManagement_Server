@@ -1,4 +1,4 @@
-import { FindOptions, Op, Sequelize, Transaction, WhereOptions } from "sequelize";
+import { col, FindOptions, fn, Op, Sequelize, Transaction, WhereOptions } from "sequelize";
 import { CustomerPayment } from "../../models/customer/customerPayment";
 import { OutboundHistory } from "../../models/warehouse/outbound/outboundHistory";
 import { Customer } from "../../models/customer/customer";
@@ -8,6 +8,7 @@ import { Order } from "../../models/order/order";
 import { Inventory } from "../../models/warehouse/inventory/inventory";
 import { extractOrderGroupPrefix } from "../../utils/helper/modelHelper/orderHelpers";
 import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
+import { round2 } from "../../utils/helper/core_debt_helper";
 
 export const debtRepository = {
   findOneCustomerPayment: async (customerId: string, transaction: Transaction) => {
@@ -43,19 +44,17 @@ export const debtRepository = {
     transaction?: Transaction;
     includeCustomer?: boolean;
   }) => {
-    const whereCondition: WhereOptions = {
-      status: { [Op.in]: ["unpaid", "partial"] },
-      remainingAmount: { [Op.gt]: 0 },
-    };
+    const customerFilter = customerId
+      ? Array.isArray(customerId)
+        ? { [Op.in]: customerId }
+        : customerId
+      : undefined;
 
-    if (targetDate) {
-      const endOfDayStr = dayjsUtc.tz(targetDate, VN_TZ).endOf("day").format("YYYY-MM-DD HH:mm:ss");
-      whereCondition.dateOutbound = { [Op.lte]: endOfDayStr };
-    }
-
-    if (customerId) {
-      whereCondition.customerId = Array.isArray(customerId) ? { [Op.in]: customerId } : customerId;
-    }
+    const todayEndStr = dayjsUtc.tz(new Date(), VN_TZ).endOf("day").format("YYYY-MM-DD HH:mm:ss");
+    const targetEndStr = targetDate
+      ? dayjsUtc.tz(targetDate, VN_TZ).endOf("day").format("YYYY-MM-DD HH:mm:ss")
+      : null;
+    const isHistoricalQuery = Boolean(targetEndStr && targetEndStr < todayEndStr);
 
     // Điều kiện lọc cho bảng Customer
     const customerWhere: WhereOptions = {};
@@ -68,25 +67,132 @@ export const debtRepository = {
       customerWhere.customerName = { [Op.like]: keyword };
     }
 
-    return await OutboundHistory.findAll({
+    const customerInclude = includeCustomer
+      ? [
+          {
+            model: Customer,
+            required: true,
+            where: customerWhere,
+            attributes: ["customerId", "customerName", "companyName"],
+          },
+        ]
+      : [];
+
+    if (!isHistoricalQuery) {
+      const whereCondition: WhereOptions = {
+        status: { [Op.in]: ["unpaid", "partial"] },
+        remainingAmount: { [Op.gt]: 0 },
+      };
+
+      if (targetEndStr) {
+        whereCondition.dateOutbound = { [Op.lte]: targetEndStr };
+      }
+
+      if (customerFilter !== undefined) {
+        whereCondition.customerId = customerFilter;
+      }
+
+      return await OutboundHistory.findAll({
+        attributes: { exclude: ["createdAt", "updatedAt"] },
+        where: whereCondition,
+        include: customerInclude,
+        order: [["dateOutbound", "ASC"]],
+        raw: true,
+        nest: true, // cần có để lấy được thông tin customer
+        lock,
+        transaction,
+      });
+    }
+
+    // Truy xuất công nợ quá khứ: cộng ngược các khoản phân bổ phát sinh sau cuối ngày targetDate
+    const futureAllocations = await PaymentAllocation.findAll({
+      attributes: [
+        "outboundId",
+        [Sequelize.fn("SUM", Sequelize.col("amountAllocation")), "totalAfterTarget"],
+      ],
+      where: {
+        allocatedAt: { [Op.gt]: targetEndStr! },
+        ...(customerFilter !== undefined ? { customerId: customerFilter } : {}),
+      },
+      group: ["outboundId"],
+      raw: true,
+      transaction,
+    });
+
+    const futureAllocationMap = new Map<number, number>();
+    for (const row of futureAllocations as any[]) {
+      const sumAfter = Number(row.totalAfterTarget || 0);
+      if (sumAfter > 0) {
+        futureAllocationMap.set(Number(row.outboundId), sumAfter);
+      }
+    }
+    const futureOutboundIds = Array.from(futureAllocationMap.keys());
+
+    const historicalWhere: WhereOptions = {
+      dateOutbound: { [Op.lte]: targetEndStr! },
+      [Op.or]: [
+        { remainingAmount: { [Op.gt]: 0 } },
+        ...(futureOutboundIds.length > 0
+          ? [{ outboundId: { [Op.in]: futureOutboundIds } }]
+          : []),
+      ],
+    };
+
+    if (customerFilter !== undefined) {
+      historicalWhere.customerId = customerFilter;
+    }
+
+    const outbounds = await OutboundHistory.findAll({
       attributes: { exclude: ["createdAt", "updatedAt"] },
-      where: whereCondition,
-      include: includeCustomer
-        ? [
-            {
-              model: Customer,
-              required: true,
-              where: customerWhere,
-              attributes: ["customerId", "customerName", "companyName"],
-            },
-          ]
-        : [],
+      where: historicalWhere,
+      include: customerInclude,
       order: [["dateOutbound", "ASC"]],
       raw: true,
-      nest: true, // cần có để lấy được thông tin customer
+      nest: true,
       lock,
       transaction,
     });
+
+    return outbounds
+      .map((ob: any) => {
+        const paidAfterTarget = futureAllocationMap.get(Number(ob.outboundId)) || 0;
+        const reconstructedRemaining = Math.max(
+          0,
+          round2(Number(ob.remainingAmount || 0) + paidAfterTarget),
+        );
+        const reconstructedPaid = Math.max(
+          0,
+          round2(Number(ob.paidAmount || 0) - paidAfterTarget),
+        );
+        return {
+          ...ob,
+          remainingAmount: reconstructedRemaining,
+          paidAmount: reconstructedPaid,
+        };
+      })
+      .filter((ob: any) => ob.remainingAmount > 0);
+  },
+
+  sumOutboundUnpaidByCustomer: async ({
+    userId,
+  }: {
+    userId?: number;
+  }): Promise<Array<{ customerId: string; totalDebt: number }>> => {
+    return (await OutboundHistory.findAll({
+      attributes: [
+        [col("OutboundHistory.customerId"), "customerId"],
+        [fn("COALESCE", fn("SUM", fn("ROUND", col("OutboundHistory.remainingAmount"))), 0), "totalDebt"],
+      ],
+      where: {
+        status: { [Op.in]: ["unpaid", "partial"] },
+        remainingAmount: { [Op.gt]: 0 },
+      },
+      include: userId
+        ? [{ model: Customer, required: true, attributes: [], where: { userId } }]
+        : [],
+      group: [col("OutboundHistory.customerId")],
+      raw: true,
+    })) as any;
   },
 
   findOutboundById: async ({
@@ -120,7 +226,7 @@ export const debtRepository = {
     const customerIds = Array.isArray(customerId) ? customerId : [customerId];
 
     return await OutboundHistory.update(
-      { dueDate },
+      { dueDate, closedAt: closingDate },
       {
         where: {
           customerId: { [Op.in]: customerIds },

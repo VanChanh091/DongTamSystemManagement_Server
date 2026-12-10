@@ -999,6 +999,7 @@ const processDebtDeductionApproval = async ({
     amount: request.amountRequested,
     paymentMethod: request.paymentMethod as any,
     customerOutbounds,
+    allocatedAt: new Date(),
     updatedOutboundMap,
     allocationsToCreate,
   });

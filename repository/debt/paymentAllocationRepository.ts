@@ -110,7 +110,7 @@ export const paymentAllocationRepository = {
   }) => {
     return await PaymentAllocation.findAll({
       where: { outboundId },
-      attributes: ["allocationId", "requestId", "amountAllocation"],
+      attributes: ["allocationId", "requestId", "amountAllocation", "allocatedAt", "createdAt"],
       transaction,
       lock,
     });

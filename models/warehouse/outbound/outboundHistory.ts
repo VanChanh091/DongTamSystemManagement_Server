@@ -22,6 +22,7 @@ interface OutboundHistoryAttributes {
   updatedBy?: string;
 
   dueDate?: Date | null;
+  closedAt?: Date | null;
   status: statusOutbound;
 
   writeOffAmount?: number;
@@ -36,7 +37,7 @@ interface OutboundHistoryAttributes {
 //cho phép bỏ qua id khi tạo
 export type OutboundHistoryCreationAttributes = Optional<
   OutboundHistoryAttributes,
-  "outboundId" | "customerId" | "outboundBy" | "updatedBy" | "createdAt" | "updatedAt"
+  "outboundId" | "customerId" | "outboundBy" | "updatedBy" | "closedAt" | "createdAt" | "updatedAt"
 >;
 
 //định nghĩa kiểu OOP
@@ -60,6 +61,7 @@ export class OutboundHistory
   declare updatedBy?: string;
 
   declare dueDate?: Date | null;
+  declare closedAt?: Date | null;
   declare status: statusOutbound;
 
   declare writeOffAmount?: number;
@@ -95,6 +97,7 @@ export function initOutboundHistoryModel(sequelize: Sequelize): typeof OutboundH
       totalOutboundQty: { type: DataTypes.INTEGER, allowNull: false },
 
       dueDate: { type: DataTypes.DATE, comment: "Thời hạn thanh toán PXK" },
+      closedAt: { type: DataTypes.DATE, allowNull: true, comment: "Thời điểm chốt công nợ PXK" },
 
       paidAmount: { type: DataTypes.DOUBLE, comment: "Số tiền đã thanh toán" },
       remainingAmount: { type: DataTypes.DOUBLE, comment: "Số tiền còn lại phải thanh toán" },

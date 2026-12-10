@@ -9,6 +9,7 @@ interface PaymentAllocationAttributes {
   allocationId: number;
   amountAllocation: number;
   paymentMethod: PaymentMethodType;
+  allocatedAt?: Date;
 
   //FK
   outboundId: number;
@@ -27,6 +28,7 @@ export type PaymentAllocationCreationAttributes = Optional<
   | "requestId"
   | "customerId"
   | "paymentMethod"
+  | "allocatedAt"
   | "createdAt"
   | "updatedAt"
 >;
@@ -39,6 +41,7 @@ export class PaymentAllocation //Phiếu phân bổ thanh toán của khách hà
   declare allocationId: number;
   declare amountAllocation: number;
   declare paymentMethod: PaymentMethodType;
+  declare allocatedAt?: Date;
 
   //FK
   declare outboundId: number;
@@ -59,6 +62,12 @@ export function initPaymentAllocationModel(sequelize: Sequelize): typeof Payment
       allocationId: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
       amountAllocation: { type: DataTypes.DOUBLE, allowNull: false },
       paymentMethod: { type: DataTypes.STRING, allowNull: false, defaultValue: "MANUAL" },
+      allocatedAt: {
+        type: DataTypes.DATE,
+        allowNull: false,
+        defaultValue: DataTypes.NOW,
+        comment: "Thời điểm phân bổ thanh toán thực tế",
+      },
 
       //FK
       outboundId: { type: DataTypes.INTEGER, allowNull: false },
@@ -69,7 +78,12 @@ export function initPaymentAllocationModel(sequelize: Sequelize): typeof Payment
       sequelize,
       tableName: "payment_allocations",
       timestamps: true,
-      indexes: [{ fields: ["outboundId"] }, { fields: ["requestId"] }],
+      indexes: [
+        { fields: ["outboundId"] },
+        { fields: ["requestId"] },
+        { fields: ["allocatedAt"] },
+        { name: "idx_payment_alloc_outbound_allocated", fields: ["outboundId", "allocatedAt"] },
+      ],
     },
   );
 

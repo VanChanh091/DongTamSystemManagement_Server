@@ -77,6 +77,9 @@ export const calculateGrandTotalFromCustomers = (customers: any[]) => {
 export const processDebtAggregation = (unpaidOutbounds: any[], targetDate?: Date | string) => {
   const baseDate = targetDate ? new Date(targetDate) : new Date();
   baseDate.setHours(0, 0, 0, 0);
+  const targetEndOfDayMs = targetDate
+    ? dayjsUtc.tz(targetDate, VN_TZ).endOf("day").valueOf()
+    : null;
 
   const customerMap = new Map<string, any>();
 
@@ -130,7 +133,13 @@ export const processDebtAggregation = (unpaidOutbounds: any[], targetDate?: Date
     summary.unpaidOutboundCount += 1;
     grandTotal.totalDebt += remaining;
 
-    if (pxk.dueDate) {
+    const isClosedAtTarget =
+      Boolean(pxk.dueDate) &&
+      (targetEndOfDayMs === null ||
+        !pxk.closedAt ||
+        new Date(pxk.closedAt).getTime() <= targetEndOfDayMs);
+
+    if (isClosedAtTarget) {
       summary.closedDebt += remaining;
       grandTotal.closedDebt += remaining;
 
@@ -252,6 +261,7 @@ export const coreCustomerPayment = ({
   paymentMethod,
   outboundSlipCodes,
   customerOutbounds,
+  allocatedAt = new Date(),
   updatedOutboundMap,
   allocationsToCreate,
 }: DeductionInput) => {
@@ -295,6 +305,7 @@ export const coreCustomerPayment = ({
         amountAllocation: payAmount,
         paymentMethod,
         customerId: outbound.customerId,
+        allocatedAt,
       });
 
       remainingPaymentPool = Math.max(0, round2(remainingPaymentPool - payAmount));
@@ -329,6 +340,7 @@ export const coreCustomerPayment = ({
         amountAllocation: payAmount,
         paymentMethod,
         customerId: outbound.customerId,
+        allocatedAt,
       });
 
       remainingPaymentPool = Math.max(0, round2(remainingPaymentPool - payAmount));

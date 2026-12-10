@@ -28,6 +28,7 @@ export interface DeductionInput {
   paymentMethod: PaymentMethodType;
   outboundSlipCodes?: string[];
   customerOutbounds: OutboundHistory[]; // Danh sách PXK chưa trả của khách
+  allocatedAt?: Date;
 
   // Map lưu vết cập nhật trên RAM
   updatedOutboundMap: Map<
@@ -39,6 +40,7 @@ export interface DeductionInput {
     amountAllocation: number;
     paymentMethod: PaymentMethodType;
     customerId?: string;
+    allocatedAt?: Date;
   }[];
 }
 
