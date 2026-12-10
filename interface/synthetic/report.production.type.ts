@@ -25,6 +25,17 @@ export interface ProductionCombinedReportResult {
   workers: ProductionReportItem[];
 }
 
+export interface ProductionEntitySeries {
+  dimensionKey: string;
+  months: ProductionReportItem[];
+}
+
+export interface ProductionEntityComparisonResult {
+  year: number;
+  target: "machine" | "worker";
+  entities: ProductionEntitySeries[];
+}
+
 export interface ReportAccumulator {
   dimensionKey: string;
   totalPaperKg: number;

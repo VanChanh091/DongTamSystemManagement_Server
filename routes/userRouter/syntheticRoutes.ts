@@ -14,6 +14,7 @@ import {
   getErrorProductionReport,
   getReportProduction,
   getReportProductionComparison,
+  getReportProductionEntityComparison,
   getRevenueReport,
 } from "../../controller/user/synthetic/synthetic.statisticController";
 
@@ -45,6 +46,11 @@ router.get("/report-err-production", authenticate, getErrorProductionReport);
 
 //==================PRODUCTION STAGE 1 REPORT====================
 router.get("/report-production/comparison", authenticate, getReportProductionComparison);
+router.get(
+  "/report-production/entity-comparison",
+  authenticate,
+  getReportProductionEntityComparison,
+);
 router.get("/report-production", authenticate, getReportProduction);
 
 export default router;

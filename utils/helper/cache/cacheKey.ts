@@ -145,6 +145,7 @@ export const CacheKey = {
         target: string,
         filterKey?: string | number | null,
       ) => `report:v3:prod_compare:${year}:${target}:${filterKey || "all"}`,
+      prod_entity: (year: number, target: string) => `report:pe:${year}:${target}`,
     },
     actionPlan: {
       yearly: (year: number) => `actionPlan:yearly:${year}`,

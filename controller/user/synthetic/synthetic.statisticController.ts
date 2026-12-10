@@ -171,3 +171,26 @@ export const getReportProductionComparison = async (
     next(error);
   }
 };
+
+export const getReportProductionEntityComparison = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  const { year, target } = req.query as {
+    year?: string;
+    target?: "machine" | "worker";
+  };
+
+  try {
+    const parsedYear = year ? Number(year) : undefined;
+    const result = await productionReportService.getProductionEntityComparison({
+      year: parsedYear && !isNaN(parsedYear) ? parsedYear : undefined,
+      target: target === "worker" ? "worker" : "machine",
+    });
+
+    return res.status(200).json(result);
+  } catch (error) {
+    next(error);
+  }
+};
