@@ -17,9 +17,12 @@ export const toVnStartOfDayUnix = (
   return Math.floor(utcDayStartMs / 1000) - VN_OFFSET_SEC;
 };
 
+const toPlain = (record: any) =>
+  typeof record?.get === "function" ? record.get({ plain: true }) : record;
+
 export const meiliTransformer = {
   customer: (customer: any) => {
-    const raw = customer.get({ plain: true });
+    const raw = toPlain(customer);
 
     const createdAtTimestamp = raw.createdAt
       ? toVnStartOfDayUnix(raw.createdAt)
@@ -32,7 +35,7 @@ export const meiliTransformer = {
   },
 
   employee: (employee: any) => {
-    const raw = employee.get({ plain: true });
+    const raw = toPlain(employee);
 
     return {
       employeeId: raw.employeeId,
@@ -44,7 +47,7 @@ export const meiliTransformer = {
   },
 
   order: (order: any) => {
-    const raw = order.get({ plain: true });
+    const raw = toPlain(order);
 
     const dayReceiveOrderTimestamp = raw.dayReceiveOrder
       ? toVnStartOfDayUnix(raw.dayReceiveOrder)
@@ -69,7 +72,7 @@ export const meiliTransformer = {
 
   //planning
   planningPaper: (paper: any) => {
-    const raw = paper.get({ plain: true });
+    const raw = toPlain(paper);
 
     return {
       planningId: raw.planningId,
@@ -84,7 +87,7 @@ export const meiliTransformer = {
   },
 
   planningBox: (paper: any) => {
-    const raw = paper.get({ plain: true });
+    const raw = toPlain(paper);
 
     return {
       planningBoxId: raw.planningBoxId,
@@ -100,7 +103,7 @@ export const meiliTransformer = {
   },
 
   scrapReport: (db: any) => {
-    const raw = db.get({ plain: true });
+    const raw = toPlain(db);
 
     const reportedAtTimestamp = raw.reportedAt
       ? toVnStartOfDayUnix(raw.reportedAt)
@@ -116,7 +119,7 @@ export const meiliTransformer = {
 
   //report
   reportPaper: (db: any) => {
-    const raw = db.get({ plain: true });
+    const raw = toPlain(db);
 
     const dayReportTimestamp = raw.dayReport
       ? toVnStartOfDayUnix(raw.dayReport)
@@ -133,7 +136,7 @@ export const meiliTransformer = {
   },
 
   reportBox: (db: any) => {
-    const raw = db.get({ plain: true });
+    const raw = toPlain(db);
 
     const dayReportTimestamp = raw.dayReport
       ? toVnStartOfDayUnix(raw.dayReport)
@@ -152,7 +155,7 @@ export const meiliTransformer = {
 
   //inbound & outbound
   inbound: (db: any) => {
-    const raw = db.get({ plain: true });
+    const raw = toPlain(db);
 
     const dateInboundTimestamp = raw.dateInbound
       ? toVnStartOfDayUnix(raw.dateInbound)
@@ -168,7 +171,7 @@ export const meiliTransformer = {
   },
 
   outbound: (db: any) => {
-    const raw = db.get({ plain: true });
+    const raw = toPlain(db);
 
     const dateOutboundTimestamp = raw.dateOutbound
       ? toVnStartOfDayUnix(raw.dateOutbound)
@@ -185,7 +188,7 @@ export const meiliTransformer = {
 
   //inventory
   inventory: (db: any) => {
-    const raw = db.get({ plain: true });
+    const raw = toPlain(db);
     const order = raw.Order;
 
     return {
@@ -198,7 +201,7 @@ export const meiliTransformer = {
   },
 
   invWipSheet: (db: any) => {
-    const raw = db.get({ plain: true });
+    const raw = toPlain(db);
     const order = raw.Order;
 
     const createdAtTimestamp = raw.createdAt
@@ -215,7 +218,7 @@ export const meiliTransformer = {
   },
 
   deliveryRequest: (db: any) => {
-    const raw = db.get({ plain: true });
+    const raw = toPlain(db);
 
     const order = raw.PlanningPaper?.Order;
 
@@ -230,7 +233,7 @@ export const meiliTransformer = {
 
   // inspection paper and box
   inspectionPaper: (db: any) => {
-    const raw = db.get({ plain: true });
+    const raw = toPlain(db);
     const paper = raw.PlanningPaper;
     const customer = paper?.Order?.Customer;
 
@@ -244,7 +247,7 @@ export const meiliTransformer = {
   },
 
   inspectionBox: (db: any) => {
-    const raw = db.get({ plain: true });
+    const raw = toPlain(db);
     const box = raw.PlanningBoxTime?.PlanningBox;
     const customer = box?.Order?.Customer;
 
@@ -258,7 +261,7 @@ export const meiliTransformer = {
   },
 
   dashboard: (db: any) => {
-    const raw = db.get({ plain: true });
+    const raw = toPlain(db);
 
     return {
       planningId: raw.planningId,

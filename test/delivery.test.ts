@@ -52,6 +52,8 @@ import { inventoryRepository } from "../repository/warehouse/inventoryRepository
 import { orderRepository } from "../repository/orderRepository";
 import { warehouseRepository } from "../repository/warehouse/warehouseRepository";
 import { manufactureRepo } from "../repository/production/manufactureRepository";
+import { planningPaperRepository } from "../repository/planning/planningPaperRepository";
+import { meiliService } from "../service/system/meiliService";
 import { deliveryRequestService } from "../service/delivery/deliveryRequestService";
 import { deliveryScheduleService } from "../service/delivery/deliveryScheduleService";
 import { deliveryEstimateService } from "../service/delivery/deliveryEstimateService";
@@ -125,6 +127,39 @@ describe("deliveryRequestService, deliveryScheduleService & deliveryEstimateServ
     await expect(deliveryEstimateService.registerQtyDelivery({ planningId: 1, qtyRegistered: 0, userId: 1 })).rejects.toMatchObject({
       errorCode: "MISSING_PARAMETERS",
     });
+
+    jest.mocked(deliveryRepository.getPaperWaitingRegister).mockResolvedValueOnce({
+      planningId: 1,
+      orderId: "DH1",
+      Order: { flute: "B", lengthPaperCustomer: 100, paperSizeCustomer: 50 },
+    } as any);
+    jest.mocked(DeliveryRequest.create).mockResolvedValueOnce({ requestId: 10 } as any);
+    jest.mocked(deliveryRepository.syncDeliveryRequestForMeili).mockResolvedValueOnce({
+      requestId: 10,
+      status: "requested",
+      PlanningPaper: { planningId: 1, Order: { orderId: "DH1", Customer: { customerName: "KH A" } } },
+      User: { fullName: "Nguyen Van A" },
+    } as any);
+    jest.mocked(planningPaperRepository.syncPaperFromOrderToMeili).mockResolvedValueOnce({ planningId: 1 } as any);
+
+    const registerRes = await deliveryEstimateService.registerQtyDelivery({
+      planningId: 1,
+      qtyRegistered: 100,
+      userId: 2,
+      note: "test",
+    });
+    expect(registerRes).toEqual({ message: "Xác nhận đăng ký giao hàng thành công" });
+    expect(meiliService.syncOrUpdateMeiliData).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          requestId: 10,
+          status: "requested",
+          orderId: "DH1",
+          customerName: "KH A",
+          fullName: "Nguyen Van A",
+        },
+      }),
+    );
 
     jest.mocked(PlanningPaper.findAll).mockResolvedValueOnce([{ planningId: 1, orderId: "DH1", qtyProduced: 0 }] as any);
     jest.mocked(warehouseRepository.getInboundSumByPlanning).mockResolvedValueOnce([]);

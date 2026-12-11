@@ -1,7 +1,7 @@
 import { Op } from "sequelize";
-import { meiliService } from "../system/meiliService";
 import { AppError } from "../../utils/appError";
 import { Order } from "../../models/order/order";
+import { meiliService } from "../system/meiliService";
 import { MEILI_INDEX } from "../../assets/labelFields";
 import { PlanningBox } from "../../models/planning/planningBox";
 import { QcSession } from "../../models/qualityControl/qcSession";
@@ -10,11 +10,11 @@ import { deliveryScheduleService } from "./deliveryScheduleService";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { DeliveryRequest } from "../../models/delivery/deliveryRequest";
 import { deliveryRepository } from "../../repository/deliveryRepository";
-import { warehouseRepository } from "../../repository/warehouse/warehouseRepository";
 import { calculateVolume } from "../../utils/helper/modelHelper/orderHelpers";
 import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
 import { PlanningBoxTime } from "../../models/planning/planningBoxMachineTime";
 import { meiliTransformer } from "../../assets/configs/meilisearch/meiliTransformer";
+import { warehouseRepository } from "../../repository/warehouse/warehouseRepository";
 import { planningPaperRepository } from "../../repository/planning/planningPaperRepository";
 
 export const deliveryEstimateService = {
@@ -256,6 +256,8 @@ export const deliveryEstimateService = {
   }) => {
     try {
       return await runInTransaction(async (transaction) => {
+        console.log(`data receive: ${planningId}, ${userId}, ${qtyRegistered}, ${note}`);
+
         if (!planningId || !qtyRegistered || qtyRegistered <= 0) {
           throw AppError.BadRequest("missing parameters", "MISSING_PARAMETERS");
         }
