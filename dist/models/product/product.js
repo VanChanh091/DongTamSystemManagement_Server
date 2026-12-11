@@ -10,7 +10,7 @@ exports.Product = Product;
 function initProductModel(sequelize) {
     Product.init({
         productId: {
-            type: sequelize_1.DataTypes.STRING(14),
+            type: sequelize_1.DataTypes.STRING(15),
             allowNull: false,
             primaryKey: true,
         },

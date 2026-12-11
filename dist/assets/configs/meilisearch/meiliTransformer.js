@@ -14,9 +14,10 @@ const toVnStartOfDayUnix = (date) => {
     return Math.floor(utcDayStartMs / 1000) - VN_OFFSET_SEC;
 };
 exports.toVnStartOfDayUnix = toVnStartOfDayUnix;
+const toPlain = (record) => typeof record?.get === "function" ? record.get({ plain: true }) : record;
 exports.meiliTransformer = {
     customer: (customer) => {
-        const raw = customer.get({ plain: true });
+        const raw = toPlain(customer);
         const createdAtTimestamp = raw.createdAt
             ? (0, exports.toVnStartOfDayUnix)(raw.createdAt)
             : null;
@@ -26,7 +27,7 @@ exports.meiliTransformer = {
         };
     },
     employee: (employee) => {
-        const raw = employee.get({ plain: true });
+        const raw = toPlain(employee);
         return {
             employeeId: raw.employeeId,
             fullName: raw.fullName,
@@ -36,7 +37,7 @@ exports.meiliTransformer = {
         };
     },
     order: (order) => {
-        const raw = order.get({ plain: true });
+        const raw = toPlain(order);
         const dayReceiveOrderTimestamp = raw.dayReceiveOrder
             ? (0, exports.toVnStartOfDayUnix)(raw.dayReceiveOrder)
             : null;
@@ -57,7 +58,7 @@ exports.meiliTransformer = {
     },
     //planning
     planningPaper: (paper) => {
-        const raw = paper.get({ plain: true });
+        const raw = toPlain(paper);
         return {
             planningId: raw.planningId,
             orderId: raw.Order?.orderId,
@@ -70,7 +71,7 @@ exports.meiliTransformer = {
         };
     },
     planningBox: (paper) => {
-        const raw = paper.get({ plain: true });
+        const raw = toPlain(paper);
         return {
             planningBoxId: raw.planningBoxId,
             orderId: raw.Order?.orderId,
@@ -83,7 +84,7 @@ exports.meiliTransformer = {
         };
     },
     scrapReport: (db) => {
-        const raw = db.get({ plain: true });
+        const raw = toPlain(db);
         const reportedAtTimestamp = raw.reportedAt
             ? (0, exports.toVnStartOfDayUnix)(raw.reportedAt)
             : null;
@@ -96,7 +97,7 @@ exports.meiliTransformer = {
     },
     //report
     reportPaper: (db) => {
-        const raw = db.get({ plain: true });
+        const raw = toPlain(db);
         const dayReportTimestamp = raw.dayReport
             ? (0, exports.toVnStartOfDayUnix)(raw.dayReport)
             : null;
@@ -110,7 +111,7 @@ exports.meiliTransformer = {
         };
     },
     reportBox: (db) => {
-        const raw = db.get({ plain: true });
+        const raw = toPlain(db);
         const dayReportTimestamp = raw.dayReport
             ? (0, exports.toVnStartOfDayUnix)(raw.dayReport)
             : null;
@@ -126,7 +127,7 @@ exports.meiliTransformer = {
     },
     //inbound & outbound
     inbound: (db) => {
-        const raw = db.get({ plain: true });
+        const raw = toPlain(db);
         const dateInboundTimestamp = raw.dateInbound
             ? (0, exports.toVnStartOfDayUnix)(raw.dateInbound)
             : null;
@@ -139,7 +140,7 @@ exports.meiliTransformer = {
         };
     },
     outbound: (db) => {
-        const raw = db.get({ plain: true });
+        const raw = toPlain(db);
         const dateOutboundTimestamp = raw.dateOutbound
             ? (0, exports.toVnStartOfDayUnix)(raw.dateOutbound)
             : null;
@@ -153,7 +154,7 @@ exports.meiliTransformer = {
     },
     //inventory
     inventory: (db) => {
-        const raw = db.get({ plain: true });
+        const raw = toPlain(db);
         const order = raw.Order;
         return {
             inventoryId: raw.inventoryId,
@@ -164,7 +165,7 @@ exports.meiliTransformer = {
         };
     },
     invWipSheet: (db) => {
-        const raw = db.get({ plain: true });
+        const raw = toPlain(db);
         const order = raw.Order;
         const createdAtTimestamp = raw.createdAt
             ? (0, exports.toVnStartOfDayUnix)(raw.createdAt)
@@ -178,7 +179,7 @@ exports.meiliTransformer = {
         };
     },
     deliveryRequest: (db) => {
-        const raw = db.get({ plain: true });
+        const raw = toPlain(db);
         const order = raw.PlanningPaper?.Order;
         return {
             requestId: raw.requestId,
@@ -190,7 +191,7 @@ exports.meiliTransformer = {
     },
     // inspection paper and box
     inspectionPaper: (db) => {
-        const raw = db.get({ plain: true });
+        const raw = toPlain(db);
         const paper = raw.PlanningPaper;
         const customer = paper?.Order?.Customer;
         return {
@@ -202,7 +203,7 @@ exports.meiliTransformer = {
         };
     },
     inspectionBox: (db) => {
-        const raw = db.get({ plain: true });
+        const raw = toPlain(db);
         const box = raw.PlanningBoxTime?.PlanningBox;
         const customer = box?.Order?.Customer;
         return {
@@ -214,7 +215,7 @@ exports.meiliTransformer = {
         };
     },
     dashboard: (db) => {
-        const raw = db.get({ plain: true });
+        const raw = toPlain(db);
         return {
             planningId: raw.planningId,
             ghepKho: raw.ghepKho,

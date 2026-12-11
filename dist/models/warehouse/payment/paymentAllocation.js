@@ -16,7 +16,7 @@ function initPaymentAllocationModel(sequelize) {
         paymentMethod: { type: sequelize_1.DataTypes.STRING, allowNull: false, defaultValue: "MANUAL" },
         allocatedAt: {
             type: sequelize_1.DataTypes.DATE,
-            // allowNull: false,
+            allowNull: false,
             defaultValue: sequelize_1.DataTypes.NOW,
             comment: "Thời điểm phân bổ thanh toán thực tế",
         },

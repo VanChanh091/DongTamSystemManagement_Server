@@ -111,10 +111,19 @@ exports.productService = {
                 if (existedPrefix > 0) {
                     throw appError_1.AppError.Conflict(`Prefix '${sanitizedPrefix}' đã tồn tại, vui lòng chọn prefix khác`, "PREFIX_ALREADY_EXISTS");
                 }
-                const maxSeq = (await product_1.Product.max("productSeq", { transaction })) ?? 0;
+                const lastProduct = await product_1.Product.findOne({
+                    attributes: ["productSeq"],
+                    order: [["productSeq", "DESC"]],
+                    lock: transaction.LOCK.UPDATE,
+                    transaction,
+                });
+                const maxSeq = lastProduct?.productSeq ?? 0;
                 //create next id
                 const nextId = Number(maxSeq) + 1;
-                const newProductId = `${prefix}${String(nextId).padStart(4, "0")}`;
+                if (nextId > 9999) {
+                    throw appError_1.AppError.Conflict("Số thứ tự mã sản phẩm đã đạt giới hạn tối đa (9999)", "PRODUCT_SEQ_LIMIT_EXCEEDED");
+                }
+                const newProductId = `${sanitizedPrefix}-${String(nextId).padStart(4, "0")}`;
                 if (req.file) {
                     const webpBuffer = await (0, converToWebp_1.convertToWebp)(req.file.buffer);
                     const result = await (0, converToWebp_1.uploadImageToCloudinary)({

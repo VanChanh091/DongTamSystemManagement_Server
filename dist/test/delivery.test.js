@@ -50,6 +50,8 @@ const inventoryRepository_1 = require("../repository/warehouse/inventoryReposito
 const orderRepository_1 = require("../repository/orderRepository");
 const warehouseRepository_1 = require("../repository/warehouse/warehouseRepository");
 const manufactureRepository_1 = require("../repository/production/manufactureRepository");
+const planningPaperRepository_1 = require("../repository/planning/planningPaperRepository");
+const meiliService_1 = require("../service/system/meiliService");
 const deliveryRequestService_1 = require("../service/delivery/deliveryRequestService");
 const deliveryScheduleService_1 = require("../service/delivery/deliveryScheduleService");
 const deliveryEstimateService_1 = require("../service/delivery/deliveryEstimateService");
@@ -113,6 +115,35 @@ const deliveryEstimateService_1 = require("../service/delivery/deliveryEstimateS
         await (0, globals_1.expect)(deliveryEstimateService_1.deliveryEstimateService.registerQtyDelivery({ planningId: 1, qtyRegistered: 0, userId: 1 })).rejects.toMatchObject({
             errorCode: "MISSING_PARAMETERS",
         });
+        globals_1.jest.mocked(deliveryRepository_1.deliveryRepository.getPaperWaitingRegister).mockResolvedValueOnce({
+            planningId: 1,
+            orderId: "DH1",
+            Order: { flute: "B", lengthPaperCustomer: 100, paperSizeCustomer: 50 },
+        });
+        globals_1.jest.mocked(deliveryRequest_1.DeliveryRequest.create).mockResolvedValueOnce({ requestId: 10 });
+        globals_1.jest.mocked(deliveryRepository_1.deliveryRepository.syncDeliveryRequestForMeili).mockResolvedValueOnce({
+            requestId: 10,
+            status: "requested",
+            PlanningPaper: { planningId: 1, Order: { orderId: "DH1", Customer: { customerName: "KH A" } } },
+            User: { fullName: "Nguyen Van A" },
+        });
+        globals_1.jest.mocked(planningPaperRepository_1.planningPaperRepository.syncPaperFromOrderToMeili).mockResolvedValueOnce({ planningId: 1 });
+        const registerRes = await deliveryEstimateService_1.deliveryEstimateService.registerQtyDelivery({
+            planningId: 1,
+            qtyRegistered: 100,
+            userId: 2,
+            note: "test",
+        });
+        (0, globals_1.expect)(registerRes).toEqual({ message: "Xác nhận đăng ký giao hàng thành công" });
+        (0, globals_1.expect)(meiliService_1.meiliService.syncOrUpdateMeiliData).toHaveBeenCalledWith(globals_1.expect.objectContaining({
+            data: {
+                requestId: 10,
+                status: "requested",
+                orderId: "DH1",
+                customerName: "KH A",
+                fullName: "Nguyen Van A",
+            },
+        }));
         globals_1.jest.mocked(planningPaper_1.PlanningPaper.findAll).mockResolvedValueOnce([{ planningId: 1, orderId: "DH1", qtyProduced: 0 }]);
         globals_1.jest.mocked(warehouseRepository_1.warehouseRepository.getInboundSumByPlanning).mockResolvedValueOnce([]);
         await (0, globals_1.expect)(deliveryEstimateService_1.deliveryEstimateService.closePlanning({ planningIds: [1], isPaper: true })).rejects.toMatchObject({

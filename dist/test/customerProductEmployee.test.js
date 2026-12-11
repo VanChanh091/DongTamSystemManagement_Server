@@ -32,7 +32,7 @@ globals_1.jest.mock("../models/customer/customer", () => ({
     Customer: { findAndCountAll: globals_1.jest.fn(), findAll: globals_1.jest.fn(), max: globals_1.jest.fn(), create: globals_1.jest.fn(), findByPk: globals_1.jest.fn() },
 }));
 globals_1.jest.mock("../models/customer/customerPayment", () => ({ CustomerPayment: {} }));
-globals_1.jest.mock("../models/product/product", () => ({ Product: { findAndCountAll: globals_1.jest.fn(), count: globals_1.jest.fn(), max: globals_1.jest.fn() } }));
+globals_1.jest.mock("../models/product/product", () => ({ Product: { findAndCountAll: globals_1.jest.fn(), count: globals_1.jest.fn(), findOne: globals_1.jest.fn() } }));
 globals_1.jest.mock("../models/order/order", () => ({ Order: { count: globals_1.jest.fn() } }));
 globals_1.jest.mock("../models/user/user", () => ({ User: { findAll: globals_1.jest.fn() } }));
 globals_1.jest.mock("../models/employee/employeeBasicInfo", () => ({ EmployeeBasicInfo: { findAndCountAll: globals_1.jest.fn(), findAll: globals_1.jest.fn() } }));
@@ -161,6 +161,21 @@ const employeeService_1 = require("../service/employeeService");
         await (0, globals_1.expect)(productService_1.productService.createProduct({}, { prefix: "SP", product: { productName: "A" } })).rejects.toMatchObject({
             statusCode: 409,
             errorCode: "PREFIX_ALREADY_EXISTS",
+        });
+        globals_1.jest.mocked(product_1.Product.count).mockResolvedValue(0);
+        globals_1.jest.mocked(product_1.Product.findOne).mockResolvedValueOnce(null);
+        globals_1.jest.mocked(productRepository_1.productRepository.createProduct).mockResolvedValueOnce({ productId: "ABCD123456-0001" });
+        await productService_1.productService.createProduct({}, { prefix: "abcd123456", product: { productName: "SP đầu" } });
+        (0, globals_1.expect)(product_1.Product.findOne).toHaveBeenCalledWith(globals_1.expect.objectContaining({ lock: "UPDATE" }));
+        (0, globals_1.expect)(productRepository_1.productRepository.createProduct).toHaveBeenCalledWith(globals_1.expect.objectContaining({ productId: "ABCD123456-0001", productSeq: 1 }), globals_1.expect.any(Object));
+        globals_1.jest.mocked(product_1.Product.findOne).mockResolvedValueOnce({ productSeq: 9 });
+        globals_1.jest.mocked(productRepository_1.productRepository.createProduct).mockResolvedValueOnce({ productId: "ABCD123459-0010" });
+        await productService_1.productService.createProduct({}, { prefix: "ABCD123459", product: { productName: "SP thứ 10" } });
+        (0, globals_1.expect)(productRepository_1.productRepository.createProduct).toHaveBeenCalledWith(globals_1.expect.objectContaining({ productId: "ABCD123459-0010", productSeq: 10 }), globals_1.expect.any(Object));
+        globals_1.jest.mocked(product_1.Product.findOne).mockResolvedValueOnce({ productSeq: 9999 });
+        await (0, globals_1.expect)(productService_1.productService.createProduct({}, { prefix: "ABCD123450", product: { productName: "Quá limit" } })).rejects.toMatchObject({
+            statusCode: 409,
+            errorCode: "PRODUCT_SEQ_LIMIT_EXCEEDED",
         });
         globals_1.jest.mocked(productRepository_1.productRepository.findProductByPk).mockResolvedValueOnce(null);
         await (0, globals_1.expect)(productService_1.productService.updatedProduct({}, "SP99", {})).rejects.toMatchObject({ statusCode: 404 });

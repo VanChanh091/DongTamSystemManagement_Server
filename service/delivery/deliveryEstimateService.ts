@@ -256,8 +256,6 @@ export const deliveryEstimateService = {
   }) => {
     try {
       return await runInTransaction(async (transaction) => {
-        console.log(`data receive: ${planningId}, ${userId}, ${qtyRegistered}, ${note}`);
-
         if (!planningId || !qtyRegistered || qtyRegistered <= 0) {
           throw AppError.BadRequest("missing parameters", "MISSING_PARAMETERS");
         }
