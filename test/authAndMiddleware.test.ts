@@ -1,3 +1,21 @@
+import bcrypt from "bcrypt";
+import jwt from "jsonwebtoken";
+import redisCache, { safeRedis } from "../assets/configs/connect/redis.connect";
+import { authRepository } from "../repository/authRepository";
+import { userRepository } from "../repository/userRepository";
+import sendEmail from "../utils/sendMail";
+import { convertToWebp, uploadImageToCloudinary } from "../utils/image/converToWebp";
+import { User } from "../models/user/user";
+import { authService } from "../service/authService";
+import { userService } from "../service/userService";
+import generateToken from "../middlewares/jwtHelper";
+import authenticate from "../middlewares/authMiddleware";
+import {
+  authorizeRole,
+  authorizeAccess,
+  authorizeAnyPermission,
+} from "../middlewares/permissionMiddleware";
+import { getEffectiveScope } from "../utils/helper/authScopeHelper";
 import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 
 jest.mock("bcrypt", () => ({
@@ -26,23 +44,11 @@ jest.mock("../repository/userRepository", () => ({
   userRepository: { findUserById: jest.fn() },
 }));
 jest.mock("../utils/sendMail", () => ({ __esModule: true, default: jest.fn() }));
-jest.mock("../utils/image/converToWebp", () => ({ convertToWebp: jest.fn(), uploadImageToCloudinary: jest.fn() }));
+jest.mock("../utils/image/converToWebp", () => ({
+  convertToWebp: jest.fn(),
+  uploadImageToCloudinary: jest.fn(),
+}));
 jest.mock("../models/user/user", () => ({ User: { findByPk: jest.fn() } }));
-
-import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
-import redisCache, { safeRedis } from "../assets/configs/connect/redis.connect";
-import { authRepository } from "../repository/authRepository";
-import { userRepository } from "../repository/userRepository";
-import sendEmail from "../utils/sendMail";
-import { convertToWebp, uploadImageToCloudinary } from "../utils/image/converToWebp";
-import { User } from "../models/user/user";
-import { authService } from "../service/authService";
-import { userService } from "../service/userService";
-import generateToken from "../middlewares/jwtHelper";
-import authenticate from "../middlewares/authMiddleware";
-import { authorizeRole, authorizeAccess, authorizeAnyPermission } from "../middlewares/permissionMiddleware";
-import { getEffectiveScope } from "../utils/helper/authScopeHelper";
 
 const mockRes = () => {
   const res: any = {};
@@ -116,19 +122,30 @@ describe("authService", () => {
 
     it("chặn trùng email (409), lệch mật khẩu (400), OTP hết hạn/sai (401)", async () => {
       mockedRepo.findUserByEmail.mockResolvedValueOnce({ userId: 1 } as any);
-      await expect(authService.register(validPayload)).rejects.toMatchObject({ statusCode: 409, errorCode: "EMAIL_ALREADY_EXISTS" });
+      await expect(authService.register(validPayload)).rejects.toMatchObject({
+        statusCode: 409,
+        errorCode: "EMAIL_ALREADY_EXISTS",
+      });
 
       mockedRepo.findUserByEmail.mockResolvedValue(null as any);
-      await expect(authService.register({ ...validPayload, confirmPW: "Khac" })).rejects.toMatchObject({
+      await expect(
+        authService.register({ ...validPayload, confirmPW: "Khac" }),
+      ).rejects.toMatchObject({
         statusCode: 400,
         errorCode: "PASSWORD_MISMATCH",
       });
 
       mockedRedis.get.mockResolvedValueOnce(null);
-      await expect(authService.register(validPayload)).rejects.toMatchObject({ statusCode: 401, errorCode: "INVALID_OTP" });
+      await expect(authService.register(validPayload)).rejects.toMatchObject({
+        statusCode: 401,
+        errorCode: "INVALID_OTP",
+      });
 
       mockedRedis.get.mockResolvedValueOnce(JSON.stringify({ email: "a@dongtam.vn", otp: 9999 }));
-      await expect(authService.register(validPayload)).rejects.toMatchObject({ statusCode: 401, errorCode: "INVALID_OTP" });
+      await expect(authService.register(validPayload)).rejects.toMatchObject({
+        statusCode: 401,
+        errorCode: "INVALID_OTP",
+      });
     });
   });
 
@@ -136,11 +153,17 @@ describe("authService", () => {
     it("login thành công, chặn 404 EMAIL_NOT_FOUND và 401 INVALID_PASSWORD", async () => {
       (jwt.sign as jest.Mock<any>).mockReturnValue("jwt_token");
       mockedRepo.findUserByEmail.mockResolvedValueOnce(null as any);
-      await expect(authService.login("u@dongtam.vn", "123")).rejects.toMatchObject({ statusCode: 404, errorCode: "EMAIL_NOT_FOUND" });
+      await expect(authService.login("u@dongtam.vn", "123")).rejects.toMatchObject({
+        statusCode: 404,
+        errorCode: "EMAIL_NOT_FOUND",
+      });
 
       mockedRepo.findUserByEmail.mockResolvedValueOnce({ password: "hash" } as any);
       (mockedBcrypt.compare as jest.Mock<any>).mockResolvedValueOnce(false);
-      await expect(authService.login("u@dongtam.vn", "wrong")).rejects.toMatchObject({ statusCode: 401, errorCode: "INVALID_PASSWORD" });
+      await expect(authService.login("u@dongtam.vn", "wrong")).rejects.toMatchObject({
+        statusCode: 401,
+        errorCode: "INVALID_PASSWORD",
+      });
 
       mockedRepo.findUserByEmail.mockResolvedValueOnce({
         userId: 10,
@@ -156,17 +179,27 @@ describe("authService", () => {
 
     it("verifyOTPChangePassword & changePassword kiểm tra biên OTP 1000, Redis session và khớp mật khẩu", async () => {
       mockedRepo.findUserByEmail.mockResolvedValueOnce(null as any);
-      await expect(authService.verifyOTPChangePassword("x@y.com", 1000)).rejects.toMatchObject({ statusCode: 404 });
+      await expect(authService.verifyOTPChangePassword("x@y.com", 1000)).rejects.toMatchObject({
+        statusCode: 404,
+      });
 
       mockedRepo.findUserByEmail.mockResolvedValue({ userId: 1 } as any);
       mockedRedis.get.mockResolvedValueOnce(JSON.stringify({ otp: 1000 }));
-      expect(await authService.verifyOTPChangePassword("x@y.com", 1000)).toEqual({ message: "Xác thực thành công!" });
+      expect(await authService.verifyOTPChangePassword("x@y.com", 1000)).toEqual({
+        message: "Xác thực thành công!",
+      });
 
       mockedRedis.get.mockResolvedValueOnce(null);
-      await expect(authService.changePassword("x@y.com", "a", "a")).rejects.toMatchObject({ statusCode: 401, errorCode: "INVALID_EMAIL" });
+      await expect(authService.changePassword("x@y.com", "a", "a")).rejects.toMatchObject({
+        statusCode: 401,
+        errorCode: "INVALID_EMAIL",
+      });
 
       mockedRedis.get.mockResolvedValueOnce(JSON.stringify({ otp: 1234 }));
-      await expect(authService.changePassword("x@y.com", "a", "b")).rejects.toMatchObject({ statusCode: 400, errorCode: "PASSWORD_MISMATCH" });
+      await expect(authService.changePassword("x@y.com", "a", "b")).rejects.toMatchObject({
+        statusCode: 400,
+        errorCode: "PASSWORD_MISMATCH",
+      });
 
       mockedRedis.get.mockResolvedValueOnce(JSON.stringify({ otp: 1234 }));
       await authService.changePassword("x@y.com", "newPw", "newPw");
@@ -187,10 +220,17 @@ describe("userService.updateProfile", () => {
     (userRepository.findUserById as jest.Mock<any>)
       .mockResolvedValueOnce({ userId: 5, fullName: "Nguyễn Văn Á", update: updateMock })
       .mockResolvedValueOnce({
-        toJSON: () => ({ userId: 5, fullName: "Nguyễn Văn Á", password: "secret", avatar: "https://cdn/a.webp" }),
+        toJSON: () => ({
+          userId: 5,
+          fullName: "Nguyễn Văn Á",
+          password: "secret",
+          avatar: "https://cdn/a.webp",
+        }),
       });
     (convertToWebp as jest.Mock<any>).mockResolvedValue(Buffer.from("webp"));
-    (uploadImageToCloudinary as jest.Mock<any>).mockResolvedValue({ secure_url: "https://cdn/a.webp" });
+    (uploadImageToCloudinary as jest.Mock<any>).mockResolvedValue({
+      secure_url: "https://cdn/a.webp",
+    });
 
     const res = await userService.updateProfile({
       req: { file: { buffer: Buffer.from("raw") } } as any,
@@ -215,7 +255,12 @@ describe("userService.updateProfile", () => {
     ).rejects.toMatchObject({ statusCode: 404, errorCode: "USER_NOT_FOUND" });
 
     await expect(
-      userService.updateProfile({ req: {} as any, userId: 1, newPassword: "", userUpdated: "{bad" }),
+      userService.updateProfile({
+        req: {} as any,
+        userId: 1,
+        newPassword: "",
+        userUpdated: "{bad",
+      }),
     ).rejects.toMatchObject({ statusCode: 500 });
   });
 });
@@ -273,7 +318,9 @@ describe("jwtHelper, authMiddleware, permissionMiddleware & authScopeHelper", ()
       resDept,
       next,
     );
-    expect(resDept.json).toHaveBeenCalledWith(expect.objectContaining({ errorCode: "DEPARTMENT_RESTRICTED" }));
+    expect(resDept.json).toHaveBeenCalledWith(
+      expect.objectContaining({ errorCode: "DEPARTMENT_RESTRICTED" }),
+    );
 
     authorizeAccess({ departments: ["sale"] })(
       { user: { role: "manager", department: "SALE", permissions: [] } } as any,
@@ -283,10 +330,16 @@ describe("jwtHelper, authMiddleware, permissionMiddleware & authScopeHelper", ()
     expect(next).toHaveBeenCalledTimes(1);
 
     const resAny = mockRes();
-    authorizeAnyPermission(["QC"])({ user: { role: "user", permissions: ["sale"] } } as any, resAny, next);
+    authorizeAnyPermission(["QC"])(
+      { user: { role: "user", permissions: ["sale"] } } as any,
+      resAny,
+      next,
+    );
     expect(resAny.status).toHaveBeenCalledWith(403);
 
-    expect(getEffectiveScope({ user: { userId: 1, role: "admin" }, targetDepartment: "Sale" }).scope).toBe("ALL");
+    expect(
+      getEffectiveScope({ user: { userId: 1, role: "admin" }, targetDepartment: "Sale" }).scope,
+    ).toBe("ALL");
     expect(
       getEffectiveScope({
         user: { userId: 3, role: "user", department: "Accountant", permissions: ["view_sale"] },

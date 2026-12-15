@@ -22,12 +22,12 @@ import {
   reportEffectiveUserId,
   roundInt,
   toVNDate,
-} from "../../../utils/helper/modelHelper/revenueHelper";
+} from "../../../utils/helper/modelHelper/synthetic/revenueHelper";
 import {
   calcBoxInboundStageRevenue,
   calcPaperStageRevenue,
   reconcileRoundedTotal,
-} from "../../../utils/helper/modelHelper/productionRevenueRule";
+} from "../../../utils/helper/modelHelper/synthetic/productionRevenueRule";
 import { dayjsUtc, VN_TZ } from "../../../assets/configs/dayjs/dayjs.config";
 
 const normalizeAggDateKey = (value: string | Date): string =>
@@ -41,6 +41,9 @@ const { reports } = CacheKey.synthetic;
 const VN_TIMEZONE_OFFSET_MS = 25_200_000; // 7 tiếng
 const TIMETTL = 7 * 24 * 60 * 60; // 7 ngày
 const CACHETTL = 300; // 5 phút
+
+// Loại bỏ cố định 2 mã khách hàng chạy tồn khỏi doanh số nhận đơn hàng tháng
+export const EXCLUDED_MONTHLY_ORDER_CUSTOMER_IDS = ["TONQUANCUO0682", "DONGTAMXXX0776"] as const;
 
 export const statisticRevenueService = {
   //revenue daily
@@ -283,6 +286,7 @@ export const statisticRevenueService = {
           startDate,
           endDate,
           userId: effectiveUserId ?? undefined,
+          excludeCustomerIds: EXCLUDED_MONTHLY_ORDER_CUSTOMER_IDS,
         }),
         syntheticReportRepository.getDailyPaperProduction({
           startDate: productionStartDate,

@@ -1,3 +1,7 @@
+import { Customer } from "../models/customer/customer";
+import { customerRepository } from "../repository/customerRepository";
+import { createDataTable, updateChildTable } from "../utils/helper/modelHelper/order/orderHelpers";
+import { customerService } from "../service/customerService";
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 
 jest.mock("../assets/configs/connect/redis.connect", () => ({
@@ -51,11 +55,6 @@ jest.mock("../utils/helper/modelHelper/orderHelpers", () => ({
   createDataTable: jest.fn(),
   updateChildTable: jest.fn(),
 }));
-
-import { Customer } from "../models/customer/customer";
-import { customerRepository } from "../repository/customerRepository";
-import { createDataTable, updateChildTable } from "../utils/helper/modelHelper/orderHelpers";
-import { customerService } from "../service/customerService";
 
 describe("customerService - giữ nguyên hasCredit khi thêm/sửa khách hàng", () => {
   const mockedRepo = jest.mocked(customerRepository);

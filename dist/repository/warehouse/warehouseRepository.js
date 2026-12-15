@@ -447,6 +447,7 @@ exports.warehouseRepository = {
                                 "vat",
                                 "pricePaper",
                                 "orderIdCustomer",
+                                "isFSC",
                             ],
                             include: [
                                 {

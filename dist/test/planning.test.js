@@ -72,6 +72,7 @@ const inventory_1 = require("../models/warehouse/inventory/inventory");
 const machinePaper_1 = require("../models/admin/machine/machinePaper");
 const planningPaper_1 = require("../models/planning/planningPaper");
 const timeOverflowPlanning_1 = require("../models/planning/timeOverflowPlanning");
+const paper_requirement_layers_1 = require("../models/planning/requirement/paper_requirement_layers");
 const inspection_request_1 = require("../models/qualityControl/inspection/inspection_request");
 const planningPaperRepository_1 = require("../repository/planning/planningPaperRepository");
 const planningBoxRepository_1 = require("../repository/planning/planningBoxRepository");
@@ -176,6 +177,28 @@ const planning_timeRunning_helper_1 = require("../utils/helper/modelHelper/plann
             chooseMachine: "Máy 1800", runningPlan: 100, ghepKho: 50, lengthPaperPlanning: 100, sizePaperPLaning: 50, day: "N120", songE: "X110", matE: "M120",
         });
         (0, globals_1.expect)(crud_helper_repository_1.CrudHelper.bulkCreate).toHaveBeenCalled();
+        globals_1.jest.mocked(planningStatusRepository_1.planningStatusRepository.findOrderById).mockResolvedValueOnce({
+            orderId: "DH_2E", flute: "2E", numberChild: 1, pricePaper: 2000, isBox: false,
+        });
+        globals_1.jest.mocked(machinePaper_1.MachinePaper.findOne).mockResolvedValueOnce({ machineId: 2 });
+        globals_1.jest.mocked(crud_helper_repository_1.CrudHelper.findOne)
+            .mockResolvedValueOnce({ lossInProcess: 2, lossInSheetingAndSlitting: 1, waveCrest: 1, waveCrestSoft: 1 })
+            .mockResolvedValueOnce({ fluteE_1: 1.3, fluteE_2: 1.3, fluteB: 1.35, fluteC: 1.45, fluteA: 1.5 });
+        globals_1.jest.mocked(crud_helper_repository_1.CrudHelper.createData)
+            .mockResolvedValueOnce({ planningId: 11, chooseMachine: "Máy 2 Lớp", lengthPaperPlanning: 100, sizePaperPLaning: 50, runningPlan: 100 })
+            .mockResolvedValueOnce({ requirementId: 21 });
+        globals_1.jest.mocked(planningPaperRepository_1.planningPaperRepository.syncPaperFromOrderToMeili).mockResolvedValueOnce(null);
+        await planningStatusService_1.planningStatusService.planningOrder("DH_2E", {
+            chooseMachine: "Máy 2 Lớp", runningPlan: 100, ghepKho: 150, lengthPaperPlanning: 100, sizePaperPLaning: 50,
+            dayReplace: "", songEReplace: "EMDP100", matEReplace: "MDP100",
+        });
+        (0, globals_1.expect)(crud_helper_repository_1.CrudHelper.bulkCreate).toHaveBeenLastCalledWith(globals_1.expect.objectContaining({
+            model: paper_requirement_layers_1.PaperRequirementLayers,
+            data: [
+                globals_1.expect.objectContaining({ layerIndex: 1, layerRole: "FLUTE_1", paperCode: "MDP100", weightGsm: 100, fluteType: "E" }),
+                globals_1.expect.objectContaining({ layerIndex: 2, layerRole: "TOP", paperCode: "MDP100", weightGsm: 100, fluteType: null }),
+            ],
+        }));
         globals_1.jest.mocked(order_1.Order.findOne).mockResolvedValueOnce({ orderId: "DH1", userId: 1 });
         globals_1.jest.mocked(planningPaper_1.PlanningPaper.findAll).mockResolvedValueOnce([{ qtyProduced: 0 }]);
         globals_1.jest.mocked(inventory_1.Inventory.findOne).mockResolvedValueOnce({ valueInventory: 50000 });

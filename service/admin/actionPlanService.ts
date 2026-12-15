@@ -7,7 +7,7 @@ import {
   createVnDateHelpers,
   getGrandDebtSummary,
   toTimestamp,
-} from "../../utils/helper/modelHelper/actionPlanHelper";
+} from "../../utils/helper/modelHelper/synthetic/actionPlanHelper";
 import { round2 } from "../../utils/helper/core_debt_helper";
 import { CacheKey } from "../../utils/helper/cache/cacheKey";
 import { DeduplicatedOrderPlan } from "../../interface/types";

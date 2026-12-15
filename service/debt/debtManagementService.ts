@@ -5,7 +5,7 @@ import { Transaction } from "sequelize";
 import { AppError } from "../../utils/appError";
 import { debtRepository } from "../../repository/debt/debtRepository";
 import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
-import { styleHeaderStream } from "../../utils/helper/excelExporter";
+import { styleHeaderStream } from "../../utils/helper/export/excelExporter";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { OutboundHistory } from "../../models/warehouse/outbound/outboundHistory";
 import {
@@ -26,6 +26,9 @@ import {
   processDebtAggregation,
   round2,
 } from "../../utils/helper/core_debt_helper";
+import { saveCustomerSurplus } from "../../utils/helper/modelHelper/surplusHelper";
+import { CustomerSurplus } from "../../models/customer/customerSurplus";
+import { customerSurplusRepo } from "../../repository/debt/customerSurplusRepository";
 
 export const debtManagementService = {
   //================================DEBT CLOSING=================================
@@ -360,8 +363,20 @@ export const debtManagementService = {
 
           await debtRepository.bulkUpdateOutboundStatus(bulkUpdateData, transaction);
         }
+
         if (allocationsToCreate.length > 0) {
           await debtRepository.bulkCreatePaymentAllocation(allocationsToCreate, transaction);
+        }
+
+        if (excessAmount >= 1) {
+          await saveCustomerSurplus({
+            customerId,
+            amount: excessAmount,
+            sourceType: "DIRECT_PAYMENT",
+            paymentMethod,
+            note: "Tiền dư từ thanh toán công nợ trực tiếp",
+            transaction,
+          });
         }
 
         return {
@@ -413,6 +428,7 @@ export const debtManagementService = {
         let totalAllocated = 0;
 
         const allocatedAt = new Date();
+        let totalSurplusSaved = 0;
         for (const row of parsedRows) {
           const customerOutbounds = customerOutboundsMap.get(row.customerId) || [];
 
@@ -427,6 +443,18 @@ export const debtManagementService = {
           });
 
           totalAllocated += round2(row.amount - excess);
+
+          if (excess >= 1) {
+            await saveCustomerSurplus({
+              customerId: row.customerId,
+              amount: excess,
+              sourceType: "EXCEL_IMPORT",
+              paymentMethod: row.paymentMethod,
+              note: `Tiền dư từ import Excel dòng ${row.rowNumber}`,
+              transaction,
+            });
+            totalSurplusSaved = round2(totalSurplusSaved + excess);
+          }
         }
 
         if (updatedOutboundMap.size > 0) {
@@ -449,6 +477,7 @@ export const debtManagementService = {
           message: "Import thành công",
           totalProcessedRows: parsedRows.length,
           totalAllocatedAmount: totalAllocated,
+          totalSurplusSaved,
         };
       });
     } catch (error) {
@@ -495,6 +524,44 @@ export const debtManagementService = {
       });
     } catch (error) {
       console.error("Error occurred while writing off debt:", error);
+      if (error instanceof AppError) throw error;
+      throw AppError.ServerError(error);
+    }
+  },
+
+  getCustomerSurpluses: async ({
+    page,
+    pageSize,
+    customerId,
+    status,
+    sourceType,
+  }: {
+    page: number;
+    pageSize: number;
+    customerId?: string;
+    status?: string;
+    sourceType?: string;
+  }) => {
+    try {
+      const queryOptions = customerSurplusRepo.buldSurplusOptions({
+        page,
+        pageSize,
+        customerId,
+        status,
+        sourceType,
+      });
+
+      const { rows, count } = await CustomerSurplus.findAndCountAll(queryOptions);
+
+      return {
+        message: "Lấy danh sách tiền dư khách hàng thành công",
+        data: rows,
+        totalRecords: count,
+        totalPages: Math.ceil(count / pageSize) || 1,
+        currentPage: page,
+      };
+    } catch (error) {
+      console.error("Error in getCustomerSurpluses:", error);
       if (error instanceof AppError) throw error;
       throw AppError.ServerError(error);
     }

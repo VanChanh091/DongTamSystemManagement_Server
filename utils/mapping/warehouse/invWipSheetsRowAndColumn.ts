@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { dayjsUtc, VN_TZ } from "../../../assets/configs/dayjs/dayjs.config";
-import { formatterStructureOrder } from "../../helper/modelHelper/orderHelpers";
+import { formatterStructureOrder } from "../../helper/modelHelper/order/orderHelpers";
 import { InventoryWipSheets } from "../../../models/warehouse/inventory/inventory_wip_sheets";
 
 export const invWipSheetsColumns: Partial<ExcelJS.Column>[] = [
@@ -49,24 +49,26 @@ export const mappingInvWipSheetsRow = (item: InventoryWipSheets, index: number) 
     index: index + 1,
 
     orderId: item.orderId ?? "",
-    customerName: order.Customer.customerName ?? "",
-    productName: order.Product.productName ?? "",
+    customerName: order?.Customer?.customerName ?? "",
+    productName: order?.Product?.productName ?? "",
 
     structure: typeof formatterStructureOrder === "function" ? formatterStructureOrder(paper) : "",
-    flute: order.flute ?? "",
+    flute: order?.flute ?? "",
 
-    size: paper.sizePaperPLaning ?? "",
-    length: paper.lengthPaperPlanning ?? "",
+    size: paper?.sizePaperPLaning ?? "",
+    length: paper?.lengthPaperPlanning ?? "",
 
     qtyProduced: item.qtyProduced ?? 0,
     qtyRemaining: item.qtyRemaining ?? 0,
 
-    dvt: order.dvt ?? "",
+    dvt: order?.dvt ?? "",
     unitPrice: item.unitPrice ?? 0,
     totalPrice: item.totalPrice ?? 0,
 
-    inboundedAt: item.inboundedAt ? dayjsUtc.tz(item.inboundedAt, VN_TZ).format("DD/MM/YYYY HH:mm") : "",
-    hasBox: paper.hasBox ? "Có" : "",
+    inboundedAt: item.inboundedAt
+      ? dayjsUtc.tz(item.inboundedAt, VN_TZ).format("DD/MM/YYYY HH:mm")
+      : "",
+    hasBox: paper?.hasBox ? "Có" : "",
     status: formatStatus(item.status ?? ""),
   };
 };

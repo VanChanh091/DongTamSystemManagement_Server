@@ -66,12 +66,10 @@ app.use("/api/qc", index_1.qcRoutes);
 app.use("/api/delivery", index_1.deliveryRoutes);
 app.use("/api/scrapReports", index_1.scrapRoutes);
 app.use("/api/debts", index_1.debtManagementRoutes);
+app.use("/api/badge", index_1.badgeRoutes);
 app.use("/api/system", index_1.systemRoutes);
 app.use("/api/notification", index_1.notificationRoutes);
-//sync meilisearch
 app.use("/api/meilisearch", index_1.meilisearchRoutes);
-//BADGE
-app.use("/api/badge", index_1.badgeRoutes);
 //xóa index cho các bảng sau nếu dùng alter: true quá nhiều
 //users, delivery_plans, outbound_histories
 database_connect_1.sequelize

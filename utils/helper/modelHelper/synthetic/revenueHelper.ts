@@ -1,5 +1,5 @@
-import { dayjsUtc, VN_TZ } from "../../../assets/configs/dayjs/dayjs.config";
-import { YearSalesData } from "../../../interface/synthetic/revenue.type";
+import { dayjsUtc, VN_TZ } from "../../../../assets/configs/dayjs/dayjs.config";
+import { YearSalesData } from "../../../../interface/synthetic/revenue.type";
 
 const VN_TIMEZONE_OFFSET_MS = 25_200_000; // 7 tiếng
 

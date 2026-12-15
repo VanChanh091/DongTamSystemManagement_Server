@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import { formatterStructureOrder } from "../../helper/modelHelper/orderHelpers";
+import { formatterStructureOrder } from "../../helper/modelHelper/order/orderHelpers";
 import { InventoryLog } from "../../../models/warehouse/inventory/inventoryLog";
 
 export const inventoryColumns: Partial<ExcelJS.Column>[] = [

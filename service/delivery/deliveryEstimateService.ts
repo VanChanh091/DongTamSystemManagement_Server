@@ -1,6 +1,7 @@
 import { Op } from "sequelize";
 import { AppError } from "../../utils/appError";
 import { Order } from "../../models/order/order";
+import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
 import { meiliService } from "../system/meiliService";
 import { MEILI_INDEX } from "../../assets/labelFields";
 import { PlanningBox } from "../../models/planning/planningBox";
@@ -10,7 +11,7 @@ import { deliveryScheduleService } from "./deliveryScheduleService";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { DeliveryRequest } from "../../models/delivery/deliveryRequest";
 import { deliveryRepository } from "../../repository/deliveryRepository";
-import { calculateVolume } from "../../utils/helper/modelHelper/orderHelpers";
+import { calculateVolume } from "../../utils/helper/modelHelper/order/orderHelpers";
 import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
 import { PlanningBoxTime } from "../../models/planning/planningBoxMachineTime";
 import { meiliTransformer } from "../../assets/configs/meilisearch/meiliTransformer";
@@ -60,19 +61,19 @@ export const deliveryEstimateService = {
 
       //PAGING DATA
       const totalPlannings = sorted.length;
-      const totalPages = Math.ceil(totalPlannings / pageSize);
-
-      const startIndex = (page - 1) * pageSize;
-      const endIndex = startIndex + pageSize;
-
-      const pageData = sorted.slice(startIndex, endIndex);
+      const { pageData, totalPages, currentPage, startIndex } = paginateByShippingDate(
+        sorted,
+        page,
+        pageSize,
+      );
 
       const responseData = {
         message: "get all data paper from db",
         data: pageData,
         totalPlannings,
         totalPages,
-        currentPage: page,
+        currentPage,
+        startIndex,
       };
 
       // await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
@@ -496,8 +497,23 @@ export const deliveryEstimateService = {
 
 const viCollator = new Intl.Collator("vi");
 
+const getShippingDateKey = (planning: any): string => {
+  const rawDate = planning?.Order?.dateRequestShipping;
+  if (!rawDate) return "";
+  const parsed = dayjsUtc.tz(rawDate, VN_TZ);
+  return parsed.isValid() ? parsed.format("YYYY-MM-DD") : "";
+};
+
 const sortPlanningEstimates = (plannings: any[]) => {
   return [...plannings].sort((a, b) => {
+    const dateA = getShippingDateKey(a);
+    const dateB = getShippingDateKey(b);
+    if (dateA !== dateB) {
+      if (!dateA) return 1;
+      if (!dateB) return -1;
+      return dateA < dateB ? -1 : 1;
+    }
+
     const nameA = (a.Order?.Customer?.customerName ?? "").toString();
     const nameB = (b.Order?.Customer?.customerName ?? "").toString();
     const nameCompare = viCollator.compare(nameA, nameB);
@@ -507,4 +523,54 @@ const sortPlanningEstimates = (plannings: any[]) => {
     const sortB = Number(b.Order?.orderSortValue ?? 0);
     return sortA - sortB;
   });
+};
+
+const paginateByShippingDate = (sorted: any[], page: number, pageSize: number) => {
+  const safePageSize = pageSize > 0 ? pageSize : 20;
+  const currentPage = Math.max(1, Number(page) || 1);
+
+  if (sorted.length === 0) {
+    return { pageData: [], totalPages: 0, currentPage, startIndex: 0 };
+  }
+
+  // Gom các phần tử liên tiếp có cùng ngày giao dự kiến (đã sort theo ngày)
+  const groups: any[][] = [];
+  let currentKey: string | null = null;
+
+  for (const item of sorted) {
+    const key = getShippingDateKey(item);
+    if (groups.length === 0 || key !== currentKey) {
+      groups.push([item]);
+      currentKey = key;
+    } else {
+      groups[groups.length - 1].push(item);
+    }
+  }
+
+  // Xếp từng nhóm ngày vào trang sao cho không cắt ngang 1 ngày qua 2 trang
+  const pages: any[][] = [];
+  let currentItems: any[] = [];
+
+  for (const group of groups) {
+    if (currentItems.length > 0 && currentItems.length + group.length > safePageSize) {
+      pages.push(currentItems);
+      currentItems = [];
+    }
+    currentItems.push(...group);
+  }
+  if (currentItems.length > 0) {
+    pages.push(currentItems);
+  }
+
+  let startIndex = 0;
+  for (let i = 0; i < Math.min(currentPage - 1, pages.length); i++) {
+    startIndex += pages[i].length;
+  }
+
+  return {
+    pageData: pages[currentPage - 1] ?? [],
+    totalPages: pages.length,
+    currentPage,
+    startIndex,
+  };
 };

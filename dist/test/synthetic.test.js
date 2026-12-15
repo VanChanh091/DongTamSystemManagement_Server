@@ -138,6 +138,9 @@ const errProductionService_1 = require("../service/synthetic/statistic/errProduc
         globals_1.jest.mocked(synthetic_reportRepository_1.syntheticReportRepository.getDailyProductionOutbound).mockResolvedValueOnce([]);
         const res = await revenueService_1.statisticRevenueService.getMonthlyRevenueReport({ year: 2026, month: 12, currentUser: { userId: 1, role: "admin" } });
         (0, globals_1.expect)(res.summary.totalProduction).toBe(10_000_000);
+        (0, globals_1.expect)(synthetic_reportRepository_1.syntheticReportRepository.getDailyApprovedOrders).toHaveBeenCalledWith(globals_1.expect.objectContaining({
+            excludeCustomerIds: ["TONQUANCUO0682", "DONGTAMXXX0776"],
+        }));
     });
     (0, globals_1.it)("productionReportHelper, productionReportService & statisticErrProductionService (Ca 1/Ca 2 & bẫy chia 0)", async () => {
         (0, globals_1.expect)((0, productionReportHelper_1.calculateEarnedMinutes)({ reportQty: 0, runningPlan: 100, plannedDuration: 60 })).toBe(0);

@@ -150,5 +150,41 @@ const deliveryEstimateService_1 = require("../service/delivery/deliveryEstimateS
             errorCode: "CANNOT_CLOSE_EMPTY_PAPER",
         });
     });
+    (0, globals_1.it)("getPlanningEstimateTime: sort theo dateRequestShipping và gom trọn ngày không tách qua 2 trang", async () => {
+        globals_1.jest.mocked(deliveryRepository_1.deliveryRepository.getPlanningEstimateTime).mockResolvedValueOnce([
+            {
+                planningId: 1,
+                status: "complete",
+                Order: { dateRequestShipping: "2026-12-14T00:00:00Z", Customer: { customerName: "Z" }, orderSortValue: 1 },
+            },
+            {
+                planningId: 2,
+                status: "complete",
+                Order: { dateRequestShipping: "2026-12-13T00:00:00Z", Customer: { customerName: "B" }, orderSortValue: 1 },
+            },
+            {
+                planningId: 3,
+                status: "complete",
+                Order: { dateRequestShipping: "2026-12-13T00:00:00Z", Customer: { customerName: "A" }, orderSortValue: 2 },
+            },
+            {
+                planningId: 4,
+                status: "complete",
+                Order: { dateRequestShipping: "2026-12-14T00:00:00Z", Customer: { customerName: "A" }, orderSortValue: 1 },
+            },
+        ]);
+        const page1 = await deliveryEstimateService_1.deliveryEstimateService.getPlanningEstimateTime({
+            page: 1,
+            pageSize: 3,
+            dayStart: new Date("2026-12-12"),
+            estimateTime: "17:00",
+            userId: 1,
+            all: "false",
+        });
+        (0, globals_1.expect)(page1.totalPlannings).toBe(4);
+        (0, globals_1.expect)(page1.totalPages).toBe(2);
+        (0, globals_1.expect)(page1.startIndex).toBe(0);
+        (0, globals_1.expect)(page1.data.map((p) => p.planningId)).toEqual([3, 2]);
+    });
 });
 //# sourceMappingURL=delivery.test.js.map

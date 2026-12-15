@@ -14,7 +14,7 @@ import { PaymentAllocation } from "../../../models/warehouse/payment/paymentAllo
 import { round2 } from "../core_debt_helper";
 import { debtDeductionRepository } from "../../../repository/debt/debtDeductionRepository";
 import { paymentAllocationRepository } from "../../../repository/debt/paymentAllocationRepository";
-import { extractOrderGroupPrefix } from "./orderHelpers";
+import { extractOrderGroupPrefix } from "./order/orderHelpers";
 
 export const buildSearchWhereCondition = async (
   field: string,
@@ -284,10 +284,7 @@ export const accumulateGroupAmount = (
   const groupPrefix = extractOrderGroupPrefix(orderId);
   if (!groupPrefix) return;
 
-  groupAmountMap.set(
-    groupPrefix,
-    (groupAmountMap.get(groupPrefix) || 0) + lineTotalWithVat,
-  );
+  groupAmountMap.set(groupPrefix, (groupAmountMap.get(groupPrefix) || 0) + lineTotalWithVat);
 };
 
 /**

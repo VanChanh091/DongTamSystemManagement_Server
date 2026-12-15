@@ -9,6 +9,7 @@ const paymentAllocation_1 = require("../../models/warehouse/payment/paymentAlloc
 const debtDeductionRequest_1 = require("../../models/debt/debtDeductionRequest");
 const order_1 = require("../../models/order/order");
 const inventory_1 = require("../../models/warehouse/inventory/inventory");
+const outboundDetail_1 = require("../../models/warehouse/outbound/outboundDetail");
 const orderHelpers_1 = require("../../utils/helper/modelHelper/orderHelpers");
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 const core_debt_helper_1 = require("../../utils/helper/core_debt_helper");
@@ -255,24 +256,47 @@ exports.debtRepository = {
                 customerId: { [sequelize_1.Op.in]: customerIds },
                 status: { [sequelize_1.Op.in]: ["accept", "planning"] },
             },
-            attributes: ["customerId", "quantityCustomer", "totalPriceVAT"],
+            attributes: ["orderId", "customerId", "quantityCustomer", "vat", "totalPriceVAT"],
             include: [
                 {
                     model: inventory_1.Inventory,
-                    attributes: ["totalQtyOutbound"],
+                    attributes: ["totalQtyInbound", "totalQtyOutbound", "qtyInventory", "valueInventory"],
                     required: false,
                 },
             ],
             transaction,
         });
+        const orderIds = approvedOrders.map((o) => o.orderId).filter(Boolean);
+        const outboundDetailSums = orderIds.length
+            ? await outboundDetail_1.OutboundDetail.findAll({
+                attributes: [
+                    "orderId",
+                    [sequelize_1.Sequelize.fn("SUM", sequelize_1.Sequelize.col("outboundQty")), "totalOutbound"],
+                ],
+                where: { orderId: { [sequelize_1.Op.in]: orderIds } },
+                group: ["orderId"],
+                raw: true,
+                transaction,
+            })
+            : [];
+        const detailExportedMap = new Map(outboundDetailSums.map((r) => [r.orderId, Number(r.totalOutbound || 0)]));
         for (const order of approvedOrders) {
             const qtyCustomer = Number(order.quantityCustomer || 0);
             const totalPriceVAT = Number(order.totalPriceVAT || 0);
-            const exportedQty = Number(order.Inventory?.totalQtyOutbound || 0);
+            const totalQtyInbound = Number(order.Inventory?.totalQtyInbound || 0);
+            const qtyInventory = Number(order.Inventory?.qtyInventory || 0);
+            const valueInventory = Number(order.Inventory?.valueInventory || 0);
+            const vatRate = Number(order.vat || 0) / 100;
+            const exportedQty = Math.max(Number(order.Inventory?.totalQtyOutbound || 0), detailExportedMap.get(order.orderId) || 0);
             let unexportedValue = 0;
             if (qtyCustomer > 0) {
-                const remainingRatio = Math.max(0, (qtyCustomer - exportedQty) / qtyCustomer);
-                unexportedValue = totalPriceVAT * remainingRatio;
+                if (totalQtyInbound >= qtyCustomer) {
+                    unexportedValue = qtyInventory > 0 ? Math.max(0, valueInventory) * (1 + vatRate) : 0;
+                }
+                else {
+                    const remainingRatio = Math.max(0, (qtyCustomer - exportedQty) / qtyCustomer);
+                    unexportedValue = totalPriceVAT * remainingRatio;
+                }
             }
             else if (exportedQty <= 0) {
                 unexportedValue = totalPriceVAT;

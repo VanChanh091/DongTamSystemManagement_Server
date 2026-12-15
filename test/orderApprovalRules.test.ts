@@ -1,3 +1,18 @@
+import redisCache from "../assets/configs/connect/redis.connect";
+import { Customer } from "../models/customer/customer";
+import { OrderApproved } from "../models/order/orderApproved";
+import { adminRepository } from "../repository/admin/adminRepository";
+import { debtRepository } from "../repository/debt/debtRepository";
+import { adminService } from "../service/admin/adminService";
+import { inventoryService } from "../service/inventory/inventoryService";
+import { extractOrderGroupPrefix } from "../utils/helper/modelHelper/order/orderHelpers";
+import { evaluateOrderApprovalRules } from "../utils/helper/modelHelper/order/orderApprovalHelper";
+import {
+  getManagerCreditLimitThreshold,
+  getManagerMaxPaymentTermDays,
+  getMinDepositRate,
+  isCustomerPaymentConfigValid,
+} from "../utils/helper/paymentConfigValidator";
 import { jest, describe, it, expect, beforeEach, afterEach, afterAll } from "@jest/globals";
 
 jest.mock("../assets/configs/connect/redis.connect", () => {
@@ -104,22 +119,6 @@ jest.mock("../models/notification/userNotifications", () => ({
     bulkCreate: jest.fn(),
   },
 }));
-
-import redisCache from "../assets/configs/connect/redis.connect";
-import { Customer } from "../models/customer/customer";
-import { OrderApproved } from "../models/order/orderApproved";
-import { adminRepository } from "../repository/admin/adminRepository";
-import { debtRepository } from "../repository/debt/debtRepository";
-import { adminService } from "../service/admin/adminService";
-import { inventoryService } from "../service/inventory/inventoryService";
-import { extractOrderGroupPrefix } from "../utils/helper/modelHelper/orderHelpers";
-import { evaluateOrderApprovalRules } from "../utils/helper/modelHelper/orderApprovalHelper";
-import {
-  getManagerCreditLimitThreshold,
-  getManagerMaxPaymentTermDays,
-  getMinDepositRate,
-  isCustomerPaymentConfigValid,
-} from "../utils/helper/paymentConfigValidator";
 
 const mockedDebtRepo = jest.mocked(debtRepository);
 const mockedAdminRepo = jest.mocked(adminRepository);

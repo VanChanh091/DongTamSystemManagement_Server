@@ -21,7 +21,7 @@ globals_1.jest.mock("../models/customer/customer", () => ({ Customer: {} }));
 globals_1.jest.mock("../models/planning/planningPaper", () => ({ PlanningPaper: { update: globals_1.jest.fn() } }));
 globals_1.jest.mock("../models/planning/planningBox", () => ({ PlanningBox: { findByPk: globals_1.jest.fn() } }));
 globals_1.jest.mock("../models/planning/planningBoxMachineTime", () => ({ PlanningBoxTime: {} }));
-globals_1.jest.mock("../models/warehouse/inboundHistory", () => ({ InboundHistory: { sum: globals_1.jest.fn(), create: globals_1.jest.fn(), findAndCountAll: globals_1.jest.fn() } }));
+globals_1.jest.mock("../models/warehouse/inboundHistory", () => ({ InboundHistory: { sum: globals_1.jest.fn(), create: globals_1.jest.fn(), findAndCountAll: globals_1.jest.fn(), findAll: globals_1.jest.fn() } }));
 globals_1.jest.mock("../models/warehouse/inventory/inventory", () => ({
     Inventory: { findOne: globals_1.jest.fn(), findAll: globals_1.jest.fn(), create: globals_1.jest.fn(), update: globals_1.jest.fn(), increment: globals_1.jest.fn(), decrement: globals_1.jest.fn() },
 }));
@@ -46,6 +46,7 @@ globals_1.jest.mock("../repository/warehouse/warehouseRepository", () => ({
         getTotalPriceGrandTotal: globals_1.jest.fn(async () => ({})),
     },
 }));
+globals_1.jest.mock("../utils/helper/excelExporter", () => ({ exportExcelStreamResponse: globals_1.jest.fn() }));
 globals_1.jest.mock("../repository/warehouse/inventoryRepository", () => ({
     inventoryRepository: {
         findInvByOrderId: globals_1.jest.fn(),
@@ -54,6 +55,11 @@ globals_1.jest.mock("../repository/warehouse/inventoryRepository", () => ({
         getTargetOrder: globals_1.jest.fn(),
         getLiquidationInvByPage: globals_1.jest.fn(),
         liquidationInvTotals: globals_1.jest.fn(),
+        buildWipSheetOptions: globals_1.jest.fn(({ whereCondition }) => ({
+            where: whereCondition,
+            raw: true,
+            nest: true,
+        })),
     },
 }));
 globals_1.jest.mock("../repository/production/manufactureRepository", () => ({ manufactureRepo: { getPapersById: globals_1.jest.fn() } }));
@@ -77,6 +83,11 @@ const meiliService_1 = require("../service/system/meiliService");
 const inboundService_1 = require("../service/warehouse/inboundService");
 const outboundService_1 = require("../service/warehouse/outboundService");
 const inventoryService_1 = require("../service/inventory/inventoryService");
+const sequelize_1 = require("sequelize");
+const dayjs_config_1 = require("../assets/configs/dayjs/dayjs.config");
+const excelExporter_1 = require("../utils/helper/excelExporter");
+const inventoryWipSheetService_1 = require("../service/inventory/inventoryWipSheetService");
+const invWipSheetsRowAndColumn_1 = require("../utils/mapping/warehouse/invWipSheetsRowAndColumn");
 const inventoryLogService_1 = require("../service/inventory/inventoryLogService");
 const liquidationInvService_1 = require("../service/inventory/liquidationInvService");
 (0, globals_1.describe)("inboundService", () => {
@@ -189,6 +200,139 @@ const liquidationInvService_1 = require("../service/inventory/liquidationInvServ
         const liq = await liquidationInvService_1.liquidationInvService.getAllLiquidationInv(1, 10);
         (0, globals_1.expect)(liq.totalPages).toBe(3);
         (0, globals_1.expect)(liq.totalValueInventory).toBe(0);
+    });
+});
+(0, globals_1.describe)("invWipSheetService.exportInventoryWipSheets", () => {
+    (0, globals_1.beforeEach)(() => {
+        globals_1.jest.clearAllMocks();
+    });
+    (0, globals_1.it)("chặn targetDate không hợp lệ (400 INVALID_TARGET_DATE)", async () => {
+        await (0, globals_1.expect)(inventoryWipSheetService_1.invWipSheetService.exportInventoryWipSheets({
+            res: {},
+            userName: "acc@example.com",
+            targetDate: "invalid-date",
+        })).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_TARGET_DATE" });
+    });
+    (0, globals_1.it)("lọc đúng đơn chưa hoàn thành tại targetDate, tái tạo SL tồn và lọc bỏ bản ghi <= 0", async () => {
+        const resMock = {};
+        const targetDate = "2026-12-08";
+        const expectedNextDay = dayjs_config_1.dayjsUtc.tz(targetDate, dayjs_config_1.VN_TZ).startOf("day").add(1, "day").toDate();
+        globals_1.jest.mocked(inventory_wip_sheets_1.InventoryWipSheets.findAll).mockResolvedValueOnce([
+            // Case 1: completed sau targetDate, có nhập kho ngay trong ngày createdAt (<= targetDate) và sau targetDate
+            {
+                wipSheetId: 1,
+                planningId: 10,
+                orderId: "DH1",
+                qtyProduced: 1000,
+                qtyRemaining: 0,
+                unitPrice: 5000,
+                totalPrice: 0,
+                status: "completed",
+                createdAt: new Date("2026-12-05T08:00:00+07:00"),
+                inboundedAt: new Date("2026-12-10T15:00:00+07:00"),
+                Order: { dvt: "Tấm", flute: "BC", Customer: { customerName: "KH A" }, Product: { productName: "SP A" } },
+                PlanningPaper: { hasBox: false, sizePaperPLaning: 120, lengthPaperPlanning: 200 },
+            },
+            // Case 2: in_wip hiện tại, có nhập kho 1 phần sau targetDate
+            {
+                wipSheetId: 2,
+                planningId: 20,
+                orderId: "DH2",
+                qtyProduced: 500,
+                qtyRemaining: 300,
+                unitPrice: 2000,
+                totalPrice: 600000,
+                status: "in_wip",
+                createdAt: new Date("2026-12-06T09:00:00+07:00"),
+                inboundedAt: null,
+                Order: { dvt: "Tấm", flute: "E", Customer: { customerName: "KH B" }, Product: { productName: "SP B" } },
+                PlanningPaper: { hasBox: false, sizePaperPLaning: 100, lengthPaperPlanning: 150 },
+            },
+            // Case 3: đơn làm thùng (hasBox=true) completed sau targetDate, không có InboundHistory theo planningId
+            {
+                wipSheetId: 3,
+                planningId: 30,
+                orderId: "DH3",
+                qtyProduced: 400,
+                qtyRemaining: 0,
+                unitPrice: 3000,
+                totalPrice: 0,
+                status: "completed",
+                createdAt: new Date("2026-12-04T10:00:00+07:00"),
+                inboundedAt: new Date("2026-12-11T09:00:00+07:00"),
+                Order: { dvt: "Thùng", flute: "B", Customer: { customerName: "KH C" }, Product: { productName: "SP C" } },
+                PlanningPaper: { hasBox: true, sizePaperPLaning: 80, lengthPaperPlanning: 120 },
+            },
+            // Case 4: đã nhập đủ <= targetDate nhưng inboundedAt sau targetDate -> qtyRemainingAtTarget = 0 -> bị loại
+            {
+                wipSheetId: 4,
+                planningId: 40,
+                orderId: "DH4",
+                qtyProduced: 200,
+                qtyRemaining: 0,
+                unitPrice: 1000,
+                totalPrice: 0,
+                status: "completed",
+                createdAt: new Date("2026-12-07T08:00:00+07:00"),
+                inboundedAt: new Date("2026-12-09T08:00:00+07:00"),
+                Order: { dvt: "Tấm", flute: "C", Customer: { customerName: "KH D" }, Product: { productName: "SP D" } },
+                PlanningPaper: { hasBox: false, sizePaperPLaning: 90, lengthPaperPlanning: 110 },
+            },
+        ]);
+        globals_1.jest.mocked(inboundHistory_1.InboundHistory.findAll).mockResolvedValueOnce([
+            // Batch cũ trước createdAt của planning 10 (phải bị bỏ qua)
+            { planningId: 10, dateInbound: "2026-12-01", totalInbound: 999 },
+            // Nhập kho ngay trong ngày createdAt (2026-12-05) -> phải được tính vào inboundedBeforeTarget
+            { planningId: 10, dateInbound: "2026-12-05", totalInbound: 400 },
+            // Nhập kho nốt vào 2026-12-10
+            { planningId: 10, dateInbound: "2026-12-10", totalInbound: 600 },
+            // Planning 20 nhập 200 vào 2026-12-09 (sau targetDate 2026-12-08)
+            { planningId: 20, dateInbound: "2026-12-09", totalInbound: 200 },
+            // Planning 40 đã nhập hết 200 vào 2026-12-08
+            { planningId: 40, dateInbound: "2026-12-08", totalInbound: 200 },
+        ]);
+        await inventoryWipSheetService_1.invWipSheetService.exportInventoryWipSheets({
+            res: resMock,
+            userName: "acc@example.com",
+            targetDate,
+        });
+        (0, globals_1.expect)(inventory_wip_sheets_1.InventoryWipSheets.findAll).toHaveBeenCalledWith(globals_1.expect.objectContaining({
+            where: {
+                createdAt: { [sequelize_1.Op.lt]: expectedNextDay },
+                [sequelize_1.Op.or]: [
+                    { status: "in_wip" },
+                    { status: "completed", inboundedAt: { [sequelize_1.Op.gte]: expectedNextDay } },
+                ],
+            },
+        }));
+        (0, globals_1.expect)(excelExporter_1.exportExcelStreamResponse).toHaveBeenCalledWith(resMock, globals_1.expect.objectContaining({
+            fileName: "inventory_wip_sheets_2026-12-08",
+            includeDate: false,
+            rows: invWipSheetsRowAndColumn_1.mappingInvWipSheetsRow,
+            data: [
+                globals_1.expect.objectContaining({
+                    wipSheetId: 1,
+                    qtyRemaining: 600,
+                    totalPrice: 3000000,
+                    status: "in_wip",
+                    inboundedAt: undefined,
+                }),
+                globals_1.expect.objectContaining({
+                    wipSheetId: 2,
+                    qtyRemaining: 500,
+                    totalPrice: 1000000,
+                    status: "in_wip",
+                    inboundedAt: undefined,
+                }),
+                globals_1.expect.objectContaining({
+                    wipSheetId: 3,
+                    qtyRemaining: 400,
+                    totalPrice: 1200000,
+                    status: "in_wip",
+                    inboundedAt: undefined,
+                }),
+            ],
+        }));
     });
 });
 //# sourceMappingURL=warehouseAndInventory.test.js.map

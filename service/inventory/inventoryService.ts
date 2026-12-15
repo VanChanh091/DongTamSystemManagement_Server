@@ -14,10 +14,11 @@ import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
 import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { Inventory } from "../../models/warehouse/inventory/inventory";
+import { PlanningPaper } from "../../models/planning/planningPaper";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { inventoryRepository } from "../../repository/warehouse/inventoryRepository";
 import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
-import { exportExcelStreamResponse } from "../../utils/helper/excelExporter";
+import { exportExcelStreamResponse } from "../../utils/helper/export/excelExporter";
 import { InventoryTransfers } from "../../models/warehouse/inventory/inventoryTransfers";
 import { LiquidationInventory } from "../../models/warehouse/inventory/liquidationInventory";
 import {
@@ -179,6 +180,7 @@ export const inventoryService = {
             ],
           },
         });
+
         if (!sourceInv) {
           throw AppError.NotFound(
             `Source inventory with orderId ${sourceOrderId} not found`,
@@ -250,16 +252,58 @@ export const inventoryService = {
           );
         }
 
-        //trừ số lượng đã chuyển giao khỏi quantityManufacture của đơn hàng
-        const newQtyManufacture = Math.max(0, order.quantityManufacture - qtyTransfer);
+        // Tìm các planningPaper đang ở trạng thái planning hoặc producing để trừ runningPlan
+        const planningPapers = await PlanningPaper.findAll({
+          where: {
+            orderId: targetOrderId,
+            status: { [Op.in]: ["planning", "producing"] },
+          },
+          order: [["planningId", "ASC"]],
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
 
-        let newStatus = order.status;
-        if (newQtyManufacture == 0) newStatus = "planning";
+        const statusPriority: Record<string, number> = { planning: 0, producing: 1 };
+        planningPapers.sort((a, b) => {
+          const priorityDiff = (statusPriority[a.status] ?? 99) - (statusPriority[b.status] ?? 99);
+          if (priorityDiff !== 0) return priorityDiff;
+          return a.planningId - b.planningId;
+        });
 
-        await order.update(
-          { quantityManufacture: newQtyManufacture, status: newStatus },
-          { transaction },
-        );
+        let remainingTransfer = qtyTransfer;
+        const updatedPlannings: Array<{
+          planningId: number;
+          status: string;
+          runningPlan: number;
+          totalPrice: number;
+        }> = [];
+
+        for (const planning of planningPapers) {
+          if (remainingTransfer <= 0) break;
+
+          const currentRunningPlan = Math.max(0, planning.runningPlan || 0);
+          if (currentRunningPlan === 0) continue;
+
+          const deductedQty = Math.min(currentRunningPlan, remainingTransfer);
+          const newRunningPlan = Math.max(0, currentRunningPlan - deductedQty);
+          const newTotalPrice = unitPrice * newRunningPlan;
+
+          await planning.update(
+            {
+              runningPlan: newRunningPlan,
+              totalPrice: newTotalPrice,
+            },
+            { transaction },
+          );
+
+          remainingTransfer -= deductedQty;
+          updatedPlannings.push({
+            planningId: planning.planningId,
+            status: planning.status,
+            runningPlan: newRunningPlan,
+            totalPrice: newTotalPrice,
+          });
+        }
 
         // Lấy tên người dùng để ghi log
         const userName = await User.findOne({ where: { userId: req.user.userId }, transaction });
@@ -335,8 +379,7 @@ export const inventoryService = {
 
         return {
           message: "Transfer quantity successfully",
-          remainingQtyManufacture: newQtyManufacture,
-          status: newStatus,
+          updatedPlannings,
         };
       });
     } catch (error) {

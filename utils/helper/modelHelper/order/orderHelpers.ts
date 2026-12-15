@@ -1,8 +1,8 @@
 import { Op, Transaction } from "sequelize";
-import { Order } from "../../../models/order/order";
-import { Product } from "../../../models/product/product";
-import { Customer } from "../../../models/customer/customer";
-import { orderRepository } from "../../../repository/orderRepository";
+import { Order } from "../../../../models/order/order";
+import { Product } from "../../../../models/product/product";
+import { Customer } from "../../../../models/customer/customer";
+import { orderRepository } from "../../../../repository/orderRepository";
 
 export const validateCustomerAndProduct = async (
   customerId: string,

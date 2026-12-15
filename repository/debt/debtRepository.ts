@@ -6,7 +6,8 @@ import { PaymentAllocation } from "../../models/warehouse/payment/paymentAllocat
 import { DebtDeductionRequest } from "../../models/debt/debtDeductionRequest";
 import { Order } from "../../models/order/order";
 import { Inventory } from "../../models/warehouse/inventory/inventory";
-import { extractOrderGroupPrefix } from "../../utils/helper/modelHelper/orderHelpers";
+import { OutboundDetail } from "../../models/warehouse/outbound/outboundDetail";
+import { extractOrderGroupPrefix } from "../../utils/helper/modelHelper/order/orderHelpers";
 import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
 import { round2 } from "../../utils/helper/core_debt_helper";
 
@@ -132,9 +133,7 @@ export const debtRepository = {
       dateOutbound: { [Op.lte]: targetEndStr! },
       [Op.or]: [
         { remainingAmount: { [Op.gt]: 0 } },
-        ...(futureOutboundIds.length > 0
-          ? [{ outboundId: { [Op.in]: futureOutboundIds } }]
-          : []),
+        ...(futureOutboundIds.length > 0 ? [{ outboundId: { [Op.in]: futureOutboundIds } }] : []),
       ],
     };
 
@@ -160,10 +159,7 @@ export const debtRepository = {
           0,
           round2(Number(ob.remainingAmount || 0) + paidAfterTarget),
         );
-        const reconstructedPaid = Math.max(
-          0,
-          round2(Number(ob.paidAmount || 0) - paidAfterTarget),
-        );
+        const reconstructedPaid = Math.max(0, round2(Number(ob.paidAmount || 0) - paidAfterTarget));
         return {
           ...ob,
           remainingAmount: reconstructedRemaining,
@@ -181,7 +177,10 @@ export const debtRepository = {
     return (await OutboundHistory.findAll({
       attributes: [
         [col("OutboundHistory.customerId"), "customerId"],
-        [fn("COALESCE", fn("SUM", fn("ROUND", col("OutboundHistory.remainingAmount"))), 0), "totalDebt"],
+        [
+          fn("COALESCE", fn("SUM", fn("ROUND", col("OutboundHistory.remainingAmount"))), 0),
+          "totalDebt",
+        ],
       ],
       where: {
         status: { [Op.in]: ["unpaid", "partial"] },
@@ -342,26 +341,54 @@ export const debtRepository = {
         customerId: { [Op.in]: customerIds },
         status: { [Op.in]: ["accept", "planning"] },
       },
-      attributes: ["customerId", "quantityCustomer", "totalPriceVAT"],
+      attributes: ["orderId", "customerId", "quantityCustomer", "vat", "totalPriceVAT"],
       include: [
         {
           model: Inventory,
-          attributes: ["totalQtyOutbound"],
+          attributes: ["totalQtyInbound", "totalQtyOutbound", "qtyInventory", "valueInventory"],
           required: false,
         },
       ],
       transaction,
     });
 
+    const orderIds = (approvedOrders as any[]).map((o) => o.orderId).filter(Boolean);
+    const outboundDetailSums = orderIds.length
+      ? await OutboundDetail.findAll({
+          attributes: [
+            "orderId",
+            [Sequelize.fn("SUM", Sequelize.col("outboundQty")), "totalOutbound"],
+          ],
+          where: { orderId: { [Op.in]: orderIds } },
+          group: ["orderId"],
+          raw: true,
+          transaction,
+        })
+      : [];
+    const detailExportedMap = new Map<string, number>(
+      (outboundDetailSums as any[]).map((r) => [r.orderId, Number(r.totalOutbound || 0)]),
+    );
+
     for (const order of approvedOrders as any[]) {
       const qtyCustomer = Number(order.quantityCustomer || 0);
       const totalPriceVAT = Number(order.totalPriceVAT || 0);
-      const exportedQty = Number(order.Inventory?.totalQtyOutbound || 0);
+      const totalQtyInbound = Number(order.Inventory?.totalQtyInbound || 0);
+      const qtyInventory = Number(order.Inventory?.qtyInventory || 0);
+      const valueInventory = Number(order.Inventory?.valueInventory || 0);
+      const vatRate = Number(order.vat || 0) / 100;
+      const exportedQty = Math.max(
+        Number(order.Inventory?.totalQtyOutbound || 0),
+        detailExportedMap.get(order.orderId) || 0,
+      );
 
       let unexportedValue = 0;
       if (qtyCustomer > 0) {
-        const remainingRatio = Math.max(0, (qtyCustomer - exportedQty) / qtyCustomer);
-        unexportedValue = totalPriceVAT * remainingRatio;
+        if (totalQtyInbound >= qtyCustomer) {
+          unexportedValue = qtyInventory > 0 ? Math.max(0, valueInventory) * (1 + vatRate) : 0;
+        } else {
+          const remainingRatio = Math.max(0, (qtyCustomer - exportedQty) / qtyCustomer);
+          unexportedValue = totalPriceVAT * remainingRatio;
+        }
       } else if (exportedQty <= 0) {
         unexportedValue = totalPriceVAT;
       }

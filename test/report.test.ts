@@ -1,3 +1,15 @@
+import { meiliClient } from "../assets/configs/connect/meilisearch.connect";
+import { safeRedis } from "../assets/configs/connect/redis.connect";
+import { CacheManager } from "../utils/helper/cache/cacheManager";
+import { ReportPlanningPaper } from "../models/report/reportPlanningPaper";
+import { ReportPlanningBox } from "../models/report/reportPlanningBox";
+import { DailyReportPerformance } from "../models/report/dailyReportPerformance";
+import { exportExcelStreamResponse } from "../utils/helper/export/excelExporter";
+import { reportPlanningService } from "../service/report/reportPlanningService";
+import {
+  getPerformanceSearchSummary,
+  getPerformanceSummaryByRows,
+} from "../utils/helper/modelHelper/reportHelper";
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 
 jest.mock("../assets/configs/connect/database.connect", () => ({
@@ -36,16 +48,6 @@ jest.mock("../repository/production/reportRepository", () => ({
   },
 }));
 
-import { meiliClient } from "../assets/configs/connect/meilisearch.connect";
-import { safeRedis } from "../assets/configs/connect/redis.connect";
-import { CacheManager } from "../utils/helper/cache/cacheManager";
-import { ReportPlanningPaper } from "../models/report/reportPlanningPaper";
-import { ReportPlanningBox } from "../models/report/reportPlanningBox";
-import { DailyReportPerformance } from "../models/report/dailyReportPerformance";
-import { exportExcelStreamResponse } from "../utils/helper/excelExporter";
-import { reportPlanningService } from "../service/report/reportPlanningService";
-import { getPerformanceSearchSummary, getPerformanceSummaryByRows } from "../utils/helper/modelHelper/reportHelper";
-
 describe("reportPlanningService & reportHelper", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -55,16 +57,25 @@ describe("reportPlanningService & reportHelper", () => {
 
   describe("getReportPaper & getReportBox", () => {
     it("trả về từ Redis cache khi chưa có thay đổi", async () => {
-      jest.mocked(safeRedis.get).mockResolvedValueOnce(JSON.stringify({ data: [{ reportPaperId: 1 }], totalPapers: 1 }));
+      jest
+        .mocked(safeRedis.get)
+        .mockResolvedValueOnce(JSON.stringify({ data: [{ reportPaperId: 1 }], totalPapers: 1 }));
       const res = await reportPlanningService.getReportPaper("Máy 1800", 1, 20);
       expect(res.message).toContain("cache");
       expect(ReportPlanningPaper.findAndCountAll).not.toHaveBeenCalled();
     });
 
     it("getReportPaper khi DB rỗng trả summaryByDate rỗng và KHÔNG lưu cache", async () => {
-      jest.mocked(ReportPlanningPaper.findAndCountAll).mockResolvedValueOnce({ rows: [], count: 0 } as any);
+      jest
+        .mocked(ReportPlanningPaper.findAndCountAll)
+        .mockResolvedValueOnce({ rows: [], count: 0 } as any);
       const res = await reportPlanningService.getReportPaper("Máy 1800", 1, 20);
-      expect(res).toMatchObject({ message: "No data", data: [], totalPapers: 0, summaryByDate: {} });
+      expect(res).toMatchObject({
+        message: "No data",
+        data: [],
+        totalPapers: 0,
+        summaryByDate: {},
+      });
       expect(safeRedis.set).not.toHaveBeenCalled();
     });
 
@@ -73,35 +84,58 @@ describe("reportPlanningService & reportHelper", () => {
         rows: [{ reportPaperId: 1, dayReport: "2026-12-10" }],
         count: 1,
       } as any);
-      jest.mocked(DailyReportPerformance.findAll).mockResolvedValueOnce([
-        { dayReport: "2026-12-10", flute: "3E", totalLength: 99.98, totalDurations: 1 },
-      ] as any);
+      jest
+        .mocked(DailyReportPerformance.findAll)
+        .mockResolvedValueOnce([
+          { dayReport: "2026-12-10", flute: "3E", totalLength: 99.98, totalDurations: 1 },
+        ] as any);
 
       const res = await reportPlanningService.getReportPaper("Máy 1800", 1, 20);
       expect(res.summaryByDate["2026-12-10"].machineSpeed).toBe(100);
-      expect(safeRedis.set).toHaveBeenCalledWith(expect.any(String), expect.any(String), "EX", 3600);
+      expect(safeRedis.set).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.any(String),
+        "EX",
+        3600,
+      );
     });
 
     it("getReportBox xóa cache khi isChanged=true và ném 500 khi DB lỗi", async () => {
       jest.mocked(CacheManager.check).mockResolvedValueOnce({ isChanged: true } as any);
-      jest.mocked(ReportPlanningBox.findAndCountAll).mockResolvedValueOnce({ rows: [], count: 0 } as any);
+      jest
+        .mocked(ReportPlanningBox.findAndCountAll)
+        .mockResolvedValueOnce({ rows: [], count: 0 } as any);
       const res = await reportPlanningService.getReportBox("Máy In", 1, 10);
       expect(CacheManager.clear).toHaveBeenCalledWith("reportBox");
       expect(res.totalPages).toBe(0);
 
       jest.mocked(CacheManager.check).mockRejectedValueOnce(new Error("Redis crash"));
-      await expect(reportPlanningService.getReportBox("Máy In", 1, 10)).rejects.toMatchObject({ statusCode: 500 });
+      await expect(reportPlanningService.getReportBox("Máy In", 1, 10)).rejects.toMatchObject({
+        statusCode: 500,
+      });
     });
   });
 
   describe("getReportPaperByField & getReportBoxByField", () => {
     it("chặn field không hợp lệ 400 INVALID_FIELD cho cả paper và box", async () => {
       await expect(
-        reportPlanningService.getReportPaperByField({ field: "bad", keyword: "a", machine: "M1", page: 1, pageSize: 10 }),
+        reportPlanningService.getReportPaperByField({
+          field: "bad",
+          keyword: "a",
+          machine: "M1",
+          page: 1,
+          pageSize: 10,
+        }),
       ).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_FIELD" });
 
       await expect(
-        reportPlanningService.getReportBoxByField({ field: "bad", keyword: "a", machine: "M1", page: 1, pageSize: 10 }),
+        reportPlanningService.getReportBoxByField({
+          field: "bad",
+          keyword: "a",
+          machine: "M1",
+          page: 1,
+          pageSize: 10,
+        }),
       ).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_FIELD" });
     });
 
@@ -114,8 +148,20 @@ describe("reportPlanningService & reportHelper", () => {
       });
       jest.mocked(meiliClient.index).mockReturnValue({ search: searchMock } as any);
       jest.mocked(ReportPlanningPaper.findAll).mockResolvedValueOnce([
-        { reportPaperId: 1, dayReport: "2026-12-10", totalLength: 100, durations: 2, PlanningPaper: { Order: { flute: "3E" } } },
-        { reportPaperId: 2, dayReport: "2026-12-10", totalLength: 200, durations: 2, PlanningPaper: { Order: { flute: "5EB" } } },
+        {
+          reportPaperId: 1,
+          dayReport: "2026-12-10",
+          totalLength: 100,
+          durations: 2,
+          PlanningPaper: { Order: { flute: "3E" } },
+        },
+        {
+          reportPaperId: 2,
+          dayReport: "2026-12-10",
+          totalLength: 200,
+          durations: 2,
+          PlanningPaper: { Order: { flute: "5EB" } },
+        },
       ] as any);
 
       const res = await reportPlanningService.getReportPaperByField({
@@ -128,7 +174,10 @@ describe("reportPlanningService & reportHelper", () => {
         endDate: "2026-12-10",
       });
 
-      expect(searchMock).toHaveBeenCalledWith("", expect.objectContaining({ filter: expect.stringContaining("dayReported >=") }));
+      expect(searchMock).toHaveBeenCalledWith(
+        "",
+        expect.objectContaining({ filter: expect.stringContaining("dayReported >=") }),
+      );
       expect(res.data.map((r: any) => r.reportPaperId)).toEqual([2, 1]);
       expect((res as any).summaryByDate["2026-12-10"].machineSpeed).toBe(75);
     });
@@ -157,7 +206,12 @@ describe("reportPlanningService & reportHelper", () => {
     it("reportHelper xử lý rỗng và bẫy chia 0 duration = 0", async () => {
       expect(await getPerformanceSummaryByRows([], "Máy 1800")).toEqual({});
       const perf = getPerformanceSearchSummary([
-        { dayReport: "2026-12-10", totalLength: 100, durations: 0, PlanningPaper: { Order: { flute: "3E" } } },
+        {
+          dayReport: "2026-12-10",
+          totalLength: 100,
+          durations: 0,
+          PlanningPaper: { Order: { flute: "3E" } },
+        },
       ]);
       expect(perf["2026-12-10"].machineSpeed).toBe(0);
       expect(perf["2026-12-10"].flute[3]).toBe(0);

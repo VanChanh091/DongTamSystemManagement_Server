@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { dayjsUtc, VN_TZ } from "../../../assets/configs/dayjs/dayjs.config";
 import { ReportPlanningPaper } from "../../../models/report/reportPlanningPaper";
-import { formatterStructureOrder } from "../../helper/modelHelper/orderHelpers";
+import { formatterStructureOrder } from "../../helper/modelHelper/order/orderHelpers";
 
 export const reportPaperColumns: Partial<ExcelJS.Column>[] = [
   { header: "STT", key: "index" },
@@ -48,7 +48,9 @@ export const mapReportPaperRow = (item: ReportPlanningPaper, index: number) => {
     dayStartProduction: planningCell.dayStart
       ? dayjsUtc.tz(planningCell.dayStart, VN_TZ).format("DD/MM/YYYY")
       : "",
-    dayReported: item.dayReport ? dayjsUtc.tz(item.dayReport, VN_TZ).format("DD/MM/YYYY HH:mm") : "",
+    dayReported: item.dayReport
+      ? dayjsUtc.tz(item.dayReport, VN_TZ).format("DD/MM/YYYY HH:mm")
+      : "",
 
     structure: formatterStructureOrder(planningCell),
     flute: orderCell.flute,

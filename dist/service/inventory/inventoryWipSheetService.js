@@ -14,6 +14,7 @@ const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
 const sequelize_1 = require("sequelize");
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
+const inboundHistory_1 = require("../../models/warehouse/inboundHistory");
 const excelExporter_1 = require("../../utils/helper/excelExporter");
 const invWipSheetsRowAndColumn_1 = require("../../utils/mapping/warehouse/invWipSheetsRowAndColumn");
 dotenv_1.default.config();
@@ -112,28 +113,109 @@ exports.invWipSheetService = {
             throw appError_1.AppError.ServerError(error);
         }
     },
-    exportInventoryWipSheets: async ({ res, userName, fromDate, toDate, }) => {
+    exportInventoryWipSheets: async ({ res, userName, targetDate, }) => {
         try {
-            let whereCondition = {};
-            if (fromDate && toDate) {
-                const startTimestamp = dayjs_config_1.dayjsUtc.tz(fromDate, dayjs_config_1.VN_TZ).startOf("day").toDate();
-                const endTimestamp = dayjs_config_1.dayjsUtc.tz(toDate, dayjs_config_1.VN_TZ).endOf("day").toDate();
-                // console.log(`start: ${fromDate} - end: ${toDate}`);
-                // console.log(`startTimestamp: ${startTimestamp} - endTimestamp: ${endTimestamp}`);
-                whereCondition.createdAt = { [sequelize_1.Op.between]: [startTimestamp, endTimestamp] };
+            const hasTargetDate = targetDate !== undefined && targetDate !== null && targetDate !== "";
+            if (hasTargetDate && !(0, dayjs_config_1.dayjsUtc)(targetDate).isValid()) {
+                throw appError_1.AppError.BadRequest("Ngày xuất dữ liệu không hợp lệ", "INVALID_TARGET_DATE");
             }
+            let parsedDate;
+            try {
+                parsedDate = hasTargetDate ? dayjs_config_1.dayjsUtc.tz(targetDate, dayjs_config_1.VN_TZ) : (0, dayjs_config_1.dayjsUtc)().tz(dayjs_config_1.VN_TZ);
+            }
+            catch {
+                throw appError_1.AppError.BadRequest("Ngày xuất dữ liệu không hợp lệ", "INVALID_TARGET_DATE");
+            }
+            if (!parsedDate.isValid()) {
+                throw appError_1.AppError.BadRequest("Ngày xuất dữ liệu không hợp lệ", "INVALID_TARGET_DATE");
+            }
+            const targetDay = parsedDate.startOf("day");
+            const nextDayTimestamp = targetDay.add(1, "day").toDate();
+            const targetDateStr = targetDay.format("YYYY-MM-DD");
+            const whereCondition = {
+                createdAt: { [sequelize_1.Op.lt]: nextDayTimestamp },
+                [sequelize_1.Op.or]: [
+                    { status: "in_wip" },
+                    {
+                        status: "completed",
+                        inboundedAt: { [sequelize_1.Op.gte]: nextDayTimestamp },
+                    },
+                ],
+            };
             const baseQuery = inventoryRepository_1.inventoryRepository.buildWipSheetOptions({
                 isExport: true,
                 whereCondition,
             });
+            baseQuery.order = [
+                ["createdAt", "DESC"],
+                ["wipSheetId", "DESC"],
+            ];
+            const wipSheets = await inventory_wip_sheets_1.InventoryWipSheets.findAll(baseQuery);
+            const planningIds = Array.from(new Set(wipSheets.map((item) => item.planningId).filter((id) => id != null)));
+            const inboundByPlanning = new Map();
+            if (planningIds.length > 0) {
+                const inboundAggs = (await inboundHistory_1.InboundHistory.findAll({
+                    attributes: ["planningId", "dateInbound", [(0, sequelize_1.fn)("SUM", (0, sequelize_1.col)("qtyInbound")), "totalInbound"]],
+                    where: {
+                        planningId: { [sequelize_1.Op.in]: planningIds },
+                    },
+                    group: ["planningId", "dateInbound"],
+                    raw: true,
+                }));
+                for (const row of inboundAggs) {
+                    if (row.planningId == null || !row.dateInbound)
+                        continue;
+                    const dateStr = dayjs_config_1.dayjsUtc.tz(row.dateInbound, dayjs_config_1.VN_TZ).format("YYYY-MM-DD");
+                    const totalInbound = Number(row.totalInbound || 0);
+                    const list = inboundByPlanning.get(row.planningId) ?? [];
+                    list.push({ dateStr, totalInbound });
+                    inboundByPlanning.set(row.planningId, list);
+                }
+            }
+            const exportData = wipSheets
+                .map((rawItem) => {
+                const item = typeof rawItem?.get === "function" ? rawItem.get({ plain: true }) : rawItem;
+                const createdDateStr = dayjs_config_1.dayjsUtc.tz(item.createdAt, dayjs_config_1.VN_TZ).format("YYYY-MM-DD");
+                const inboundedDateStr = item.inboundedAt
+                    ? dayjs_config_1.dayjsUtc.tz(item.inboundedAt, dayjs_config_1.VN_TZ).format("YYYY-MM-DD")
+                    : null;
+                const planningInbounds = inboundByPlanning.get(item.planningId) ?? [];
+                let inboundedBeforeTarget = 0;
+                let inboundedAfterTarget = 0;
+                for (const entry of planningInbounds) {
+                    if (entry.dateStr < createdDateStr)
+                        continue;
+                    if (entry.dateStr <= targetDateStr) {
+                        inboundedBeforeTarget += entry.totalInbound;
+                    }
+                    else if (!inboundedDateStr || entry.dateStr <= inboundedDateStr) {
+                        inboundedAfterTarget += entry.totalInbound;
+                    }
+                }
+                const qtyRemainingAtTarget = item.status === "completed"
+                    ? Math.max(0, Number(item.qtyProduced || 0) - inboundedBeforeTarget)
+                    : Number(item.qtyRemaining || 0) + inboundedAfterTarget;
+                if (qtyRemainingAtTarget <= 0)
+                    return null;
+                const unitPrice = Number(item.unitPrice || 0);
+                return {
+                    ...item,
+                    qtyRemaining: qtyRemainingAtTarget,
+                    totalPrice: qtyRemainingAtTarget * unitPrice,
+                    inboundedAt: undefined,
+                    status: "in_wip",
+                };
+            })
+                .filter(Boolean);
             await (0, excelExporter_1.exportExcelStreamResponse)(res, {
-                baseQuery: baseQuery,
+                data: exportData,
                 model: inventory_wip_sheets_1.InventoryWipSheets,
                 sheetName: "Tồn Kho BTP",
-                fileName: "inventory_wip_sheets",
+                fileName: `inventory_wip_sheets_${targetDateStr}`,
                 columns: invWipSheetsRowAndColumn_1.invWipSheetsColumns,
                 rows: invWipSheetsRowAndColumn_1.mappingInvWipSheetsRow,
                 userName,
+                includeDate: false,
             });
         }
         catch (error) {

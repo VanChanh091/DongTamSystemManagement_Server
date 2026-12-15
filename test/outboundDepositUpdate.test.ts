@@ -1,3 +1,10 @@
+import { PaymentAllocation } from "../models/warehouse/payment/paymentAllocation";
+import { debtDeductionRepository } from "../repository/debt/debtDeductionRepository";
+import { paymentAllocationRepository } from "../repository/debt/paymentAllocationRepository";
+import {
+  accumulateGroupAmount,
+  recalculateOutboundDeposits,
+} from "../utils/helper/modelHelper/warehouseHelper";
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 
 jest.mock("../models/warehouse/payment/paymentAllocation", () => ({
@@ -35,14 +42,6 @@ jest.mock("../repository/debt/paymentAllocationRepository", () => ({
     getPaymentAllocationById: jest.fn(),
   },
 }));
-
-import { PaymentAllocation } from "../models/warehouse/payment/paymentAllocation";
-import { debtDeductionRepository } from "../repository/debt/debtDeductionRepository";
-import { paymentAllocationRepository } from "../repository/debt/paymentAllocationRepository";
-import {
-  accumulateGroupAmount,
-  recalculateOutboundDeposits,
-} from "../utils/helper/modelHelper/warehouseHelper";
 
 const mockTransaction = { LOCK: { UPDATE: "UPDATE" } } as any;
 

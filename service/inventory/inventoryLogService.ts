@@ -10,7 +10,7 @@ import {
   InventoryLogAttributes,
 } from "../../models/warehouse/inventory/inventoryLog";
 import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
-import { exportExcelStreamResponse } from "../../utils/helper/excelExporter";
+import { exportExcelStreamResponse } from "../../utils/helper/export/excelExporter";
 import {
   inventoryColumns,
   mappingInventoryRow,

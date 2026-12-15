@@ -4,6 +4,7 @@ exports.deliveryEstimateService = void 0;
 const sequelize_1 = require("sequelize");
 const appError_1 = require("../../utils/appError");
 const order_1 = require("../../models/order/order");
+const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 const meiliService_1 = require("../system/meiliService");
 const labelFields_1 = require("../../assets/labelFields");
 const planningBox_1 = require("../../models/planning/planningBox");
@@ -41,16 +42,14 @@ exports.deliveryEstimateService = {
             const sorted = sortPlanningEstimates(filtered);
             //PAGING DATA
             const totalPlannings = sorted.length;
-            const totalPages = Math.ceil(totalPlannings / pageSize);
-            const startIndex = (page - 1) * pageSize;
-            const endIndex = startIndex + pageSize;
-            const pageData = sorted.slice(startIndex, endIndex);
+            const { pageData, totalPages, currentPage, startIndex } = paginateByShippingDate(sorted, page, pageSize);
             const responseData = {
                 message: "get all data paper from db",
                 data: pageData,
                 totalPlannings,
                 totalPages,
-                currentPage: page,
+                currentPage,
+                startIndex,
             };
             // await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
             return responseData;
@@ -344,8 +343,24 @@ exports.deliveryEstimateService = {
     },
 };
 const viCollator = new Intl.Collator("vi");
+const getShippingDateKey = (planning) => {
+    const rawDate = planning?.Order?.dateRequestShipping;
+    if (!rawDate)
+        return "";
+    const parsed = dayjs_config_1.dayjsUtc.tz(rawDate, dayjs_config_1.VN_TZ);
+    return parsed.isValid() ? parsed.format("YYYY-MM-DD") : "";
+};
 const sortPlanningEstimates = (plannings) => {
     return [...plannings].sort((a, b) => {
+        const dateA = getShippingDateKey(a);
+        const dateB = getShippingDateKey(b);
+        if (dateA !== dateB) {
+            if (!dateA)
+                return 1;
+            if (!dateB)
+                return -1;
+            return dateA < dateB ? -1 : 1;
+        }
         const nameA = (a.Order?.Customer?.customerName ?? "").toString();
         const nameB = (b.Order?.Customer?.customerName ?? "").toString();
         const nameCompare = viCollator.compare(nameA, nameB);
@@ -355,5 +370,48 @@ const sortPlanningEstimates = (plannings) => {
         const sortB = Number(b.Order?.orderSortValue ?? 0);
         return sortA - sortB;
     });
+};
+const paginateByShippingDate = (sorted, page, pageSize) => {
+    const safePageSize = pageSize > 0 ? pageSize : 20;
+    const currentPage = Math.max(1, Number(page) || 1);
+    if (sorted.length === 0) {
+        return { pageData: [], totalPages: 0, currentPage, startIndex: 0 };
+    }
+    // Gom các phần tử liên tiếp có cùng ngày giao dự kiến (đã sort theo ngày)
+    const groups = [];
+    let currentKey = null;
+    for (const item of sorted) {
+        const key = getShippingDateKey(item);
+        if (groups.length === 0 || key !== currentKey) {
+            groups.push([item]);
+            currentKey = key;
+        }
+        else {
+            groups[groups.length - 1].push(item);
+        }
+    }
+    // Xếp từng nhóm ngày vào trang sao cho không cắt ngang 1 ngày qua 2 trang
+    const pages = [];
+    let currentItems = [];
+    for (const group of groups) {
+        if (currentItems.length > 0 && currentItems.length + group.length > safePageSize) {
+            pages.push(currentItems);
+            currentItems = [];
+        }
+        currentItems.push(...group);
+    }
+    if (currentItems.length > 0) {
+        pages.push(currentItems);
+    }
+    let startIndex = 0;
+    for (let i = 0; i < Math.min(currentPage - 1, pages.length); i++) {
+        startIndex += pages[i].length;
+    }
+    return {
+        pageData: pages[currentPage - 1] ?? [],
+        totalPages: pages.length,
+        currentPage,
+        startIndex,
+    };
 };
 //# sourceMappingURL=deliveryEstimateService.js.map

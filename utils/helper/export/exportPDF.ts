@@ -2,9 +2,9 @@ import fs from "fs";
 import path from "path";
 import PDFDocument from "pdfkit";
 import { Response } from "express";
-import { AppError } from "../appError";
-import { warehouseRepository } from "../../repository/warehouse/warehouseRepository";
-import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
+import { AppError } from "../../appError";
+import { warehouseRepository } from "../../../repository/warehouse/warehouseRepository";
+import { dayjsUtc, VN_TZ } from "../../../assets/configs/dayjs/dayjs.config";
 
 let LOGO_BUFFER: Buffer;
 let FONT_REGULAR_BUFFER: Buffer;
@@ -127,6 +127,18 @@ function buildWarehouseSalePDF({
     throw AppError.BadRequest("Outbound has no detail", "OUTBOUND_NO_DETAIL");
   }
 
+  const items = Array.isArray(outbound.detail)
+    ? outbound.detail
+    : outbound.detail
+      ? [outbound.detail]
+      : [];
+  const fscItems = items.filter((item: any) => Boolean(item.Order?.isFSC));
+  const hasFSC = fscItems.length > 0;
+  const isAllFSC = hasFSC && fscItems.length === items.length;
+  const fscOrderIds = [
+    ...new Set(fscItems.map((item: any) => item.Order?.orderId).filter(Boolean)),
+  ];
+
   const order = firstDetail.Order;
   const customer = order.Customer;
 
@@ -151,6 +163,15 @@ function buildWarehouseSalePDF({
   doc.text(`Tên khách hàng: ${customer.companyName}`);
   doc.text(`Địa chỉ: ${customer.companyAddress}`);
   doc.text(`Diễn giải: Bán hàng ${customer.companyName}`);
+  if (hasFSC) {
+    const fscLabel = isAllFSC
+      ? "Đơn hàng đạt chứng nhận FSC"
+      : fscOrderIds.length > 0
+        ? `Có sản phẩm đạt chứng nhận FSC (Đơn: ${fscOrderIds.join(", ")})`
+        : "Có sản phẩm đạt chứng nhận FSC";
+    doc.font("MainBold").text(`Chứng nhận FSC: ${fscLabel}`);
+    doc.font("MainRegular");
+  }
 
   doc.moveDown(0.5);
 

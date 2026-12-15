@@ -1,6 +1,6 @@
 import { dayjsUtc, VN_TZ } from "../../../assets/configs/dayjs/dayjs.config";
 import { InboundHistory } from "../../../models/warehouse/inboundHistory";
-import { formatterStructureOrder } from "../../helper/modelHelper/orderHelpers";
+import { formatterStructureOrder } from "../../helper/modelHelper/order/orderHelpers";
 import ExcelJS from "exceljs";
 
 export const inboundColumns: Partial<ExcelJS.Column>[] = [

@@ -25,7 +25,7 @@ import {
   getOrderByStatus,
   updateChildTable,
   validateCustomerAndProduct,
-} from "../utils/helper/modelHelper/orderHelpers";
+} from "../utils/helper/modelHelper/order/orderHelpers";
 import { getMinDepositRate } from "../utils/helper/paymentConfigValidator";
 import { meiliTransformer } from "../assets/configs/meilisearch/meiliTransformer";
 import { searchFieldAtribute } from "../interface/types";

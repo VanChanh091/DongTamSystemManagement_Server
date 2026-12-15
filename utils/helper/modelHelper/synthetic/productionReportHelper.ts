@@ -1,9 +1,9 @@
-import { dayjsUtc, VN_TZ } from "../../../assets/configs/dayjs/dayjs.config";
+import { dayjsUtc, VN_TZ } from "../../../../assets/configs/dayjs/dayjs.config";
 import {
   PlanAdherenceResult,
   ProductionReportItem,
   ReportAccumulator,
-} from "../../../interface/synthetic/report.production.type";
+} from "../../../../interface/synthetic/report.production.type";
 
 // Quy đổi ngày sang khung giờ sản xuất (06:00 hôm nay -> 05:59:59 sáng hôm sau)
 export const getProductionDayBounds = (dateStr: string) => {

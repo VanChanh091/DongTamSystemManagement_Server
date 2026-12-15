@@ -9,7 +9,8 @@ import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
 import { Op } from "sequelize";
 import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
 import { Response } from "express";
-import { exportExcelStreamResponse } from "../../utils/helper/excelExporter";
+import { InboundHistory } from "../../models/warehouse/inboundHistory";
+import { exportExcelStreamResponse } from "../../utils/helper/export/excelExporter";
 import {
   invWipSheetsColumns,
   mappingInvWipSheetsRow,
@@ -18,6 +19,13 @@ dotenv.config();
 
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { inventory_wip } = CacheKey.warehouse;
+
+const parseInVnTz = (value: string | Date) => {
+  if (typeof value === "string" && !/(Z|[+-]\d{2}:?\d{2})$/i.test(value.trim())) {
+    return dayjsUtc.tz(value, VN_TZ);
+  }
+  return dayjsUtc(value).tz(VN_TZ);
+};
 
 export const invWipSheetService = {
   getAllInventoryWipSheets: async ({ page, pageSize }: { page: number; pageSize: number }) => {
@@ -136,40 +144,171 @@ export const invWipSheetService = {
   exportInventoryWipSheets: async ({
     res,
     userName,
-    fromDate,
-    toDate,
+    targetDate,
+    isLegacyToDate = false,
   }: {
     res: Response;
     userName: string;
-    fromDate: string | Date;
-    toDate: string | Date;
+    targetDate?: string | Date;
+    isLegacyToDate?: boolean;
   }) => {
     try {
-      let whereCondition: any = {};
-
-      if (fromDate && toDate) {
-        const startTimestamp = dayjsUtc.tz(fromDate, VN_TZ).startOf("day").toDate();
-        const endTimestamp = dayjsUtc.tz(toDate, VN_TZ).endOf("day").toDate();
-
-        // console.log(`start: ${fromDate} - end: ${toDate}`);
-        // console.log(`startTimestamp: ${startTimestamp} - endTimestamp: ${endTimestamp}`);
-
-        whereCondition.createdAt = { [Op.between]: [startTimestamp, endTimestamp] };
+      const hasTargetDate = targetDate !== undefined && targetDate !== null && targetDate !== "";
+      if (hasTargetDate && !dayjsUtc(targetDate).isValid()) {
+        throw AppError.BadRequest("Ngày xuất dữ liệu không hợp lệ", "INVALID_TARGET_DATE");
       }
+
+      let parsedDate;
+      try {
+        parsedDate = hasTargetDate ? parseInVnTz(targetDate) : dayjsUtc().tz(VN_TZ);
+      } catch {
+        throw AppError.BadRequest("Ngày xuất dữ liệu không hợp lệ", "INVALID_TARGET_DATE");
+      }
+      if (!parsedDate.isValid()) {
+        throw AppError.BadRequest("Ngày xuất dữ liệu không hợp lệ", "INVALID_TARGET_DATE");
+      }
+
+      // Bản app cũ chỉ chọn ngày (toDate, không có giờ) -> fallback về 07:00 sáng theo VN_TZ
+      const cutoffMoment = isLegacyToDate
+        ? parsedDate.hour(7).minute(0).second(0).millisecond(0)
+        : parsedDate.millisecond(0);
+
+      const cutoffTimestamp = cutoffMoment.toDate();
+      const cutoffMs = cutoffMoment.valueOf();
+      const targetDateStr = cutoffMoment.format("YYYY-MM-DD");
+
+      const whereCondition: any = {
+        createdAt: { [Op.lte]: cutoffTimestamp },
+        [Op.or]: [
+          { status: "in_wip" },
+          {
+            status: "completed",
+            inboundedAt: { [Op.gt]: cutoffTimestamp },
+          },
+        ],
+      };
 
       const baseQuery: any = inventoryRepository.buildWipSheetOptions({
         isExport: true,
         whereCondition,
       });
+      baseQuery.order = [
+        ["createdAt", "DESC"],
+        ["wipSheetId", "DESC"],
+      ];
+
+      const wipSheets = await InventoryWipSheets.findAll(baseQuery);
+
+      const planningIds = Array.from(
+        new Set(wipSheets.map((item: any) => item.planningId).filter((id) => id != null)),
+      );
+
+      const inboundByPlanning = new Map<
+        number,
+        Array<{ dateStr: string; createdAtMs: number | null; qtyInbound: number }>
+      >();
+
+      if (planningIds.length > 0) {
+        const inboundRecords = (await InboundHistory.findAll({
+          attributes: ["planningId", "dateInbound", "createdAt", "qtyInbound"],
+          where: {
+            planningId: { [Op.in]: planningIds },
+          },
+          raw: true,
+        })) as unknown as Array<{
+          planningId: number;
+          dateInbound: Date | string;
+          createdAt?: Date | string | null;
+          qtyInbound: string | number;
+        }>;
+
+        for (const row of inboundRecords) {
+          if (row.planningId == null || !row.dateInbound) continue;
+          const dateStr = parseInVnTz(row.dateInbound).format("YYYY-MM-DD");
+          const createdAtMs = row.createdAt ? parseInVnTz(row.createdAt).valueOf() : null;
+          const qtyInbound = Number(row.qtyInbound || 0);
+          const list = inboundByPlanning.get(row.planningId) ?? [];
+          list.push({ dateStr, createdAtMs, qtyInbound });
+          inboundByPlanning.set(row.planningId, list);
+        }
+      }
+
+      const exportData = wipSheets
+        .map((rawItem: any) => {
+          const item = typeof rawItem?.get === "function" ? rawItem.get({ plain: true }) : rawItem;
+          const createdDateStr = parseInVnTz(item.createdAt).format("YYYY-MM-DD");
+          const itemCreatedAtMs = parseInVnTz(item.createdAt).valueOf();
+          const inboundedDateStr = item.inboundedAt
+            ? parseInVnTz(item.inboundedAt).format("YYYY-MM-DD")
+            : null;
+          const itemInboundedAtMs = item.inboundedAt
+            ? parseInVnTz(item.inboundedAt).valueOf()
+            : null;
+
+          const planningInbounds = inboundByPlanning.get(item.planningId) ?? [];
+
+          let inboundedBeforeTarget = 0;
+          let inboundedAfterTarget = 0;
+
+          for (const entry of planningInbounds) {
+            if (entry.dateStr < createdDateStr) continue;
+            if (
+              entry.dateStr === createdDateStr &&
+              entry.createdAtMs !== null &&
+              entry.createdAtMs < itemCreatedAtMs
+            ) {
+              continue;
+            }
+
+            const isBeforeOrAtCutoff =
+              entry.dateStr < targetDateStr ||
+              (entry.dateStr === targetDateStr &&
+                (entry.createdAtMs === null || entry.createdAtMs <= cutoffMs));
+
+            if (isBeforeOrAtCutoff) {
+              inboundedBeforeTarget += entry.qtyInbound;
+            } else {
+              const isWithinBatchEnd =
+                !inboundedDateStr ||
+                entry.dateStr < inboundedDateStr ||
+                (entry.dateStr === inboundedDateStr &&
+                  (entry.createdAtMs === null ||
+                    itemInboundedAtMs === null ||
+                    entry.createdAtMs <= itemInboundedAtMs));
+              if (isWithinBatchEnd) {
+                inboundedAfterTarget += entry.qtyInbound;
+              }
+            }
+          }
+
+          const qtyRemainingAtTarget =
+            item.status === "completed"
+              ? Math.max(0, Number(item.qtyProduced || 0) - inboundedBeforeTarget)
+              : Number(item.qtyRemaining || 0) + inboundedAfterTarget;
+
+          if (qtyRemainingAtTarget <= 0) return null;
+
+          const unitPrice = Number(item.unitPrice || 0);
+
+          return {
+            ...item,
+            qtyRemaining: qtyRemainingAtTarget,
+            totalPrice: qtyRemainingAtTarget * unitPrice,
+            inboundedAt: undefined,
+            status: "in_wip",
+          };
+        })
+        .filter(Boolean);
 
       await exportExcelStreamResponse(res, {
-        baseQuery: baseQuery,
+        data: exportData,
         model: InventoryWipSheets,
         sheetName: "Tồn Kho BTP",
-        fileName: "inventory_wip_sheets",
+        fileName: `inventory_wip_sheets_${targetDateStr}`,
         columns: invWipSheetsColumns,
         rows: mappingInvWipSheetsRow,
         userName,
+        includeDate: false,
       });
     } catch (error) {
       console.error("export inventory wip sheets failed:", error);

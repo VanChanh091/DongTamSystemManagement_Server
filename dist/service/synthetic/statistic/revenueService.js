@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.statisticRevenueService = void 0;
+exports.statisticRevenueService = exports.EXCLUDED_MONTHLY_ORDER_CUSTOMER_IDS = void 0;
 const appError_1 = require("../../../utils/appError");
 const synthetic_reportRepository_1 = require("../../../repository/synthetic/synthetic.reportRepository");
 const cacheKey_1 = require("../../../utils/helper/cache/cacheKey");
@@ -18,6 +18,11 @@ const { reports } = cacheKey_1.CacheKey.synthetic;
 const VN_TIMEZONE_OFFSET_MS = 25_200_000; // 7 tiếng
 const TIMETTL = 7 * 24 * 60 * 60; // 7 ngày
 const CACHETTL = 300; // 5 phút
+// Loại bỏ cố định 2 mã khách hàng chạy tồn khỏi doanh số nhận đơn hàng tháng
+exports.EXCLUDED_MONTHLY_ORDER_CUSTOMER_IDS = [
+    "TONQUANCUO0682",
+    "DONGTAMXXX0776",
+];
 exports.statisticRevenueService = {
     //revenue daily
     getDailyRevenueReport: async (dto) => {
@@ -208,6 +213,7 @@ exports.statisticRevenueService = {
                     startDate,
                     endDate,
                     userId: effectiveUserId ?? undefined,
+                    excludeCustomerIds: exports.EXCLUDED_MONTHLY_ORDER_CUSTOMER_IDS,
                 }),
                 synthetic_reportRepository_1.syntheticReportRepository.getDailyPaperProduction({
                     startDate: productionStartDate,

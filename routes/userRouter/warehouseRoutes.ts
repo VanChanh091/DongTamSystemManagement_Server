@@ -84,7 +84,11 @@ router.post("/inventory-logs/migrate", authenticate, migrateInitialInventoryLogs
 router.post(
   "/inventory-logs/export",
   authenticate,
-  authorizeAccess({ departments: ["Operation"], permissions: ["plan"], requireDept: true }),
+  authorizeAccess({
+    departments: ["Operation", "Accountant"],
+    permissions: ["plan"],
+    requireDept: true,
+  }),
   exportInventoryByDate,
 );
 
@@ -93,7 +97,11 @@ router.get("/inventory-wip-sheets", authenticate, getInventoryWipSheets);
 router.post(
   "/inventory-wip-sheets/export",
   authenticate,
-  authorizeAccess({ departments: ["Accountant", "Operation"], permissions: ["accountant", "plan"], requireDept: false }),
+  authorizeAccess({
+    departments: ["Accountant", "Operation"],
+    permissions: ["accountant", "plan"],
+    requireDept: false,
+  }),
   exportInvWipSheets,
 );
 

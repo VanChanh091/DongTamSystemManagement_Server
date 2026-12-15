@@ -66,6 +66,7 @@ export const paymentAllocationRepository = {
         {
           model: DebtDeductionRequest,
           as: "debtDeduction",
+          required: false,
           attributes: ["requestId", "requestedBy", "approvedBy"],
         },
       ],
@@ -110,7 +111,14 @@ export const paymentAllocationRepository = {
   }) => {
     return await PaymentAllocation.findAll({
       where: { outboundId },
-      attributes: ["allocationId", "requestId", "amountAllocation", "allocatedAt", "createdAt"],
+      attributes: [
+        "allocationId",
+        "requestId",
+        "surplusId",
+        "amountAllocation",
+        "allocatedAt",
+        "createdAt",
+      ],
       transaction,
       lock,
     });

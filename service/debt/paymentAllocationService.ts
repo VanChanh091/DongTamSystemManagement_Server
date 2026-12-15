@@ -1,7 +1,7 @@
 import { Response } from "express";
 import { AppError } from "../../utils/appError";
 import { paymentAllocationRepository } from "../../repository/debt/paymentAllocationRepository";
-import { exportExcelStreamResponse } from "../../utils/helper/excelExporter";
+import { exportExcelStreamResponse } from "../../utils/helper/export/excelExporter";
 import { PaymentAllocation } from "../../models/warehouse/payment/paymentAllocation";
 import {
   mapReportPaymentAllocationRow,

@@ -24,13 +24,18 @@ function initPaymentAllocationModel(sequelize) {
         outboundId: { type: sequelize_1.DataTypes.INTEGER, allowNull: false },
         requestId: { type: sequelize_1.DataTypes.INTEGER },
         customerId: { type: sequelize_1.DataTypes.STRING },
+        surplusId: { type: sequelize_1.DataTypes.INTEGER },
     }, {
         sequelize,
         tableName: "payment_allocations",
         timestamps: true,
         indexes: [
+            //FK
             { fields: ["outboundId"] },
             { fields: ["requestId"] },
+            { fields: ["customerId"] },
+            { fields: ["surplusId"] },
+            //indexes
             { fields: ["allocatedAt"] },
             { name: "idx_payment_alloc_outbound_allocated", fields: ["outboundId", "allocatedAt"] },
         ],

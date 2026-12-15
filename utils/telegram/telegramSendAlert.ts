@@ -3,7 +3,6 @@ dotenv.config();
 
 import axios from "axios";
 import { Request } from "express";
-import { AppError } from "../appError";
 
 const CHAT_ID = process.env.CHAT_ID;
 const TELEGRAM_TOKEN = process.env.TELEGRAM_TOKEN;
@@ -26,6 +25,16 @@ const SENSITIVE_KEYS = new Set([
 ]);
 
 const MAX_TELEGRAM_LENGTH = 3900;
+const TELEGRAM_TIMEOUT_MS = 5000;
+const TELEGRAM_RETRY_DELAY_MS = 400;
+const TRANSIENT_NETWORK_CODES = new Set([
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ECONNRESET",
+  "ECONNABORTED",
+  "ETIMEDOUT",
+  "ECONNREFUSED",
+]);
 
 const escapeHtml = (value: unknown): string =>
   String(value ?? "")
@@ -229,52 +238,123 @@ export const buildProcessCrashAlertMessage = (source: string, error: unknown): s
   return truncate(sections.join("\n"), MAX_TELEGRAM_LENGTH);
 };
 
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const formatTelegramError = (error: unknown) => {
+  if (axios.isAxiosError(error)) {
+    const data = error.response?.data as { description?: string; error_code?: number } | undefined;
+    return {
+      message: error.message,
+      code: error.code,
+      status: error.response?.status,
+      telegramDescription: data?.description,
+    };
+  }
+  if (error instanceof Error) {
+    return { message: error.message, name: error.name };
+  }
+  return { message: String(error) };
+};
+
+const isTransientTelegramError = (error: unknown): boolean => {
+  if (!axios.isAxiosError(error)) return false;
+  if (error.code && TRANSIENT_NETWORK_CODES.has(error.code)) return true;
+  const status = error.response?.status;
+  return status === 429 || (status !== undefined && status >= 500);
+};
+
+const postTelegramWithRetry = async (
+  url: string,
+  payload: Record<string, unknown>,
+  maxAttempts = 2,
+) => {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await axios.post(url, payload, { timeout: TELEGRAM_TIMEOUT_MS });
+      return;
+    } catch (error) {
+      if (attempt < maxAttempts && isTransientTelegramError(error)) {
+        await delay(TELEGRAM_RETRY_DELAY_MS);
+        continue;
+      }
+      throw error;
+    }
+  }
+};
+
+const sendTelegramMessage = async ({
+  token,
+  chatId,
+  message,
+  label,
+}: {
+  token: string;
+  chatId: string;
+  message: string;
+  label: string;
+}) => {
+  const url = `https://api.telegram.org/bot${token}/sendMessage`;
+
+  try {
+    await postTelegramWithRetry(url, {
+      chat_id: chatId,
+      text: message,
+      parse_mode: "HTML",
+    });
+  } catch (error) {
+    const shouldFallbackPlainText =
+      axios.isAxiosError(error) && error.response?.status === 400;
+
+    if (!shouldFallbackPlainText) {
+      console.error(`Lỗi khi gửi tin nhắn Telegram (${label}):`, formatTelegramError(error));
+      return;
+    }
+
+    console.warn(
+      `Lỗi format HTML khi gửi Telegram (${label}), thử gửi plain text:`,
+      formatTelegramError(error),
+    );
+
+    try {
+      await postTelegramWithRetry(url, {
+        chat_id: chatId,
+        text: message.replace(/<[^>]+>/g, "").slice(0, MAX_TELEGRAM_LENGTH),
+      });
+    } catch (fallbackError) {
+      console.error(
+        `Lỗi khi gửi tin nhắn Telegram fallback (${label}):`,
+        formatTelegramError(fallbackError),
+      );
+    }
+  }
+};
+
 export const sendTelegramAlertError = async (message: string) => {
   if (!TELEGRAM_TOKEN || !CHAT_ID) {
     console.error("Missing TELEGRAM_TOKEN or CHAT_ID in .env");
     return;
   }
 
-  const url = `https://api.telegram.org/bot${TELEGRAM_TOKEN}/sendMessage`;
-  try {
-    await axios.post(url, {
-      chat_id: CHAT_ID,
-      text: message,
-      parse_mode: "HTML",
-    });
-  } catch (error) {
-    console.error("Lỗi khi gửi tin nhắn Telegram (HTML), thử gửi plain text:", error);
-    try {
-      await axios.post(url, {
-        chat_id: CHAT_ID,
-        text: message.replace(/<[^>]+>/g, "").slice(0, MAX_TELEGRAM_LENGTH),
-      });
-    } catch (fallbackError) {
-      console.error("Lỗi khi gửi tin nhắn Telegram fallback:", fallbackError);
-    }
-  }
+  await sendTelegramMessage({
+    token: TELEGRAM_TOKEN,
+    chatId: CHAT_ID,
+    message,
+    label: "error",
+  });
 };
 
 export const sendTelegramAlertOtp = async (message: string) => {
-  try {
-    if (!TELEGRAM_OTP_TOKEN || !TELEGRAM_GROUP_CHAT_ID) {
-      throw AppError.BadRequest("Missing TELEGRAM_OTP_TOKEN or TELEGRAM_GROUP_CHAT_ID in .env");
-    }
+  const chatId = devEnvironment ? CHAT_ID : TELEGRAM_GROUP_CHAT_ID;
 
-    let chatId;
-    if (devEnvironment) {
-      chatId = CHAT_ID; // Gửi đến cá nhân trong môi trường dev
-    } else {
-      chatId = TELEGRAM_GROUP_CHAT_ID; // Gửi đến nhóm trong môi trường production
-    }
-
-    const url = `https://api.telegram.org/bot${TELEGRAM_OTP_TOKEN}/sendMessage`;
-    await axios.post(url, {
-      chat_id: chatId,
-      text: message,
-      parse_mode: "HTML", // Để tin nhắn trông đẹp hơn
-    });
-  } catch (error) {
-    console.error("Lỗi khi gửi tin nhắn Telegram:", error);
+  if (!TELEGRAM_OTP_TOKEN || !chatId) {
+    console.error("Missing TELEGRAM_OTP_TOKEN or target chatId in .env");
+    return;
   }
+
+  await sendTelegramMessage({
+    token: TELEGRAM_OTP_TOKEN,
+    chatId,
+    message,
+    label: "otp",
+  });
 };

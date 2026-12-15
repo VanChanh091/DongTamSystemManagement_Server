@@ -20,7 +20,7 @@ import { warehouseRepository } from "../../repository/warehouse/warehouseReposit
 import { InventoryWipSheets } from "../../models/warehouse/inventory/inventory_wip_sheets";
 import { inventoryRepository } from "../../repository/warehouse/inventoryRepository";
 import { syntheticRepository } from "../../repository/synthetic/syntheticRepository";
-import { exportExcelStreamResponse } from "../../utils/helper/excelExporter";
+import { exportExcelStreamResponse } from "../../utils/helper/export/excelExporter";
 import { PlanningBoxTime } from "../../models/planning/planningBoxMachineTime";
 import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
 import { buildStagesDetails } from "../../utils/helper/modelHelper/planning.timeRunning.helper";

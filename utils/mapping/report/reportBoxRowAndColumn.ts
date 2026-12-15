@@ -1,7 +1,7 @@
 import { dayjsUtc, VN_TZ } from "../../../assets/configs/dayjs/dayjs.config";
 import { MACHINE_FIELD_MAP } from "../../../assets/labelFields";
 import { ReportPlanningBox } from "../../../models/report/reportPlanningBox";
-import { formatterStructureOrder } from "../../helper/modelHelper/orderHelpers";
+import { formatterStructureOrder } from "../../helper/modelHelper/order/orderHelpers";
 import ExcelJS from "exceljs";
 
 export const reportBoxColumns: Partial<ExcelJS.Column>[] = [
@@ -102,7 +102,9 @@ export const mapReportBoxRow = (item: ReportPlanningBox, index: number) => {
     dayStartProduction: currentBoxTime?.dayStart
       ? dayjsUtc.tz(currentBoxTime.dayStart, VN_TZ).format("DD/MM/YYYY")
       : "",
-    dayReported: item.dayReport ? dayjsUtc.tz(item.dayReport, VN_TZ).format("DD/MM/YYYY HH:mm") : "",
+    dayReported: item.dayReport
+      ? dayjsUtc.tz(item.dayReport, VN_TZ).format("DD/MM/YYYY HH:mm")
+      : "",
 
     // Thông số sản xuất
     structure: formatterStructureOrder(planningBox),

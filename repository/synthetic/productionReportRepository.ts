@@ -6,7 +6,7 @@ import { PlanningPaper } from "../../models/planning/planningPaper";
 import { ReportPlanningPaper } from "../../models/report/reportPlanningPaper";
 import { PaperRequirements } from "../../models/planning/requirement/paperRequirements";
 import { QcInspectionPaper } from "../../models/qualityControl/inspection/qcInspectionPaper";
-import { PRODUCTION_ACTIVE_ORDER_STATUSES } from "../../utils/helper/modelHelper/productionRevenueRule";
+import { PRODUCTION_ACTIVE_ORDER_STATUSES } from "../../utils/helper/modelHelper/synthetic/productionRevenueRule";
 
 const VN_TZ = "Asia/Ho_Chi_Minh";
 const PLANNING_ID_BATCH_SIZE = 1000;

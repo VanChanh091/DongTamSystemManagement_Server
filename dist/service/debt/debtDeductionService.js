@@ -60,23 +60,6 @@ const orderHelpers_1 = require("../../utils/helper/modelHelper/orderHelpers");
 const paymentConfigValidator_1 = require("../../utils/helper/paymentConfigValidator");
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { debtDeduction } = cacheKey_1.CacheKey.debt;
-const validateOrderGroupActiveForDeposit = async (rawOrderGroupCode, transaction) => {
-    const groupPrefix = (0, orderHelpers_1.extractOrderGroupPrefix)(rawOrderGroupCode || "");
-    if (!groupPrefix) {
-        throw appError_1.AppError.BadRequest("Phiếu cọc thiếu mã đơn hàng tổng", "MISSING_ORDER_ID");
-    }
-    const groupOrders = await order_1.Order.findAll({
-        where: { orderId: { [sequelize_1.Op.like]: `${groupPrefix}%` } },
-        attributes: ["orderId", "status"],
-        raw: true,
-        transaction,
-    });
-    const hasActiveOrder = groupOrders.some((o) => (0, orderHelpers_1.extractOrderGroupPrefix)(o.orderId) === groupPrefix && !["reject", "stop"].includes(o.status));
-    if (!hasActiveOrder) {
-        throw appError_1.AppError.BadRequest("Đơn hàng không tồn tại hoặc tất cả mã hàng đã bị từ chối/hủy!", "ORDER_REJECTED_OR_INVALID");
-    }
-    return groupPrefix;
-};
 exports.debtDeductionService = {
     getDebtDeductionRequests: async ({ page, pageSize, status, currentUser, targetUserId, customerId, requestType, orderGroupCode, }) => {
         try {
@@ -644,8 +627,8 @@ exports.debtDeductionService = {
             if (fromDate && toDate) {
                 const startTimestamp = dayjs_config_1.dayjsUtc.tz(fromDate, dayjs_config_1.VN_TZ).startOf("day").toDate();
                 const endTimestamp = dayjs_config_1.dayjsUtc.tz(toDate, dayjs_config_1.VN_TZ).endOf("day").toDate();
-                console.log(`start: ${fromDate} - end: ${toDate}`);
-                console.log(`startTimestamp: ${startTimestamp} - endTimestamp: ${endTimestamp}`);
+                // console.log(`start: ${fromDate} - end: ${toDate}`);
+                // console.log(`startTimestamp: ${startTimestamp} - endTimestamp: ${endTimestamp}`);
                 baseQuery.where = {
                     ...baseQuery.where,
                     createdAt: { [sequelize_1.Op.between]: [startTimestamp, endTimestamp] },
@@ -777,5 +760,22 @@ const processDebtDeductionApproval = async ({ request, transaction, }) => {
     }
     const allocatedTotal = request.amountRequested - excessAmount;
     return { allocatedTotal, excessAmount };
+};
+const validateOrderGroupActiveForDeposit = async (rawOrderGroupCode, transaction) => {
+    const groupPrefix = (0, orderHelpers_1.extractOrderGroupPrefix)(rawOrderGroupCode || "");
+    if (!groupPrefix) {
+        throw appError_1.AppError.BadRequest("Phiếu cọc thiếu mã đơn hàng tổng", "MISSING_ORDER_ID");
+    }
+    const groupOrders = await order_1.Order.findAll({
+        where: { orderId: { [sequelize_1.Op.like]: `${groupPrefix}%` } },
+        attributes: ["orderId", "status"],
+        raw: true,
+        transaction,
+    });
+    const hasActiveOrder = groupOrders.some((o) => (0, orderHelpers_1.extractOrderGroupPrefix)(o.orderId) === groupPrefix && !["reject", "stop"].includes(o.status));
+    if (!hasActiveOrder) {
+        throw appError_1.AppError.BadRequest("Đơn hàng không tồn tại hoặc tất cả mã hàng đã bị từ chối/hủy!", "ORDER_REJECTED_OR_INVALID");
+    }
+    return groupPrefix;
 };
 //# sourceMappingURL=debtDeductionService.js.map

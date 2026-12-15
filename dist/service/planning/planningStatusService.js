@@ -558,7 +558,7 @@ const handlePaperRequirements = async ({ planningId, planningData, waveCoeff, ru
         let layerRole;
         let fluteFactor = 1.0;
         let fluteType = null;
-        if (layerIndex === 1) {
+        if (layerIndex === 1 && !layer.isFlute) {
             layerRole = "BOTTOM";
         }
         else if (layerIndex === totalLayers && !layer.isFlute) {

@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { Order } from "../../models/order/order";
-import { formatterStructureOrder } from "../helper/modelHelper/orderHelpers";
-import { formatDimension } from "../helper/exportPDF";
+import { formatterStructureOrder } from "../helper/modelHelper/order/orderHelpers";
+import { formatDimension } from "../helper/export/exportPDF";
 import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
 
 const centerStyle: Partial<ExcelJS.Style> = {
@@ -123,7 +123,9 @@ export const mappingOrderRow = (item: Order, index: number) => {
     orderId: item.orderId,
     orderIdCustomer: item.orderIdCustomer ?? "",
 
-    dayReceive: item.dayReceiveOrder ? dayjsUtc.tz(item.dayReceiveOrder, VN_TZ).format("DD/MM/YYYY") : "",
+    dayReceive: item.dayReceiveOrder
+      ? dayjsUtc.tz(item.dayReceiveOrder, VN_TZ).format("DD/MM/YYYY")
+      : "",
     dateShipping: item.dateRequestShipping
       ? dayjsUtc.tz(item.dateRequestShipping, VN_TZ).format("DD/MM/YYYY")
       : "",

@@ -16,7 +16,7 @@ import {
   uploadImageToCloudinary,
 } from "../utils/image/converToWebp";
 import cloudinary from "../assets/configs/connect/cloudinary.connect";
-import { exportExcelStreamResponse } from "../utils/helper/excelExporter";
+import { exportExcelStreamResponse } from "../utils/helper/export/excelExporter";
 import { mappingProductRow, productColumns } from "../utils/mapping/productRowAndColumn";
 import { runInTransaction } from "../utils/helper/transactionHelper";
 import { meiliClient } from "../assets/configs/connect/meilisearch.connect";

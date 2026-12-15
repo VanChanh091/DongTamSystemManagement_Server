@@ -1,6 +1,6 @@
 import { Transaction } from "sequelize";
-import { debtRepository } from "../../../repository/debt/debtRepository";
-import { getMinDepositRate, isCustomerPaymentConfigValid } from "../paymentConfigValidator";
+import { debtRepository } from "../../../../repository/debt/debtRepository";
+import { getMinDepositRate, isCustomerPaymentConfigValid } from "../../paymentConfigValidator";
 import { extractOrderGroupPrefix } from "./orderHelpers";
 
 export interface OrderApprovalEvaluation {
@@ -110,9 +110,6 @@ export const evaluateOrderApprovalRules = async ({
 
     return { allowed: true, otpReasonSummary: "Đủ điều kiện duyệt", metrics };
   }
-
-  console.log(`payment data: ${JSON.stringify(payment)}`);
-  console.log(isCustomerPaymentConfigValid(payment));
 
   // Khách hàng cũ thiếu cấu hình thanh toán
   if (!isCustomerPaymentConfigValid(payment)) {

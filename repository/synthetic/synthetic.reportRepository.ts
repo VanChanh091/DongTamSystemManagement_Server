@@ -12,7 +12,7 @@ import { OutboundHistory } from "../../models/warehouse/outbound/outboundHistory
 import { PaperRequirements } from "../../models/planning/requirement/paperRequirements";
 import { QcInspectionBox } from "../../models/qualityControl/inspection/qcInspectionBox";
 import { QcInspectionPaper } from "../../models/qualityControl/inspection/qcInspectionPaper";
-import { PRODUCTION_ACTIVE_ORDER_STATUSES } from "../../utils/helper/modelHelper/productionRevenueRule";
+import { PRODUCTION_ACTIVE_ORDER_STATUSES } from "../../utils/helper/modelHelper/synthetic/productionRevenueRule";
 
 export interface DailyAmountAggRow {
   dateKey: string;
@@ -87,10 +87,12 @@ export const syntheticReportRepository = {
     startDate,
     endDate,
     userId,
+    excludeCustomerIds,
   }: {
     startDate: string | Date;
     endDate: string | Date;
     userId?: number;
+    excludeCustomerIds?: readonly string[];
   }): Promise<DailyAmountAggRow[]> => {
     const dateExpr = fn("DATE", col("Order.dayApproved"));
     return (await Order.findAll({
@@ -102,6 +104,9 @@ export const syntheticReportRepository = {
         dayApproved: { [Op.between]: [startDate, endDate] },
         status: { [Op.in]: [...PRODUCTION_ACTIVE_ORDER_STATUSES] },
         ...(userId ? { userId } : {}),
+        ...(excludeCustomerIds?.length
+          ? { customerId: { [Op.notIn]: [...excludeCustomerIds] } }
+          : {}),
       },
       group: [dateExpr],
       raw: true,

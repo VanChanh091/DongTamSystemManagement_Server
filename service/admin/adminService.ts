@@ -25,10 +25,10 @@ import { getMinDepositRate } from "../../utils/helper/paymentConfigValidator";
 import { UserNotifications } from "../../models/notification/userNotifications";
 import { inventoryRepository } from "../../repository/warehouse/inventoryRepository";
 import { meiliTransformer } from "../../assets/configs/meilisearch/meiliTransformer";
-import { extractOrderGroupPrefix } from "../../utils/helper/modelHelper/orderHelpers";
+import { extractOrderGroupPrefix } from "../../utils/helper/modelHelper/order/orderHelpers";
 import { orderApprovalReasonOtpTemplate } from "../../utils/telegram/telegramTemplates";
 import { REQUEST_CONFIG, RequestAction, RequestType } from "../notification/requestType";
-import { evaluateOrderApprovalRules } from "../../utils/helper/modelHelper/orderApprovalHelper";
+import { evaluateOrderApprovalRules } from "../../utils/helper/modelHelper/order/orderApprovalHelper";
 
 export const adminService = {
   //===============================ADMIN CRUD=====================================

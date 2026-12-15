@@ -104,14 +104,10 @@ app.use("/api/delivery", deliveryRoutes);
 app.use("/api/scrapReports", scrapRoutes);
 app.use("/api/debts", debtManagementRoutes);
 
+app.use("/api/badge", badgeRoutes);
 app.use("/api/system", systemRoutes);
 app.use("/api/notification", notificationRoutes);
-
-//sync meilisearch
 app.use("/api/meilisearch", meilisearchRoutes);
-
-//BADGE
-app.use("/api/badge", badgeRoutes);
 
 //xóa index cho các bảng sau nếu dùng alter: true quá nhiều
 //users, delivery_plans, outbound_histories

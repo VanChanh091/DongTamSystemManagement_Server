@@ -72,8 +72,6 @@ const evaluateOrderApprovalRules = async ({ order, transaction, }) => {
         }
         return { allowed: true, otpReasonSummary: "Đủ điều kiện duyệt", metrics };
     }
-    console.log(`payment data: ${JSON.stringify(payment)}`);
-    console.log((0, paymentConfigValidator_1.isCustomerPaymentConfigValid)(payment));
     // Khách hàng cũ thiếu cấu hình thanh toán
     if (!(0, paymentConfigValidator_1.isCustomerPaymentConfigValid)(payment)) {
         return {

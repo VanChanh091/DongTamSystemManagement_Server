@@ -715,7 +715,7 @@ const handlePaperRequirements = async ({
     let fluteFactor = 1.0;
     let fluteType: string | null = null;
 
-    if (layerIndex === 1) {
+    if (layerIndex === 1 && !layer.isFlute) {
       layerRole = "BOTTOM";
     } else if (layerIndex === totalLayers && !layer.isFlute) {
       layerRole = "TOP";

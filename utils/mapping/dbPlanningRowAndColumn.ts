@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import { formatterStructureOrder } from "../helper/modelHelper/orderHelpers";
+import { formatterStructureOrder } from "../helper/modelHelper/order/orderHelpers";
 
 export const dbPlanningColumns: Partial<ExcelJS.Column>[] = [
   //================================PAPER====================================

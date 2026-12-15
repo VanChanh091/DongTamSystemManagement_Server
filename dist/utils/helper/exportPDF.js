@@ -93,6 +93,17 @@ function buildWarehouseSalePDF({ res, outbound, hasMoney, }) {
     if (!firstDetail) {
         throw appError_1.AppError.BadRequest("Outbound has no detail", "OUTBOUND_NO_DETAIL");
     }
+    const items = Array.isArray(outbound.detail)
+        ? outbound.detail
+        : outbound.detail
+            ? [outbound.detail]
+            : [];
+    const fscItems = items.filter((item) => Boolean(item.Order?.isFSC));
+    const hasFSC = fscItems.length > 0;
+    const isAllFSC = hasFSC && fscItems.length === items.length;
+    const fscOrderIds = [
+        ...new Set(fscItems.map((item) => item.Order?.orderId).filter(Boolean)),
+    ];
     const order = firstDetail.Order;
     const customer = order.Customer;
     const infoY = doc.y + 10;
@@ -107,6 +118,15 @@ function buildWarehouseSalePDF({ res, outbound, hasMoney, }) {
     doc.text(`Tên khách hàng: ${customer.companyName}`);
     doc.text(`Địa chỉ: ${customer.companyAddress}`);
     doc.text(`Diễn giải: Bán hàng ${customer.companyName}`);
+    if (hasFSC) {
+        const fscLabel = isAllFSC
+            ? "Đơn hàng đạt chứng nhận FSC"
+            : fscOrderIds.length > 0
+                ? `Có sản phẩm đạt chứng nhận FSC (Đơn: ${fscOrderIds.join(", ")})`
+                : "Có sản phẩm đạt chứng nhận FSC";
+        doc.font("MainBold").text(`Chứng nhận FSC: ${fscLabel}`);
+        doc.font("MainRegular");
+    }
     doc.moveDown(0.5);
     /* ===== TABLE ===== */
     drawItemTable(doc, outbound, hasMoney);

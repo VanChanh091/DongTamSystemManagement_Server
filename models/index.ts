@@ -59,6 +59,7 @@ import { initCustomerCreditRequestModel } from "./debt/customerCreditRequest";
 import { initInventoryWipSheetsModel } from "./warehouse/inventory/inventory_wip_sheets";
 import { initActionPlanTargetModel } from "./admin/actionPlan/actionPlanTarget";
 import { initActionPlanDebtSnapshotModel } from "./admin/actionPlan/actionPlanDebtSnapshot";
+import { initCustomerSurplusModel } from "./customer/customerSurplus";
 
 //admin
 const MachinePaper = initMachinePaperModel(sequelize);
@@ -87,6 +88,7 @@ const Product = initProductModel(sequelize);
 //customer
 const Customer = initCustomerModel(sequelize);
 const CustomerPayment = initCustomerPaymentModel(sequelize);
+const CustomerSurplus = initCustomerSurplusModel(sequelize);
 
 //order
 const Order = initOrderModel(sequelize);
@@ -251,6 +253,7 @@ const models = {
   //debt
   DebtDeductionRequest,
   CustomerCreditRequest,
+  CustomerSurplus,
 
   //action plan
   ActionPlanTarget,

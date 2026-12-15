@@ -12,6 +12,7 @@ export default function customerOrderAssociations(models: any) {
     PaymentAllocation,
     DebtDeductionRequest,
     CustomerCreditRequest,
+    CustomerSurplus,
   } = models;
 
   // CUSTOMER & PAYMENT
@@ -103,4 +104,32 @@ export default function customerOrderAssociations(models: any) {
     onDelete: "CASCADE",
   });
   CustomerCreditRequest.belongsTo(User, { foreignKey: "userId" });
+
+  // CUSTOMER SURPLUS
+  Customer.hasMany(CustomerSurplus, {
+    foreignKey: "customerId",
+    as: "surpluses",
+    onDelete: "CASCADE",
+  });
+  CustomerSurplus.belongsTo(Customer, { foreignKey: "customerId" });
+
+  DebtDeductionRequest.hasMany(CustomerSurplus, {
+    foreignKey: "requestId",
+    as: "surpluses",
+    onDelete: "SET NULL",
+  });
+  CustomerSurplus.belongsTo(DebtDeductionRequest, {
+    foreignKey: "requestId",
+    as: "request",
+  });
+
+  CustomerSurplus.hasMany(PaymentAllocation, {
+    foreignKey: "surplusId",
+    as: "allocations",
+    onDelete: "SET NULL",
+  });
+  PaymentAllocation.belongsTo(CustomerSurplus, {
+    foreignKey: "surplusId",
+    as: "surplus",
+  });
 }

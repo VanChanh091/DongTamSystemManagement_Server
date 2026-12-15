@@ -1,0 +1,659 @@
+import { jest, describe, it, expect, beforeEach } from "@jest/globals";
+import * as xlsx from "xlsx";
+
+jest.mock("../assets/configs/connect/redis.connect", () => {
+  const client = { get: jest.fn(), set: jest.fn(), del: jest.fn() };
+  return {
+    __esModule: true,
+    default: client,
+    execRedisOtp: jest.fn(async (fn: () => Promise<any>) => fn()),
+    safeRedis: {
+      get: (...a: any[]) => client.get(...a),
+      set: (...a: any[]) => client.set(...a),
+      del: (...a: any[]) => client.del(...a),
+    },
+  };
+});
+
+jest.mock("../utils/helper/transactionHelper", () => ({
+  runInTransaction: jest.fn(async (cb: any) => cb({ LOCK: { UPDATE: "UPDATE" } })),
+}));
+jest.mock("../utils/helper/cache/cacheManager", () => ({
+  CacheManager: { check: jest.fn(), clear: jest.fn() },
+}));
+jest.mock("../utils/socket/socket", () => ({
+  getIO: jest.fn(() => ({ to: jest.fn(() => ({ emit: jest.fn() })) })),
+}));
+jest.mock("../utils/telegram/telegramSendAlert", () => ({
+  sendTelegramAlertOtp: jest.fn(async () => undefined),
+}));
+
+jest.mock("../models/user/user", () => ({ User: { findAll: jest.fn(async () => []) } }));
+jest.mock("../models/order/order", () => ({ Order: { findAll: jest.fn(), findOne: jest.fn() } }));
+jest.mock("../models/product/product", () => ({ Product: { findOne: jest.fn() } }));
+jest.mock("../models/customer/customer", () => ({ Customer: { findByPk: jest.fn() } }));
+jest.mock("../models/customer/customerPayment", () => ({
+  CustomerPayment: {
+    findOrCreate: jest.fn(),
+    findOne: jest.fn(),
+  },
+}));
+jest.mock("../models/customer/customerSurplus", () => ({
+  CustomerSurplus: {
+    create: jest.fn(),
+    findAll: jest.fn(),
+    findAndCountAll: jest.fn(),
+    count: jest.fn(),
+  },
+}));
+jest.mock("../models/debt/debtDeductionRequest", () => ({
+  DebtDeductionRequest: {
+    findAll: jest.fn(),
+    findAndCountAll: jest.fn(),
+    create: jest.fn(),
+  },
+}));
+jest.mock("../models/warehouse/outbound/outboundHistory", () => ({ OutboundHistory: {} }));
+jest.mock("../models/warehouse/payment/paymentAllocation", () => ({
+  PaymentAllocation: {
+    bulkCreate: jest.fn(),
+    create: jest.fn(),
+    count: jest.fn(),
+  },
+}));
+jest.mock("../models/notification/notification", () => ({
+  NotificationModel: { create: jest.fn(async () => ({ notificationId: 1 })) },
+}));
+jest.mock("../models/notification/userNotifications", () => ({
+  UserNotifications: { create: jest.fn(), bulkCreate: jest.fn() },
+}));
+
+jest.mock("../repository/orderRepository", () => ({ orderRepository: {} }));
+jest.mock("../repository/debt/debtRepository", () => ({
+  debtRepository: {
+    findOutboundUnpaid: jest.fn(),
+    bulkUpdateOutboundStatus: jest.fn(),
+    bulkCreatePaymentAllocation: jest.fn(),
+    getGroupTotalsByOrderGroups: jest.fn(async () => new Map()),
+  },
+}));
+jest.mock("../repository/debt/debtDeductionRepository", () => ({
+  debtDeductionRepository: {
+    getDebtDeductionById: jest.fn(),
+    buildDebtDeductionOptions: jest.fn(),
+  },
+}));
+jest.mock("../repository/debt/paymentAllocationRepository", () => ({
+  paymentAllocationRepository: {
+    getPaymentAllocationById: jest.fn(),
+  },
+}));
+jest.mock("../repository/debt/customerSurplusRepository", () => ({
+  customerSurplusRepo: {
+    getAvailableByCustomer: jest.fn(),
+    getSurplusByIds: jest.fn(),
+    sumReleasedByRequestIds: jest.fn(),
+    getSurplusBalancesByCustomers: jest.fn(),
+    buldSurplusOptions: jest.fn(),
+  },
+}));
+
+import redisCache from "../assets/configs/connect/redis.connect";
+import { CustomerPayment } from "../models/customer/customerPayment";
+import { CustomerSurplus } from "../models/customer/customerSurplus";
+import { DebtDeductionRequest } from "../models/debt/debtDeductionRequest";
+import { Order } from "../models/order/order";
+import { PaymentAllocation } from "../models/warehouse/payment/paymentAllocation";
+import { customerSurplusRepo } from "../repository/debt/customerSurplusRepository";
+import { debtDeductionRepository } from "../repository/debt/debtDeductionRepository";
+import { debtRepository } from "../repository/debt/debtRepository";
+import { paymentAllocationRepository } from "../repository/debt/paymentAllocationRepository";
+import { debtDeductionService } from "../service/debt/debtDeductionService";
+import { debtManagementService } from "../service/debt/debtManagementService";
+import {
+  applyCustomerSurplusToOutbound,
+  releaseOrderDepositSurplusForGroups,
+  restoreSurplusAllocations,
+  saveCustomerSurplus,
+} from "../utils/helper/modelHelper/surplusHelper";
+
+const mockTx = { LOCK: { UPDATE: "UPDATE" } } as any;
+
+const makePaymentRow = (surplusBalance = 0) => {
+  const row: any = { customerId: "KH01", surplusBalance };
+  row.update = jest.fn(async (values: Record<string, any>) => {
+    Object.assign(row, values);
+    return row;
+  });
+  return row;
+};
+
+const makeSurplusRow = (overrides: Partial<any> = {}) => {
+  const row: any = {
+    surplusId: 1,
+    customerId: "KH01",
+    sourceType: "DEBT_DEDUCTION",
+    requestId: 101,
+    paymentMethod: "MANUAL",
+    initialAmount: 5_000_000,
+    usedAmount: 0,
+    remainingAmount: 5_000_000,
+    status: "available",
+    ...overrides,
+  };
+  row.update = jest.fn(async (values: Record<string, any>) => {
+    Object.assign(row, values);
+    return row;
+  });
+  return row;
+};
+
+const makeOutboundRow = (overrides: Partial<any> = {}) => {
+  const row: any = {
+    outboundId: 500,
+    customerId: "KH01",
+    totalPricePayment: 8_000_000,
+    paidAmount: 0,
+    remainingAmount: 8_000_000,
+    status: "unpaid",
+    ...overrides,
+  };
+  row.update = jest.fn(async (values: Record<string, any>) => {
+    Object.assign(row, values);
+    return row;
+  });
+  return row;
+};
+
+describe("surplusHelper", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("saveCustomerSurplus bỏ qua khi số tiền < 1đ và lưu + cộng surplusBalance khi >= 1đ", async () => {
+    const ignored = await saveCustomerSurplus({
+      customerId: "KH01",
+      amount: 0.99,
+      sourceType: "DEBT_DEDUCTION",
+      transaction: mockTx,
+    });
+    expect(ignored).toBeNull();
+    expect(CustomerSurplus.create).not.toHaveBeenCalled();
+
+    const payment = makePaymentRow(1_000_000);
+    jest.mocked(CustomerPayment.findOrCreate).mockResolvedValueOnce([payment, false] as any);
+    jest.mocked(CustomerPayment.findOne).mockResolvedValueOnce(payment);
+    jest
+      .mocked(CustomerSurplus.create)
+      .mockResolvedValueOnce({ surplusId: 11, initialAmount: 5_000_000 } as any);
+
+    const created = await saveCustomerSurplus({
+      customerId: "KH01",
+      amount: 5_000_000,
+      sourceType: "DEBT_DEDUCTION",
+      requestId: 101,
+      paymentMethod: "bank_transfer",
+      note: "Dư cấn trừ",
+      transaction: mockTx,
+    });
+
+    expect(created).toMatchObject({ surplusId: 11 });
+    expect(CustomerPayment.findOne).toHaveBeenCalledWith({
+      where: { customerId: "KH01" },
+      transaction: mockTx,
+      lock: mockTx.LOCK.UPDATE,
+    });
+    expect(CustomerSurplus.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customerId: "KH01",
+        sourceType: "DEBT_DEDUCTION",
+        requestId: 101,
+        initialAmount: 5_000_000,
+        usedAmount: 0,
+        remainingAmount: 5_000_000,
+        status: "available",
+      }),
+      { transaction: mockTx },
+    );
+    expect(payment.surplusBalance).toBe(6_000_000);
+  });
+
+  it("applyCustomerSurplusToOutbound trừ FIFO nhiều khoản dư, giữ requestId gốc và xử lý ngưỡng < 1đ", async () => {
+    const payment = makePaymentRow(7_000_000.4);
+    const s1 = makeSurplusRow({
+      surplusId: 1,
+      requestId: 101,
+      initialAmount: 2_000_000,
+      remainingAmount: 2_000_000,
+    });
+    const s2 = makeSurplusRow({
+      surplusId: 2,
+      requestId: null,
+      sourceType: "DIRECT_PAYMENT",
+      paymentMethod: "IMPORT",
+      initialAmount: 5_000_000.4,
+      remainingAmount: 5_000_000.4,
+    });
+    const outbound = makeOutboundRow({ remainingAmount: 7_000_000, paidAmount: 0 });
+
+    jest.mocked(CustomerPayment.findOne).mockResolvedValueOnce(payment);
+    jest.mocked(customerSurplusRepo.getAvailableByCustomer).mockResolvedValueOnce([s1, s2] as any);
+
+    const used = await applyCustomerSurplusToOutbound({
+      outbound,
+      customerId: "KH01",
+      transaction: mockTx,
+    });
+
+    expect(used).toBe(7_000_000);
+    expect(s1.status).toBe("exhausted");
+    expect(s1.remainingAmount).toBe(0);
+    expect(s2.status).toBe("exhausted");
+    expect(s2.remainingAmount).toBe(0);
+    expect(s2.usedAmount).toBe(5_000_000.4);
+    expect(PaymentAllocation.bulkCreate).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          outboundId: 500,
+          surplusId: 1,
+          requestId: 101,
+          amountAllocation: 2_000_000,
+        }),
+        expect.objectContaining({
+          outboundId: 500,
+          surplusId: 2,
+          requestId: undefined,
+          paymentMethod: "IMPORT",
+          amountAllocation: 5_000_000,
+        }),
+      ],
+      { transaction: mockTx },
+    );
+    expect(outbound.paidAmount).toBe(7_000_000);
+    expect(outbound.remainingAmount).toBe(0);
+    expect(outbound.status).toBe("paid");
+    expect(payment.surplusBalance).toBe(0);
+  });
+
+  it("restoreSurplusAllocations hoàn trả đúng số dư về CustomerSurplus và CustomerPayment.surplusBalance", async () => {
+    const payment = makePaymentRow(0);
+    const s1 = makeSurplusRow({
+      surplusId: 1,
+      initialAmount: 5_000_000,
+      usedAmount: 5_000_000,
+      remainingAmount: 0,
+      status: "exhausted",
+    });
+
+    jest.mocked(CustomerPayment.findOne).mockResolvedValueOnce(payment);
+    jest.mocked(customerSurplusRepo.getSurplusByIds).mockResolvedValueOnce([s1] as any);
+
+    await restoreSurplusAllocations({
+      surplusAllocations: [{ surplusId: 1, amountAllocation: 3_000_000 }],
+      customerId: "KH01",
+      transaction: mockTx,
+    });
+
+    expect(s1.usedAmount).toBe(2_000_000);
+    expect(s1.remainingAmount).toBe(3_000_000);
+    expect(s1.status).toBe("available");
+    expect(payment.surplusBalance).toBe(3_000_000);
+  });
+
+  it("releaseOrderDepositSurplusForGroups (force=false) không xả khi còn đơn active và xả phần thừa khi nhóm đã completed", async () => {
+    const deposit = {
+      requestId: 205,
+      customerId: "KH01",
+      orderGroupCode: "100/26/11/D",
+      amountRequested: 10_000_000,
+      paymentMethod: "MANUAL",
+    };
+
+    jest.mocked(DebtDeductionRequest.findAll).mockResolvedValueOnce([deposit] as any);
+    jest.mocked(Order.findAll).mockResolvedValueOnce([
+      { orderId: "100/26/11/D001", status: "completed" },
+      { orderId: "100/26/11/D002", status: "planning" },
+      { orderId: "100/26/11/DB001", status: "completed" },
+    ] as any);
+
+    const skipped = await releaseOrderDepositSurplusForGroups({
+      orderIds: ["100/26/11/D001"],
+      force: false,
+      transaction: mockTx,
+    });
+    expect(skipped).toEqual([]);
+    expect(CustomerSurplus.create).not.toHaveBeenCalled();
+
+    jest.mocked(DebtDeductionRequest.findAll).mockResolvedValueOnce([deposit] as any);
+    jest.mocked(Order.findAll).mockResolvedValueOnce([
+      { orderId: "100/26/11/D001", status: "completed" },
+      { orderId: "100/26/11/D002", status: "completed" },
+      { orderId: "100/26/11/DB001", status: "planning" },
+    ] as any);
+    jest
+      .mocked(paymentAllocationRepository.getPaymentAllocationById)
+      .mockResolvedValueOnce([{ requestId: 205, totalAllocated: 8_000_000 }] as any);
+    jest.mocked(customerSurplusRepo.sumReleasedByRequestIds).mockResolvedValueOnce(new Map());
+
+    const payment = makePaymentRow(0);
+    jest.mocked(CustomerPayment.findOrCreate).mockResolvedValueOnce([payment, false] as any);
+    jest.mocked(CustomerPayment.findOne).mockResolvedValueOnce(payment);
+    jest
+      .mocked(CustomerSurplus.create)
+      .mockResolvedValueOnce({ surplusId: 99, initialAmount: 2_000_000 } as any);
+
+    const released = await releaseOrderDepositSurplusForGroups({
+      orderIds: ["100/26/11/D002"],
+      force: false,
+      transaction: mockTx,
+    });
+
+    expect(released).toHaveLength(1);
+    expect(CustomerSurplus.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customerId: "KH01",
+        sourceType: "ORDER_DEPOSIT",
+        requestId: 205,
+        orderGroupCode: "100/26/11/D",
+        initialAmount: 2_000_000,
+      }),
+      { transaction: mockTx },
+    );
+    expect(payment.surplusBalance).toBe(2_000_000);
+  });
+
+  it("releaseOrderDepositSurplusForGroups (force=true) chống giải phóng trùng (idempotent)", async () => {
+    const deposit = {
+      requestId: 205,
+      customerId: "KH01",
+      orderGroupCode: "100/26/11/D",
+      amountRequested: 10_000_000,
+      paymentMethod: "MANUAL",
+    };
+
+    jest.mocked(DebtDeductionRequest.findAll).mockResolvedValueOnce([deposit] as any);
+    jest
+      .mocked(paymentAllocationRepository.getPaymentAllocationById)
+      .mockResolvedValueOnce([{ requestId: 205, totalAllocated: 8_000_000 }] as any);
+    jest
+      .mocked(customerSurplusRepo.sumReleasedByRequestIds)
+      .mockResolvedValueOnce(new Map([[205, 2_000_000]]));
+
+    const released = await releaseOrderDepositSurplusForGroups({
+      requestIds: [205],
+      force: true,
+      transaction: mockTx,
+    });
+    expect(released).toEqual([]);
+    expect(CustomerSurplus.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("debtDeductionService & debtManagementService surplus flows", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("DUYỆT DEBT_DEDUCTION: KH nợ 35tr nhưng nhập cấn trừ 40tr -> phân bổ 35tr và lưu 5tr tiền dư", async () => {
+    const reqObj: any = {
+      requestId: 101,
+      requestType: "DEBT_DEDUCTION",
+      customerId: "KH01",
+      userId: 5,
+      amountRequested: 40_000_000,
+      paymentMethod: "bank_transfer",
+      status: "pending",
+      note: "KH chuyển dư 5tr",
+      Customer: { customerName: "Công ty A" },
+      save: jest.fn(),
+    };
+    jest.mocked(debtDeductionRepository.getDebtDeductionById).mockResolvedValueOnce(reqObj);
+    jest.mocked(debtRepository.findOutboundUnpaid).mockResolvedValueOnce([
+      { outboundId: 1, customerId: "KH01", paidAmount: 0, remainingAmount: 20_000_000 },
+      { outboundId: 2, customerId: "KH01", paidAmount: 0, remainingAmount: 15_000_000 },
+    ] as any);
+
+    const payment = makePaymentRow(0);
+    jest.mocked(CustomerPayment.findOrCreate).mockResolvedValueOnce([payment, false] as any);
+    jest.mocked(CustomerPayment.findOne).mockResolvedValueOnce(payment);
+    jest
+      .mocked(CustomerSurplus.create)
+      .mockResolvedValueOnce({ surplusId: 10, initialAmount: 5_000_000 } as any);
+
+    const res: any = await debtDeductionService.updateRequestStatus({
+      currentUser: {
+        userId: 1,
+        role: "manager",
+        fullName: "Kế toán trưởng",
+        department: "Accountant",
+      },
+      requestId: 101,
+      newStatus: "approved",
+    });
+
+    expect(res.allocatedTotal).toBe(35_000_000);
+    expect(res.excessAmount).toBe(5_000_000);
+    expect(debtRepository.bulkUpdateOutboundStatus).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({ outboundId: 1, remainingAmount: 0, status: "paid" }),
+        expect.objectContaining({ outboundId: 2, remainingAmount: 0, status: "paid" }),
+      ]),
+      mockTx,
+    );
+    expect(CustomerSurplus.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customerId: "KH01",
+        sourceType: "DEBT_DEDUCTION",
+        requestId: 101,
+        initialAmount: 5_000_000,
+      }),
+      { transaction: mockTx },
+    );
+    expect(payment.surplusBalance).toBe(5_000_000);
+    expect(reqObj.status).toBe("approved");
+  });
+
+  it("DUYỆT DEBT_DEDUCTION: KH nợ 0đ vẫn cho duyệt và lưu toàn bộ 10tr vào CustomerSurplus", async () => {
+    const reqObj: any = {
+      requestId: 102,
+      requestType: "DEBT_DEDUCTION",
+      customerId: "KH01",
+      userId: 5,
+      amountRequested: 10_000_000,
+      paymentMethod: "cash",
+      status: "pending",
+      save: jest.fn(),
+    };
+    jest.mocked(debtDeductionRepository.getDebtDeductionById).mockResolvedValueOnce(reqObj);
+    jest.mocked(debtRepository.findOutboundUnpaid).mockResolvedValueOnce([]);
+
+    const payment = makePaymentRow(0);
+    jest.mocked(CustomerPayment.findOrCreate).mockResolvedValueOnce([payment, false] as any);
+    jest.mocked(CustomerPayment.findOne).mockResolvedValueOnce(payment);
+    jest
+      .mocked(CustomerSurplus.create)
+      .mockResolvedValueOnce({ surplusId: 11, initialAmount: 10_000_000 } as any);
+
+    const res: any = await debtDeductionService.updateRequestStatus({
+      currentUser: { userId: 1, role: "admin", fullName: "Admin" },
+      requestId: 102,
+      newStatus: "approved",
+    });
+
+    expect(res.allocatedTotal).toBe(0);
+    expect(res.excessAmount).toBe(10_000_000);
+    expect(debtRepository.bulkUpdateOutboundStatus).not.toHaveBeenCalled();
+    expect(debtRepository.bulkCreatePaymentAllocation).not.toHaveBeenCalled();
+    expect(payment.surplusBalance).toBe(10_000_000);
+  });
+
+  it("verifyUrgentOtp: duyệt khẩn cấp qua OTP khi vượt nợ cũng lưu phần dư vào CustomerSurplus", async () => {
+    (redisCache as any).get.mockResolvedValueOnce("4567");
+    const reqObj: any = {
+      requestId: 103,
+      requestType: "DEBT_DEDUCTION",
+      customerId: "KH01",
+      amountRequested: 12_000_000,
+      paymentMethod: "MANUAL",
+      status: "pending",
+      save: jest.fn(),
+    };
+    jest.mocked(debtDeductionRepository.getDebtDeductionById).mockResolvedValueOnce(reqObj);
+    jest.mocked(debtRepository.findOutboundUnpaid).mockResolvedValueOnce([
+      { outboundId: 9, customerId: "KH01", paidAmount: 0, remainingAmount: 8_000_000 },
+    ] as any);
+
+    const payment = makePaymentRow(0);
+    jest.mocked(CustomerPayment.findOrCreate).mockResolvedValueOnce([payment, false] as any);
+    jest.mocked(CustomerPayment.findOne).mockResolvedValueOnce(payment);
+    jest
+      .mocked(CustomerSurplus.create)
+      .mockResolvedValueOnce({ surplusId: 12, initialAmount: 4_000_000 } as any);
+
+    const res: any = await debtDeductionService.verifyUrgentOtp({
+      username: "Kế toán",
+      requestId: 103,
+      otp: 4567,
+    });
+
+    expect(res.allocatedTotal).toBe(8_000_000);
+    expect(res.excessAmount).toBe(4_000_000);
+    expect(payment.surplusBalance).toBe(4_000_000);
+  });
+
+  it("releaseDepositSurplus: kiểm tra quyền/lỗi và giải phóng thủ công cọc dư thành công", async () => {
+    const depReq: any = {
+      requestId: 205,
+      requestType: "ORDER_DEPOSIT",
+      status: "approved",
+      userId: 9,
+      customerId: "KH01",
+      orderGroupCode: "100/26/11/D",
+      amountRequested: 10_000_000,
+      paymentMethod: "MANUAL",
+    };
+
+    jest.mocked(debtDeductionRepository.getDebtDeductionById).mockResolvedValueOnce(depReq);
+    await expect(
+      debtDeductionService.releaseDepositSurplus({
+        currentUser: { userId: 88, role: "user", fullName: "Sale B", department: "Sale" },
+        requestId: 205,
+      }),
+    ).rejects.toMatchObject({ statusCode: 403, errorCode: "FORBIDDEN_ACTION" });
+
+    jest.mocked(debtDeductionRepository.getDebtDeductionById).mockResolvedValueOnce(depReq);
+    jest.mocked(DebtDeductionRequest.findAll).mockResolvedValueOnce([depReq] as any);
+    jest
+      .mocked(paymentAllocationRepository.getPaymentAllocationById)
+      .mockResolvedValueOnce([{ requestId: 205, totalAllocated: 10_000_000 }] as any);
+    jest.mocked(customerSurplusRepo.sumReleasedByRequestIds).mockResolvedValueOnce(new Map());
+
+    await expect(
+      debtDeductionService.releaseDepositSurplus({
+        currentUser: { userId: 1, role: "admin", fullName: "Admin" },
+        requestId: 205,
+      }),
+    ).rejects.toMatchObject({ errorCode: "NO_SURPLUS_TO_RELEASE" });
+
+    jest.mocked(debtDeductionRepository.getDebtDeductionById).mockResolvedValueOnce(depReq);
+    jest.mocked(DebtDeductionRequest.findAll).mockResolvedValueOnce([depReq] as any);
+    jest
+      .mocked(paymentAllocationRepository.getPaymentAllocationById)
+      .mockResolvedValueOnce([{ requestId: 205, totalAllocated: 7_000_000 }] as any);
+    jest.mocked(customerSurplusRepo.sumReleasedByRequestIds).mockResolvedValueOnce(new Map());
+
+    const payment = makePaymentRow(0);
+    jest.mocked(CustomerPayment.findOrCreate).mockResolvedValueOnce([payment, false] as any);
+    jest.mocked(CustomerPayment.findOne).mockResolvedValueOnce(payment);
+    jest
+      .mocked(CustomerSurplus.create)
+      .mockResolvedValueOnce({ surplusId: 55, initialAmount: 3_000_000 } as any);
+
+    const ok = await debtDeductionService.releaseDepositSurplus({
+      currentUser: { userId: 1, role: "admin", fullName: "Admin" },
+      requestId: 205,
+    });
+    expect(ok.releasedAmount).toBe(3_000_000);
+    expect(payment.surplusBalance).toBe(3_000_000);
+  });
+
+  it("cancelDepositRequest chặn hủy khi cọc đã giải phóng sang CustomerSurplus", async () => {
+    jest.mocked(debtDeductionRepository.getDebtDeductionById).mockResolvedValueOnce({
+      requestId: 205,
+      requestType: "ORDER_DEPOSIT",
+      status: "approved",
+      userId: 9,
+    } as any);
+    jest.mocked(PaymentAllocation.count).mockResolvedValueOnce(0);
+    jest.mocked(CustomerSurplus.count).mockResolvedValueOnce(1);
+
+    await expect(
+      debtDeductionService.cancelDepositRequest({
+        currentUser: { userId: 1, role: "admin", fullName: "Admin" },
+        requestId: 205,
+      }),
+    ).rejects.toMatchObject({ errorCode: "DEPOSIT_ALREADY_ALLOCATED" });
+  });
+
+  it("debtManagementService: paymentDebtByCustomerId, importAmountPaymentFromExcel & getCustomerSurpluses", async () => {
+    jest.mocked(debtRepository.findOutboundUnpaid).mockResolvedValueOnce([
+      { outboundId: 1, customerId: "KH01", paidAmount: 0, remainingAmount: 3_000_000 },
+    ] as any);
+    const p1 = makePaymentRow(0);
+    jest.mocked(CustomerPayment.findOrCreate).mockResolvedValueOnce([p1, false] as any);
+    jest.mocked(CustomerPayment.findOne).mockResolvedValueOnce(p1);
+    jest
+      .mocked(CustomerSurplus.create)
+      .mockResolvedValueOnce({ surplusId: 70, initialAmount: 2_000_000 } as any);
+
+    const payRes = await debtManagementService.paymentDebtByCustomerId({
+      customerId: "KH01",
+      amount: 5_000_000,
+      paymentMethod: "MANUAL",
+    });
+    expect(payRes.allocatedTotal).toBe(3_000_000);
+    expect(payRes.excessAmount).toBe(2_000_000);
+    expect(CustomerSurplus.create).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceType: "DIRECT_PAYMENT", initialAmount: 2_000_000 }),
+      { transaction: mockTx },
+    );
+
+    const wb = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(
+      wb,
+      xlsx.utils.json_to_sheet([{ "Mã Khách Hàng": "KH02", "Số tiền thu": 4_500_000 }]),
+      "Sheet1",
+    );
+    const buf = xlsx.write(wb, { type: "buffer", bookType: "xlsx" });
+
+    jest.mocked(debtRepository.findOutboundUnpaid).mockResolvedValueOnce([
+      { outboundId: 2, customerId: "KH02", paidAmount: 0, remainingAmount: 3_000_000 },
+    ] as any);
+    const p2 = makePaymentRow(0);
+    jest.mocked(CustomerPayment.findOrCreate).mockResolvedValueOnce([p2, false] as any);
+    jest.mocked(CustomerPayment.findOne).mockResolvedValueOnce(p2);
+    jest
+      .mocked(CustomerSurplus.create)
+      .mockResolvedValueOnce({ surplusId: 71, initialAmount: 1_500_000 } as any);
+
+    const impRes: any = await debtManagementService.importAmountPaymentFromExcel(buf);
+    expect(impRes.totalAllocatedAmount).toBe(3_000_000);
+    expect(impRes.totalSurplusSaved).toBe(1_500_000);
+
+    jest
+      .mocked(customerSurplusRepo.buldSurplusOptions)
+      .mockReturnValueOnce({ where: { customerId: "KH01" } } as any);
+    jest.mocked(CustomerSurplus.findAndCountAll).mockResolvedValueOnce({
+      rows: [{ surplusId: 70 }],
+      count: 1,
+    } as any);
+
+    const listRes = await debtManagementService.getCustomerSurpluses({
+      page: 1,
+      pageSize: 20,
+      customerId: "KH01",
+    });
+    expect(listRes.totalRecords).toBe(1);
+    expect(listRes.data).toHaveLength(1);
+  });
+});

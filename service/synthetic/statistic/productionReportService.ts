@@ -9,11 +9,11 @@ import {
   createReportAccumulator,
   finalizeReportRow,
   getProductionDayBounds,
-} from "../../../utils/helper/modelHelper/productionReportHelper";
+} from "../../../utils/helper/modelHelper/synthetic/productionReportHelper";
 import {
   calcPaperStageRevenue,
   reconcileRoundedTotal,
-} from "../../../utils/helper/modelHelper/productionRevenueRule";
+} from "../../../utils/helper/modelHelper/synthetic/productionRevenueRule";
 import {
   ProductionCombinedReportResult,
   ProductionEntityComparisonResult,
@@ -229,7 +229,8 @@ export const productionReportService = {
           }
 
           // Khung giờ sản xuất cả năm (06:00 ngày 01/01 -> 05:59:59 sáng ngày 01/01 năm sau)
-          const { startOfYear, endOfYear, startDateTime, endDateTime } = getYearProductionRange(year);
+          const { startOfYear, endOfYear, startDateTime, endDateTime } =
+            getYearProductionRange(year);
 
           const reportPapers = await productionReportRepository.getProductionReportPapers({
             startDateTime,

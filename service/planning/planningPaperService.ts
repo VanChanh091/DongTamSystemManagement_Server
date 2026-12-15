@@ -24,7 +24,7 @@ import {
   mapPlanningPaperRow,
   planningPaperColumns,
 } from "../../utils/mapping/planningPaperRowAndColumn";
-import { exportExcelResponse } from "../../utils/helper/excelExporter";
+import { exportExcelResponse } from "../../utils/helper/export/excelExporter";
 import { updateStatusPaper } from "../../utils/helper/modelHelper/manufactureHelper";
 import { PaperRequirements } from "../../models/planning/requirement/paperRequirements";
 import { CrudHelper } from "../../repository/helper/crud.helper.repository";
@@ -225,9 +225,7 @@ export const planningPaperService = {
           throw AppError.NotFound("planning not found", "PLANNING_NOT_FOUND");
         }
 
-        const hasOneLayer = plannings.some((p) =>
-          (p.Order?.flute ?? "").trim().startsWith("1"),
-        );
+        const hasOneLayer = plannings.some((p) => (p.Order?.flute ?? "").trim().startsWith("1"));
         if (hasOneLayer && !isRollPaperMachine(targetMachine)) {
           throw AppError.BadRequest(
             "Đơn 1 lớp chỉ được chạy ở Máy Quấn Cuồn",
@@ -271,8 +269,8 @@ export const planningPaperService = {
       extraValidator: (papers) => {
         for (const p of papers) {
           if (forceComplete) {
-            const qtyManufacture = p.Order.quantityManufacture ?? 0;
-            if (qtyManufacture !== 0) {
+            const runningPlan = p.runningPlan ?? 0;
+            if (runningPlan !== 0) {
               throw AppError.BadRequest(
                 `Đơn ${p.orderId} còn số lượng chưa sản xuất`,
                 "PLANNING_NOT_PRODUCED",

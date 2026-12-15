@@ -15,7 +15,7 @@ import { Inventory } from "../../models/warehouse/inventory/inventory";
 import { inventoryLogService } from "../inventory/inventoryLogService";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { syntheticRepository } from "../../repository/synthetic/syntheticRepository";
-import { exportExcelStreamResponse } from "../../utils/helper/excelExporter";
+import { exportExcelStreamResponse } from "../../utils/helper/export/excelExporter";
 import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
 import { mappingOrderRow, orderColumns } from "../../utils/mapping/orderRowAndColumn";
 

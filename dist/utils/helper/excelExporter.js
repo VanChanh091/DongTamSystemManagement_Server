@@ -43,7 +43,7 @@ const exportExcelResponse = async (res, { data, sheetName, fileName, columns, ro
     }
 };
 exports.exportExcelResponse = exportExcelResponse;
-const exportExcelStreamResponse = async (res, { baseQuery, model, sheetName, fileName, columns, rows, userName, includeDate = true }) => {
+const exportExcelStreamResponse = async (res, { baseQuery, model, data, sheetName, fileName, columns, rows, userName, includeDate = true }) => {
     try {
         const now = new Date();
         const dateStr = now.toISOString().split("T")[0];
@@ -72,19 +72,7 @@ const exportExcelStreamResponse = async (res, { baseQuery, model, sheetName, fil
         const limit = 500; // Mỗi lượt chỉ bốc tối đa 500 dòng lên RAM
         let hasMore = true;
         let globalIndex = 0;
-        // VÒNG LẶP STREAM DỮ LIỆU
-        while (hasMore) {
-            const chunkData = await model.findAll({
-                ...baseQuery,
-                limit: limit,
-                offset: (page - 1) * limit,
-            });
-            // console.log(`chunkData: ${JSON.stringify(chunkData[0])}`);
-            // Nếu không còn dữ liệu nữa thì dừng vòng lặp
-            if (!chunkData || chunkData.length === 0) {
-                hasMore = false;
-                break;
-            }
+        const commitChunk = (chunkData) => {
             chunkData.forEach((item) => {
                 const rowData = rows(item, globalIndex);
                 const excelRow = worksheet.addRow(rowData);
@@ -98,13 +86,35 @@ const exportExcelStreamResponse = async (res, { baseQuery, model, sheetName, fil
                 excelRow.commit();
                 globalIndex++;
             });
-            // console.log(`📡 Đã stream thành công cụm số ${page} (${chunkData.length} dòng)`);
-            page++;
+        };
+        if (Array.isArray(data)) {
+            for (let i = 0; i < data.length; i += limit) {
+                commitChunk(data.slice(i, i + limit));
+            }
+        }
+        else {
+            // VÒNG LẶP STREAM DỮ LIỆU
+            while (hasMore) {
+                const chunkData = await model.findAll({
+                    ...baseQuery,
+                    limit: limit,
+                    offset: (page - 1) * limit,
+                });
+                // console.log(`chunkData: ${JSON.stringify(chunkData[0])}`);
+                // Nếu không còn dữ liệu nữa thì dừng vòng lặp
+                if (!chunkData || chunkData.length === 0) {
+                    hasMore = false;
+                    break;
+                }
+                commitChunk(chunkData);
+                // console.log(`📡 Đã stream thành công cụm số ${page} (${chunkData.length} dòng)`);
+                page++;
+            }
         }
         // 4. ĐÓNG LUỒNG (COMMIT HOÀN TẤT FILE)
         worksheet.commit();
         await workbook.commit();
-        console.log(`✅ Toàn bộ file Excel đã được stream thành công! Tổng số dòng: ${globalIndex}, model: ${model.name}, user: ${userName}`);
+        console.log(`✅ Toàn bộ file Excel đã được stream thành công! Tổng số dòng: ${globalIndex}, model: ${model?.name ?? "customData"}, user: ${userName}`);
     }
     catch (error) {
         console.error("Stream Excel error:", error);

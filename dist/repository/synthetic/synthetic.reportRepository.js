@@ -41,7 +41,7 @@ exports.syntheticReportRepository = {
     },
     //====================================REVENUE MONTH======================================
     // gom nhóm theo ngày duyệt đơn hàng
-    getDailyApprovedOrders: async ({ startDate, endDate, userId, }) => {
+    getDailyApprovedOrders: async ({ startDate, endDate, userId, excludeCustomerIds, }) => {
         const dateExpr = (0, sequelize_1.fn)("DATE", (0, sequelize_1.col)("Order.dayApproved"));
         return (await order_1.Order.findAll({
             attributes: [
@@ -52,6 +52,9 @@ exports.syntheticReportRepository = {
                 dayApproved: { [sequelize_1.Op.between]: [startDate, endDate] },
                 status: { [sequelize_1.Op.in]: [...productionRevenueRule_1.PRODUCTION_ACTIVE_ORDER_STATUSES] },
                 ...(userId ? { userId } : {}),
+                ...(excludeCustomerIds?.length
+                    ? { customerId: { [sequelize_1.Op.notIn]: [...excludeCustomerIds] } }
+                    : {}),
             },
             group: [dateExpr],
             raw: true,

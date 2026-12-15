@@ -524,6 +524,7 @@ export const warehouseRepository = {
                 "vat",
                 "pricePaper",
                 "orderIdCustomer",
+                "isFSC",
               ],
               include: [
                 {

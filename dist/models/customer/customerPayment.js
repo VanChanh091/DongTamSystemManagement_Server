@@ -38,6 +38,12 @@ function initCustomerPaymentModel(sequelize) {
             defaultValue: false,
             comment: "false: KH mới (cần có cọc > 0đ), true: KH đã được duyệt công nợ",
         },
+        surplusBalance: {
+            type: sequelize_1.DataTypes.DOUBLE,
+            allowNull: false,
+            defaultValue: 0,
+            comment: "Số dư tiền thừa của khách hàng (tự động trừ vào PXK mới)",
+        },
         //FK
         customerId: { type: sequelize_1.DataTypes.STRING, allowNull: false },
     }, {

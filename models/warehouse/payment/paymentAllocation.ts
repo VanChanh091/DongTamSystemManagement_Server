@@ -1,6 +1,8 @@
 import { DataTypes, Model, Optional, Sequelize } from "sequelize";
 import { OutboundHistory } from "../outbound/outboundHistory";
 import { DebtDeductionRequest } from "../../debt/debtDeductionRequest";
+import { Customer } from "../../customer/customer";
+import { CustomerSurplus } from "../../customer/customerSurplus";
 
 export type PaymentMethodType = "IMPORT" | "MANUAL";
 
@@ -15,6 +17,7 @@ interface PaymentAllocationAttributes {
   outboundId: number;
   requestId?: number;
   customerId?: string;
+  surplusId?: number;
 
   createdAt?: Date;
   updatedAt?: Date;
@@ -27,6 +30,7 @@ export type PaymentAllocationCreationAttributes = Optional<
   | "outboundId"
   | "requestId"
   | "customerId"
+  | "surplusId"
   | "paymentMethod"
   | "allocatedAt"
   | "createdAt"
@@ -51,6 +55,10 @@ export class PaymentAllocation //Phiếu phân bổ thanh toán của khách hà
   declare debtDeduction?: DebtDeductionRequest[];
 
   declare customerId?: string;
+  declare Customer: Customer;
+
+  declare surplusId?: number;
+  declare surplus?: CustomerSurplus;
 
   declare readonly createdAt?: Date;
   declare readonly updatedAt?: Date;
@@ -73,14 +81,20 @@ export function initPaymentAllocationModel(sequelize: Sequelize): typeof Payment
       outboundId: { type: DataTypes.INTEGER, allowNull: false },
       requestId: { type: DataTypes.INTEGER },
       customerId: { type: DataTypes.STRING },
+      surplusId: { type: DataTypes.INTEGER },
     },
     {
       sequelize,
       tableName: "payment_allocations",
       timestamps: true,
       indexes: [
+        //FK
         { fields: ["outboundId"] },
         { fields: ["requestId"] },
+        { fields: ["customerId"] },
+        { fields: ["surplusId"] },
+
+        //indexes
         { fields: ["allocatedAt"] },
         { name: "idx_payment_alloc_outbound_allocated", fields: ["outboundId", "allocatedAt"] },
       ],
