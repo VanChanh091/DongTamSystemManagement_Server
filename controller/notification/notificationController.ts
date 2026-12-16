@@ -27,6 +27,20 @@ export const confirmRequestChanging = async (req: Request, res: Response, next: 
   }
 };
 
+export const confirmAllNotifications = async (req: Request, res: Response, next: NextFunction) => {
+  const { notificationIds } = req.body as { notificationIds?: unknown };
+
+  try {
+    const response = await notificationService.confirmAllNotifications({
+      notificationIds: Array.isArray(notificationIds) ? notificationIds : [],
+      userId: req.user.userId,
+    });
+    return res.status(200).json(response);
+  } catch (error) {
+    next(error);
+  }
+};
+
 //=========================ORDER============================
 export const requestChangeInfoOrder = async (req: Request, res: Response, next: NextFunction) => {
   const { receiverId } = req.query as { receiverId: string };

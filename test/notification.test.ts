@@ -28,7 +28,12 @@ jest.mock("../models/notification/notification", () => ({
   NotificationModel: { findOne: jest.fn(), findByPk: jest.fn(), create: jest.fn() },
 }));
 jest.mock("../models/notification/userNotifications", () => ({
-  UserNotifications: { create: jest.fn(), bulkCreate: jest.fn(), update: jest.fn() },
+  UserNotifications: {
+    create: jest.fn(),
+    bulkCreate: jest.fn(),
+    update: jest.fn(),
+    findAll: jest.fn(),
+  },
 }));
 jest.mock("../repository/notificationRepository", () => ({
   notificationRepository: {
@@ -103,6 +108,78 @@ describe("notificationService", () => {
     } as any);
     await notificationService.confirmRequestChanging({ notificationId: 3, userId: 3 });
     expect(updateNotif).toHaveBeenCalledWith(
+      {
+        payload: expect.objectContaining({
+          status: "confirmed",
+          requestType: RequestType.ORDER_CONFIRM,
+        }),
+      },
+      expect.anything(),
+    );
+  });
+
+  it("confirmAllNotifications validate input, bỏ qua planning pending, đánh dấu đã đọc và cập nhật payload", async () => {
+    await expect(
+      notificationService.confirmAllNotifications({ notificationIds: [], userId: 7 }),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      errorCode: "NOTIFICATION_IDS_REQUIRED",
+    });
+
+    const updatePendingPlanning = jest.fn();
+    const updateInspection = jest.fn();
+    const updateApprovedResponse = jest.fn();
+
+    jest.mocked(UserNotifications.findAll).mockResolvedValueOnce([
+      {
+        notification: {
+          notificationId: 10,
+          type: RequestType.ORDER_CHANGE_DATE,
+          payload: { status: "pending", action: "REQUEST" },
+          update: updatePendingPlanning,
+        },
+      },
+      {
+        notification: {
+          notificationId: 11,
+          type: RequestType.INSPECTION_REQUEST,
+          payload: { status: "pending" },
+          update: updateInspection,
+        },
+      },
+      {
+        notification: {
+          notificationId: 12,
+          type: RequestType.ORDER_CONFIRM,
+          payload: { status: "approved", action: "RESPONSE" },
+          update: updateApprovedResponse,
+        },
+      },
+    ] as any);
+
+    const res = await notificationService.confirmAllNotifications({
+      notificationIds: [10, 11, 12, 12],
+      userId: 7,
+    });
+
+    expect(res).toMatchObject({
+      confirmedNotificationIds: [11, 12],
+      confirmedCount: 2,
+    });
+    expect(UserNotifications.update).toHaveBeenCalledWith(
+      { isRead: true },
+      {
+        where: {
+          notificationId: expect.anything(),
+          receiverId: 7,
+          isRead: false,
+        },
+        transaction: expect.anything(),
+      },
+    );
+    expect(updatePendingPlanning).not.toHaveBeenCalled();
+    expect(updateInspection).not.toHaveBeenCalled();
+    expect(updateApprovedResponse).toHaveBeenCalledWith(
       {
         payload: expect.objectContaining({
           status: "confirmed",

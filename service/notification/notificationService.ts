@@ -1,4 +1,5 @@
 import { Request } from "express";
+import { Op } from "sequelize";
 import { User } from "../../models/user/user";
 import { AppError } from "../../utils/appError";
 import { getIO } from "../../utils/socket/socket";
@@ -84,6 +85,122 @@ export const notificationService = {
       });
     } catch (error) {
       console.error("Error in confirm request change info order:", error);
+      if (error instanceof AppError) throw error;
+      throw AppError.ServerError(error);
+    }
+  },
+
+  // Xác nhận nhanh hàng loạt thông báo cho user hiện tại
+  confirmAllNotifications: async ({
+    notificationIds,
+    userId,
+  }: {
+    notificationIds: unknown[];
+    userId: number;
+  }) => {
+    const normalizedIds = Array.from(
+      new Set(
+        notificationIds
+          .map((id) => Number(id))
+          .filter((id) => Number.isInteger(id) && id > 0),
+      ),
+    );
+
+    if (normalizedIds.length === 0) {
+      throw AppError.BadRequest(
+        "Danh sách thông báo cần xác nhận không hợp lệ",
+        "NOTIFICATION_IDS_REQUIRED",
+      );
+    }
+
+    try {
+      return await runInTransaction(async (transaction) => {
+        const userNotifs = await UserNotifications.findAll({
+          where: {
+            notificationId: { [Op.in]: normalizedIds },
+            receiverId: userId,
+            isRead: false,
+          },
+          include: [
+            {
+              model: NotificationModel,
+              as: "notification",
+              required: true,
+            },
+          ],
+          transaction,
+        });
+
+        // Lọc bỏ các thông báo yêu cầu duyệt kế hoạch đang chờ (bắt buộc duyệt Chấp nhận/Từ chối riêng)
+        const validNotifications = userNotifs
+          .map((item: any) => item.notification as NotificationModel | undefined)
+          .filter((notif): notif is NotificationModel => {
+            if (!notif) return false;
+            const payload = (notif.payload || {}) as Record<string, any>;
+            const status = String(payload.status || "").toLowerCase();
+            const isResponse = String(payload.action || "").toUpperCase() === RequestAction.RESPONSE;
+            const isPendingPlanningApproval =
+              (notif.type === RequestType.ORDER_CHANGE_DATE ||
+                notif.type === RequestType.ORDER_CANCEL) &&
+              status === "pending" &&
+              !isResponse;
+            return !isPendingPlanningApproval;
+          });
+
+        if (validNotifications.length === 0) {
+          return {
+            message: "Không có thông báo nào cần xác nhận nhanh",
+            confirmedNotificationIds: [] as number[],
+            confirmedCount: 0,
+          };
+        }
+
+        const confirmedNotificationIds = validNotifications.map((n) => n.notificationId);
+
+        await UserNotifications.update(
+          { isRead: true },
+          {
+            where: {
+              notificationId: { [Op.in]: confirmedNotificationIds },
+              receiverId: userId,
+              isRead: false,
+            },
+            transaction,
+          },
+        );
+
+        const nonInspectionNotifs = validNotifications.filter(
+          (n) =>
+            n.type !== RequestType.INSPECTION_REQUEST &&
+            n.type !== RequestType.INSPECTION_REMIND,
+        );
+
+        if (nonInspectionNotifs.length > 0) {
+          const typeConfirm = RequestType.ORDER_CONFIRM;
+          await Promise.all(
+            nonInspectionNotifs.map((notif) =>
+              notif.update(
+                {
+                  payload: {
+                    ...(notif.payload as Record<string, any>),
+                    status: "confirmed",
+                    requestType: typeConfirm,
+                  },
+                },
+                { transaction },
+              ),
+            ),
+          );
+        }
+
+        return {
+          message: `Đã xác nhận nhanh ${confirmedNotificationIds.length} thông báo`,
+          confirmedNotificationIds,
+          confirmedCount: confirmedNotificationIds.length,
+        };
+      });
+    } catch (error) {
+      console.error("Error in confirmAllNotifications:", error);
       if (error instanceof AppError) throw error;
       throw AppError.ServerError(error);
     }

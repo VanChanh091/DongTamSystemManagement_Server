@@ -5,6 +5,7 @@ import {
   requestChangeInfoOrder,
   handleRequestChanging,
   confirmRequestChanging,
+  confirmAllNotifications,
 } from "../../controller/notification/notificationController";
 import { authorizeAccess } from "../../middlewares/permissionMiddleware";
 import { authorizeSaleAccess } from "../userRouter/orderRoutes";
@@ -14,6 +15,7 @@ const router = Router();
 //=======================NOTIFICATION=======================
 router.get("/", authenticate, getMyNofitications);
 router.put("/", authenticate, confirmRequestChanging);
+router.put("/confirm-all", authenticate, confirmAllNotifications);
 
 //=======================EVENT=======================
 router.post("/order", authenticate, authorizeSaleAccess(), requestChangeInfoOrder);
