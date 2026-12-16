@@ -228,6 +228,17 @@ describe("orderService", () => {
       } as any),
     ).rejects.toMatchObject({ statusCode: 404 });
 
+    jest.mocked(Customer.findOne).mockResolvedValueOnce({
+      customerId: "KH1",
+      payment: { isAllowedToSell: false, reason: "Nợ quá hạn" },
+    } as any);
+    await expect(
+      orderService.createOrder({
+        user: { userId: 1 },
+        body: { orderData: { customerId: "KH1", productId: "SP1" } },
+      } as any),
+    ).rejects.toMatchObject({ statusCode: 403, errorCode: "CUSTOMER_NOT_ALLOWED_TO_SELL" });
+
     jest.mocked(Customer.findOne).mockResolvedValue({ customerId: "KH1" } as any);
     jest.mocked(Product.findOne).mockResolvedValue({ productId: "SP1" } as any);
     jest

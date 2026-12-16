@@ -19,6 +19,8 @@ interface CustomerAttributes {
   phone?: string | null;
   contactPerson?: string | null;
   rateCustomer?: string | null;
+  legalRepresentative?: string | null;
+  invoiceRate?: number | null;
 
   //FK
   userId?: number;
@@ -30,7 +32,15 @@ interface CustomerAttributes {
 //cho phép bỏ qua id khi tạo
 export type CustomerCreationAttributes = Optional<
   CustomerAttributes,
-  "distance" | "mst" | "phone" | "contactPerson" | "rateCustomer" | "createdAt" | "updatedAt"
+  | "distance"
+  | "mst"
+  | "phone"
+  | "contactPerson"
+  | "rateCustomer"
+  | "legalRepresentative"
+  | "invoiceRate"
+  | "createdAt"
+  | "updatedAt"
 >;
 
 //định nghĩa kiểu OOP
@@ -48,6 +58,8 @@ export class Customer
   declare phone?: string | null;
   declare contactPerson?: string | null;
   declare rateCustomer?: string | null;
+  declare legalRepresentative?: string | null;
+  declare invoiceRate?: number | null;
   declare customerSource: string;
   declare cskh: string;
   declare customerSeq: number;
@@ -80,6 +92,17 @@ export function initCustomerModel(sequelize: Sequelize): typeof Customer {
       phone: { type: DataTypes.STRING },
       contactPerson: { type: DataTypes.STRING },
       rateCustomer: { type: DataTypes.STRING },
+      legalRepresentative: {
+        type: DataTypes.STRING,
+        allowNull: true,
+        comment: "Tên người đại diện pháp luật",
+      },
+      invoiceRate: {
+        type: DataTypes.DOUBLE,
+        allowNull: true,
+        defaultValue: 0,
+        comment: "Tỷ lệ xuất hóa đơn (%)",
+      },
       customerSource: { type: DataTypes.STRING, allowNull: false },
       cskh: { type: DataTypes.STRING, allowNull: false },
       customerSeq: { type: DataTypes.INTEGER, allowNull: false },

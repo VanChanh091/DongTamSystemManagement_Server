@@ -47,12 +47,12 @@ export const validateAndNormalizePaymentConfig = (input: {
 
   switch (paymentType) {
     case "daily":
-      // Theo ngày: mặc định paymentTermDays = 0, closingDays = []
+      // Theo ngày: chốt hằng ngày (closingDays = []), cho phép cấu hình paymentTermDays >= 0
       return {
         debtLimit,
         paymentType,
         closingDays: [],
-        paymentTermDays: 0,
+        paymentTermDays,
       };
 
     case "weekly": {
@@ -112,6 +112,13 @@ export const validateAndNormalizePaymentConfig = (input: {
     }
   }
 };
+
+export const hasCreditPaymentConfig = (config: {
+  debtLimit: number;
+  paymentType: PaymentType;
+  paymentTermDays: number;
+}): boolean =>
+  config.debtLimit > 0 || config.paymentTermDays > 0 || config.paymentType !== "daily";
 
 /**
  * Kiểm tra cấu hình thanh toán hiện tại của KH cũ có hợp lệ để duyệt đơn hay không.

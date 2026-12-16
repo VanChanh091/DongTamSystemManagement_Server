@@ -25,6 +25,7 @@ import { User } from "../models/user/user";
 import { debtRepository } from "../repository/debt/debtRepository";
 import {
   getMinDepositRate,
+  hasCreditPaymentConfig,
   validateAndNormalizePaymentConfig,
 } from "../utils/helper/paymentConfigValidator";
 
@@ -227,8 +228,17 @@ export const customerService = {
   },
 
   createCustomer: async (data: any, currentUser?: { role?: string }) => {
-    const { prefix = "CUSTOM", payment, userId, ...customerData } = data;
+    const {
+      prefix = "CUSTOM",
+      payment,
+      userId,
+      isAllowedToSell: _ignoredAllowSell,
+      reason: _ignoredReason,
+      ...rawCustomerData
+    } = data;
     const isAdmin = currentUser?.role === "admin";
+    const extraCustomerFields = normalizeCustomerExtraFields(rawCustomerData);
+    const customerData = { ...rawCustomerData, ...extraCustomerFields };
 
     let initialPayment: Record<string, any> = {
       debtLimit: 0,
@@ -236,19 +246,12 @@ export const customerService = {
       closingDays: [],
       paymentTermDays: 0,
       hasCredit: false,
+      isAllowedToSell: true,
+      reason: null,
     };
 
     if (isAdmin && payment) {
-      const normalized = validateAndNormalizePaymentConfig({
-        debtLimit: payment.debtLimit,
-        paymentType: payment.paymentType || "daily",
-        closingDays: payment.closingDays,
-        paymentTermDays: payment.paymentTermDays,
-      });
-      initialPayment = {
-        ...normalized,
-        hasCredit: false,
-      };
+      initialPayment = buildAdminPaymentPayload(payment);
     }
 
     try {
@@ -313,8 +316,16 @@ export const customerService = {
     customerData: any,
     currentUser?: { role?: string },
   ) => {
-    const { payment, userId, ...restCustomerData } = customerData;
+    const {
+      payment,
+      userId,
+      isAllowedToSell: _ignoredAllowSell,
+      reason: _ignoredReason,
+      ...rawCustomerData
+    } = customerData;
     const isAdmin = currentUser?.role === "admin";
+    const extraCustomerFields = normalizeCustomerExtraFields(rawCustomerData);
+    const restCustomerData = { ...rawCustomerData, ...extraCustomerFields };
 
     try {
       return await runInTransaction(async (transaction) => {
@@ -328,20 +339,14 @@ export const customerService = {
 
         await customer.update({ userId, ...restCustomerData }, { transaction });
 
-        // Sale/Manager bị khóa sửa trực tiếp CustomerPayment; Admin sửa qua validate & giữ nguyên hasCredit hiện tại
+        // Sale/Manager bị khóa sửa trực tiếp CustomerPayment; Admin sửa qua validate & cập nhật hasCredit, isAllowedToSell, reason
         if (isAdmin && payment) {
-          const normalized = validateAndNormalizePaymentConfig({
-            debtLimit: payment.debtLimit,
-            paymentType: payment.paymentType || "daily",
-            closingDays: payment.closingDays,
-            paymentTermDays: payment.paymentTermDays,
-          });
-          const currentHasCredit = Boolean(customer.payment?.hasCredit);
+          const adminPaymentData = buildAdminPaymentPayload(payment, customer.payment);
 
           await updateChildTable({
             model: CustomerPayment,
             where: { customerId },
-            data: { customerId, ...normalized, hasCredit: currentHasCredit },
+            data: { customerId, ...adminPaymentData },
             transaction,
           });
         }
@@ -449,4 +454,64 @@ export const customerService = {
       throw AppError.ServerError(error);
     }
   },
+};
+
+const normalizeCustomerExtraFields = (data: Record<string, any>) => {
+  const result: { legalRepresentative?: string | null; invoiceRate?: number | null } = {};
+
+  if (data.legalRepresentative !== undefined) {
+    const trimmed = String(data.legalRepresentative ?? "").trim();
+    result.legalRepresentative = trimmed !== "" ? trimmed : null;
+  }
+
+  if (data.invoiceRate !== undefined && data.invoiceRate !== null && data.invoiceRate !== "") {
+    const rate = Number(data.invoiceRate);
+    if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+      throw AppError.BadRequest(
+        "Tỷ lệ xuất hóa đơn phải nằm trong khoảng 0 - 100%",
+        "INVALID_INVOICE_RATE",
+      );
+    }
+    result.invoiceRate = rate;
+  } else if (data.invoiceRate === null || data.invoiceRate === "") {
+    result.invoiceRate = 0;
+  }
+
+  return result;
+};
+
+const buildAdminPaymentPayload = (
+  payment: Record<string, any>,
+  existingPayment?: CustomerPayment | null,
+) => {
+  const normalized = validateAndNormalizePaymentConfig({
+    debtLimit: payment.debtLimit,
+    paymentType: payment.paymentType || "daily",
+    closingDays: payment.closingDays,
+    paymentTermDays: payment.paymentTermDays,
+  });
+
+  const hasCredit =
+    payment.hasCredit !== undefined
+      ? Boolean(payment.hasCredit)
+      : Boolean(existingPayment?.hasCredit) || hasCreditPaymentConfig(normalized);
+
+  const isAllowedToSell =
+    payment.isAllowedToSell !== undefined
+      ? Boolean(payment.isAllowedToSell)
+      : (existingPayment?.isAllowedToSell ?? true);
+
+  const reason =
+    payment.reason !== undefined
+      ? typeof payment.reason === "string" && payment.reason.trim() !== ""
+        ? payment.reason.trim()
+        : null
+      : (existingPayment?.reason ?? null);
+
+  return {
+    ...normalized,
+    hasCredit,
+    isAllowedToSell,
+    reason,
+  };
 };

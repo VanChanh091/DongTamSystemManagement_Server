@@ -13,6 +13,8 @@ interface CustomerPaymentAttributes {
   paymentTermDays: number;
   hasCredit: boolean;
   surplusBalance: number;
+  isAllowedToSell: boolean;
+  reason?: string | null;
 
   //FK
   customerId: string;
@@ -30,6 +32,8 @@ export type CustomerPaymentCreationAttributes = Optional<
   | "hasCredit"
   | "closingDays"
   | "surplusBalance"
+  | "isAllowedToSell"
+  | "reason"
   | "createdAt"
   | "updatedAt"
 >;
@@ -47,6 +51,8 @@ export class CustomerPayment
   declare paymentTermDays: number;
   declare hasCredit: boolean;
   declare surplusBalance: number;
+  declare isAllowedToSell: boolean;
+  declare reason?: string | null;
 
   //FK
   declare customerId: string;
@@ -93,6 +99,17 @@ export function initCustomerPaymentModel(sequelize: Sequelize): typeof CustomerP
         allowNull: false,
         defaultValue: 0,
         comment: "Số dư tiền thừa của khách hàng (tự động trừ vào PXK mới)",
+      },
+      isAllowedToSell: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: true,
+        comment: "true: Được phép bán, false: Không được phép bán",
+      },
+      reason: {
+        type: DataTypes.TEXT,
+        allowNull: true,
+        comment: "Lý do được phép / không được phép bán hoặc ghi chú công nợ",
       },
 
       //FK

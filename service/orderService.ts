@@ -299,7 +299,12 @@ export const orderService = {
         }
 
         const validation = await validateCustomerAndProduct(customerId, productId, transaction);
-        if (!validation.success) throw AppError.NotFound(validation.message);
+        if (!validation.success) {
+          if (validation.statusCode === 403) {
+            throw AppError.Forbidden(validation.message, validation.errorCode);
+          }
+          throw AppError.NotFound(validation.message);
+        }
 
         //create id + number auto increase
         const metrics = await calculateOrderMetrics(restOrderData, transaction);
@@ -404,7 +409,12 @@ export const orderService = {
           targetProductId,
           transaction,
         );
-        if (!validation.success) throw AppError.NotFound(validation.message);
+        if (!validation.success) {
+          if (validation.statusCode === 403) {
+            throw AppError.Forbidden(validation.message, validation.errorCode);
+          }
+          throw AppError.NotFound(validation.message);
+        }
 
         const mergedData = { ...order.toJSON(), ...restOrderData };
         const metrics = await calculateOrderMetrics(mergedData, transaction);

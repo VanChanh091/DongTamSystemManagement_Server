@@ -12,6 +12,7 @@ import {
   getManagerMaxPaymentTermDays,
   getMinDepositRate,
   isCustomerPaymentConfigValid,
+  validateAndNormalizePaymentConfig,
 } from "../utils/helper/paymentConfigValidator";
 import { jest, describe, it, expect, beforeEach, afterEach, afterAll } from "@jest/globals";
 
@@ -214,6 +215,20 @@ describe("paymentConfigValidator - cấu hình env & điều kiện thanh toán"
     expect(isCustomerPaymentConfigValid(undefined)).toBe(false);
     expect(isCustomerPaymentConfigValid(null as any)).toBe(false);
     expect(isCustomerPaymentConfigValid({ paymentType: "daily", paymentTermDays: 0 })).toBe(true);
+    expect(isCustomerPaymentConfigValid({ paymentType: "daily", paymentTermDays: 7 })).toBe(true);
+    expect(
+      validateAndNormalizePaymentConfig({
+        debtLimit: 50_000_000,
+        paymentType: "daily",
+        closingDays: [15],
+        paymentTermDays: 7,
+      }),
+    ).toEqual({
+      debtLimit: 50_000_000,
+      paymentType: "daily",
+      closingDays: [],
+      paymentTermDays: 7,
+    });
     expect(
       isCustomerPaymentConfigValid({
         paymentType: "weekly",

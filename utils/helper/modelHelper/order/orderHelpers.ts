@@ -2,6 +2,7 @@ import { Op, Transaction } from "sequelize";
 import { Order } from "../../../../models/order/order";
 import { Product } from "../../../../models/product/product";
 import { Customer } from "../../../../models/customer/customer";
+import { CustomerPayment } from "../../../../models/customer/customerPayment";
 import { orderRepository } from "../../../../repository/orderRepository";
 
 export const validateCustomerAndProduct = async (
@@ -9,14 +10,37 @@ export const validateCustomerAndProduct = async (
   productId: string,
   transaction?: Transaction,
 ) => {
-  const customer = await Customer.findOne({ where: { customerId }, transaction });
+  const customer = await Customer.findOne({
+    where: { customerId },
+    include: [
+      {
+        model: CustomerPayment,
+        as: "payment",
+        attributes: ["isAllowedToSell", "reason"],
+        required: false,
+      },
+    ],
+    transaction,
+  });
   if (!customer) {
-    return { success: false, message: "Customer not found" };
+    return { success: false, statusCode: 404 as const, message: "Customer not found" };
+  }
+
+  if (customer.payment?.isAllowedToSell === false) {
+    const reasonText = (customer.payment.reason ?? "").trim();
+    return {
+      success: false,
+      statusCode: 403 as const,
+      errorCode: "CUSTOMER_NOT_ALLOWED_TO_SELL",
+      message: reasonText
+        ? `Khách hàng đang bị tạm ngưng bán (${reasonText})`
+        : "Khách hàng này hiện không được phép bán hàng",
+    };
   }
 
   const product = await Product.findOne({ where: { productId }, transaction });
   if (!product) {
-    return { success: false, message: "Product not found" };
+    return { success: false, statusCode: 404 as const, message: "Product not found" };
   }
 
   return { success: true };
