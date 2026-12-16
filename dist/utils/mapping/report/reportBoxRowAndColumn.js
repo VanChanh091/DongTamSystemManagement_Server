@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.mapReportBoxRow = exports.reportBoxColumns = void 0;
 const dayjs_config_1 = require("../../../assets/configs/dayjs/dayjs.config");
 const labelFields_1 = require("../../../assets/labelFields");
-const orderHelpers_1 = require("../../helper/modelHelper/orderHelpers");
+const orderHelpers_1 = require("../../helper/modelHelper/order/orderHelpers");
 exports.reportBoxColumns = [
     { header: "STT", key: "index" },
     { header: "Mã Đơn Hàng", key: "orderId" },
@@ -80,7 +80,9 @@ const mapReportBoxRow = (item, index) => {
         dayStartProduction: currentBoxTime?.dayStart
             ? dayjs_config_1.dayjsUtc.tz(currentBoxTime.dayStart, dayjs_config_1.VN_TZ).format("DD/MM/YYYY")
             : "",
-        dayReported: item.dayReport ? dayjs_config_1.dayjsUtc.tz(item.dayReport, dayjs_config_1.VN_TZ).format("DD/MM/YYYY HH:mm") : "",
+        dayReported: item.dayReport
+            ? dayjs_config_1.dayjsUtc.tz(item.dayReport, dayjs_config_1.VN_TZ).format("DD/MM/YYYY HH:mm")
+            : "",
         // Thông số sản xuất
         structure: (0, orderHelpers_1.formatterStructureOrder)(planningBox),
         flute: order.flute,

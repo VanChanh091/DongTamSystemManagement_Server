@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.mappingOutboundDetailRow = exports.outboundDetailColumns = void 0;
-const exportPDF_1 = require("../helper/exportPDF");
+const exportPDF_1 = require("../helper/export/exportPDF");
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 exports.outboundDetailColumns = [
     { header: "STT", key: "index" },

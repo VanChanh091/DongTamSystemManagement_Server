@@ -62,10 +62,10 @@ const paymentConfigValidator_1 = require("../../utils/helper/paymentConfigValida
 const userNotifications_1 = require("../../models/notification/userNotifications");
 const inventoryRepository_1 = require("../../repository/warehouse/inventoryRepository");
 const meiliTransformer_1 = require("../../assets/configs/meilisearch/meiliTransformer");
-const orderHelpers_1 = require("../../utils/helper/modelHelper/orderHelpers");
+const orderHelpers_1 = require("../../utils/helper/modelHelper/order/orderHelpers");
 const telegramTemplates_1 = require("../../utils/telegram/telegramTemplates");
 const requestType_1 = require("../notification/requestType");
-const orderApprovalHelper_1 = require("../../utils/helper/modelHelper/orderApprovalHelper");
+const orderApprovalHelper_1 = require("../../utils/helper/modelHelper/order/orderApprovalHelper");
 exports.adminService = {
     //===============================ADMIN CRUD=====================================
     getAllItems: async ({ model, options }) => {
@@ -174,6 +174,14 @@ exports.adminService = {
                     ? debtRepository_1.debtRepository.getApprovedDepositsByOrderGroups(groupPrefixes)
                     : new Map(),
             ]);
+            const escalatedOrderIds = orders.filter((o) => o.isEscalated).map((o) => o.orderId);
+            const otpTtlMap = new Map();
+            if (escalatedOrderIds.length && typeof redis_connect_1.safeRedis.ttl === "function") {
+                const ttls = await Promise.all(escalatedOrderIds.map((id) => redis_connect_1.safeRedis.ttl(`order_otp_code:${id}`)));
+                escalatedOrderIds.forEach((id, idx) => {
+                    otpTtlMap.set(id, ttls[idx] ?? 0);
+                });
+            }
             const data = orders.map((order) => {
                 const prefix = (0, orderHelpers_1.extractOrderGroupPrefix)(order.orderId);
                 const groupInfo = groupTotalsMap.get(prefix);
@@ -195,6 +203,7 @@ exports.adminService = {
                     approvedDeposit: depositMap.get(prefix) ?? 0,
                     minDepositRate,
                     hasOverdueDebt: overdueCustomerSet.has(order.customerId),
+                    otpRemainingSeconds: order.isEscalated ? (otpTtlMap.get(order.orderId) ?? 0) : 0,
                 };
             });
             return { message: "get all order have status:pending", data };

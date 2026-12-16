@@ -17,10 +17,11 @@ const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const inventory_1 = require("../../models/warehouse/inventory/inventory");
+const planningPaper_1 = require("../../models/planning/planningPaper");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const inventoryRepository_1 = require("../../repository/warehouse/inventoryRepository");
 const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
-const excelExporter_1 = require("../../utils/helper/excelExporter");
+const excelExporter_1 = require("../../utils/helper/export/excelExporter");
 const inventoryTransfers_1 = require("../../models/warehouse/inventory/inventoryTransfers");
 const liquidationInventory_1 = require("../../models/warehouse/inventory/liquidationInventory");
 const inventoryRowAndColumn_1 = require("../../utils/mapping/warehouse/inventoryRowAndColumn");
@@ -197,12 +198,46 @@ exports.inventoryService = {
                         valueInventory: addedValue,
                     }, { transaction });
                 }
-                //trừ số lượng đã chuyển giao khỏi quantityManufacture của đơn hàng
-                const newQtyManufacture = Math.max(0, order.quantityManufacture - qtyTransfer);
-                let newStatus = order.status;
-                if (newQtyManufacture == 0)
-                    newStatus = "planning";
-                await order.update({ quantityManufacture: newQtyManufacture, status: newStatus }, { transaction });
+                // Tìm các planningPaper đang ở trạng thái planning hoặc producing để trừ runningPlan
+                const planningPapers = await planningPaper_1.PlanningPaper.findAll({
+                    where: {
+                        orderId: targetOrderId,
+                        status: { [sequelize_1.Op.in]: ["planning", "producing"] },
+                    },
+                    order: [["planningId", "ASC"]],
+                    transaction,
+                    lock: transaction.LOCK.UPDATE,
+                });
+                const statusPriority = { planning: 0, producing: 1 };
+                planningPapers.sort((a, b) => {
+                    const priorityDiff = (statusPriority[a.status] ?? 99) - (statusPriority[b.status] ?? 99);
+                    if (priorityDiff !== 0)
+                        return priorityDiff;
+                    return a.planningId - b.planningId;
+                });
+                let remainingTransfer = qtyTransfer;
+                const updatedPlannings = [];
+                for (const planning of planningPapers) {
+                    if (remainingTransfer <= 0)
+                        break;
+                    const currentRunningPlan = Math.max(0, planning.runningPlan || 0);
+                    if (currentRunningPlan === 0)
+                        continue;
+                    const deductedQty = Math.min(currentRunningPlan, remainingTransfer);
+                    const newRunningPlan = Math.max(0, currentRunningPlan - deductedQty);
+                    const newTotalPrice = unitPrice * newRunningPlan;
+                    await planning.update({
+                        runningPlan: newRunningPlan,
+                        totalPrice: newTotalPrice,
+                    }, { transaction });
+                    remainingTransfer -= deductedQty;
+                    updatedPlannings.push({
+                        planningId: planning.planningId,
+                        status: planning.status,
+                        runningPlan: newRunningPlan,
+                        totalPrice: newTotalPrice,
+                    });
+                }
                 // Lấy tên người dùng để ghi log
                 const userName = await user_1.User.findOne({ where: { userId: req.user.userId }, transaction });
                 // Ghi log chuyển kho
@@ -267,8 +302,7 @@ exports.inventoryService = {
                 }
                 return {
                     message: "Transfer quantity successfully",
-                    remainingQtyManufacture: newQtyManufacture,
-                    status: newStatus,
+                    updatedPlannings,
                 };
             });
         }

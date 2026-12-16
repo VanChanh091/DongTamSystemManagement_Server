@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.notificationService = void 0;
+const sequelize_1 = require("sequelize");
 const user_1 = require("../../models/user/user");
 const appError_1 = require("../../utils/appError");
 const socket_1 = require("../../utils/socket/socket");
@@ -65,6 +66,88 @@ exports.notificationService = {
         }
         catch (error) {
             console.error("Error in confirm request change info order:", error);
+            if (error instanceof appError_1.AppError)
+                throw error;
+            throw appError_1.AppError.ServerError(error);
+        }
+    },
+    // Xác nhận nhanh hàng loạt thông báo cho user hiện tại
+    confirmAllNotifications: async ({ notificationIds, userId, }) => {
+        const normalizedIds = Array.from(new Set(notificationIds
+            .map((id) => Number(id))
+            .filter((id) => Number.isInteger(id) && id > 0)));
+        if (normalizedIds.length === 0) {
+            throw appError_1.AppError.BadRequest("Danh sách thông báo cần xác nhận không hợp lệ", "NOTIFICATION_IDS_REQUIRED");
+        }
+        try {
+            return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
+                const userNotifs = await userNotifications_1.UserNotifications.findAll({
+                    where: {
+                        notificationId: { [sequelize_1.Op.in]: normalizedIds },
+                        receiverId: userId,
+                        isRead: false,
+                    },
+                    include: [
+                        {
+                            model: notification_1.NotificationModel,
+                            as: "notification",
+                            required: true,
+                        },
+                    ],
+                    transaction,
+                });
+                // Lọc bỏ các thông báo yêu cầu duyệt kế hoạch đang chờ (bắt buộc duyệt Chấp nhận/Từ chối riêng)
+                const validNotifications = userNotifs
+                    .map((item) => item.notification)
+                    .filter((notif) => {
+                    if (!notif)
+                        return false;
+                    const payload = (notif.payload || {});
+                    const status = String(payload.status || "").toLowerCase();
+                    const isResponse = String(payload.action || "").toUpperCase() === requestType_1.RequestAction.RESPONSE;
+                    const isPendingPlanningApproval = (notif.type === requestType_1.RequestType.ORDER_CHANGE_DATE ||
+                        notif.type === requestType_1.RequestType.ORDER_CANCEL) &&
+                        status === "pending" &&
+                        !isResponse;
+                    return !isPendingPlanningApproval;
+                });
+                if (validNotifications.length === 0) {
+                    return {
+                        message: "Không có thông báo nào cần xác nhận nhanh",
+                        confirmedNotificationIds: [],
+                        confirmedCount: 0,
+                    };
+                }
+                const confirmedNotificationIds = validNotifications.map((n) => n.notificationId);
+                await userNotifications_1.UserNotifications.update({ isRead: true }, {
+                    where: {
+                        notificationId: { [sequelize_1.Op.in]: confirmedNotificationIds },
+                        receiverId: userId,
+                        isRead: false,
+                    },
+                    transaction,
+                });
+                const nonInspectionNotifs = validNotifications.filter((n) => n.type !== requestType_1.RequestType.INSPECTION_REQUEST &&
+                    n.type !== requestType_1.RequestType.INSPECTION_REMIND);
+                if (nonInspectionNotifs.length > 0) {
+                    const typeConfirm = requestType_1.RequestType.ORDER_CONFIRM;
+                    await Promise.all(nonInspectionNotifs.map((notif) => notif.update({
+                        payload: {
+                            ...notif.payload,
+                            status: "confirmed",
+                            requestType: typeConfirm,
+                        },
+                    }, { transaction })));
+                }
+                return {
+                    message: `Đã xác nhận nhanh ${confirmedNotificationIds.length} thông báo`,
+                    confirmedNotificationIds,
+                    confirmedCount: confirmedNotificationIds.length,
+                };
+            });
+        }
+        catch (error) {
+            console.error("Error in confirmAllNotifications:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
             throw appError_1.AppError.ServerError(error);

@@ -61,6 +61,7 @@ const customerCreditRequest_1 = require("./debt/customerCreditRequest");
 const inventory_wip_sheets_1 = require("./warehouse/inventory/inventory_wip_sheets");
 const actionPlanTarget_1 = require("./admin/actionPlan/actionPlanTarget");
 const actionPlanDebtSnapshot_1 = require("./admin/actionPlan/actionPlanDebtSnapshot");
+const customerSurplus_1 = require("./customer/customerSurplus");
 //admin
 const MachinePaper = (0, machinePaper_1.initMachinePaperModel)(database_connect_1.sequelize);
 const MachineBox = (0, machineBox_1.initMachineBoxModel)(database_connect_1.sequelize);
@@ -84,6 +85,7 @@ const Product = (0, product_1.initProductModel)(database_connect_1.sequelize);
 //customer
 const Customer = (0, customer_1.initCustomerModel)(database_connect_1.sequelize);
 const CustomerPayment = (0, customerPayment_1.initCustomerPaymentModel)(database_connect_1.sequelize);
+const CustomerSurplus = (0, customerSurplus_1.initCustomerSurplusModel)(database_connect_1.sequelize);
 //order
 const Order = (0, order_1.initOrderModel)(database_connect_1.sequelize);
 const OrderImage = (0, orderImage_1.initOrderImageModel)(database_connect_1.sequelize);
@@ -215,6 +217,7 @@ const models = {
     //debt
     DebtDeductionRequest,
     CustomerCreditRequest,
+    CustomerSurplus,
     //action plan
     ActionPlanTarget,
     ActionPlanDebtSnapshot,

@@ -17,9 +17,10 @@ const inventory_1 = require("../../models/warehouse/inventory/inventory");
 const inventoryLogService_1 = require("../inventory/inventoryLogService");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const syntheticRepository_1 = require("../../repository/synthetic/syntheticRepository");
-const excelExporter_1 = require("../../utils/helper/excelExporter");
+const excelExporter_1 = require("../../utils/helper/export/excelExporter");
 const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
 const orderRowAndColumn_1 = require("../../utils/mapping/orderRowAndColumn");
+const surplusHelper_1 = require("../../utils/helper/modelHelper/surplusHelper");
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { order } = cacheKey_1.CacheKey.synthetic;
 exports.syntheticOrderService = {
@@ -246,6 +247,11 @@ exports.syntheticOrderService = {
                     }
                 }
                 await order_1.Order.update({ status: "completed" }, { where: { orderId: { [sequelize_1.Op.in]: distinctOrderIds } }, transaction });
+                await (0, surplusHelper_1.releaseOrderDepositSurplusForGroups)({
+                    orderIds: distinctOrderIds,
+                    force: false,
+                    transaction,
+                });
                 if (distinctPaperIds.length > 0) {
                     await planningPaper_1.PlanningPaper.update({
                         status: "complete",

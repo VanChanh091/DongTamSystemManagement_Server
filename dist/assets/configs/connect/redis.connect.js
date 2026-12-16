@@ -185,6 +185,18 @@ exports.safeRedis = {
             return 0;
         }
     },
+    async ttl(key) {
+        if (!(0, exports.isRedisCacheReady)())
+            return 0;
+        try {
+            const remaining = await redisCache.ttl(key);
+            return remaining > 0 ? remaining : 0;
+        }
+        catch (err) {
+            logSafeRedisWarning(`TTL ${key}`, err);
+            return 0;
+        }
+    },
 };
 /**
  * Wrapper cho các thao tác OTP bắt buộc cần Redis:

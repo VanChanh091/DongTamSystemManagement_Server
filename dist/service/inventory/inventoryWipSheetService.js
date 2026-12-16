@@ -15,11 +15,17 @@ const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.
 const sequelize_1 = require("sequelize");
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 const inboundHistory_1 = require("../../models/warehouse/inboundHistory");
-const excelExporter_1 = require("../../utils/helper/excelExporter");
+const excelExporter_1 = require("../../utils/helper/export/excelExporter");
 const invWipSheetsRowAndColumn_1 = require("../../utils/mapping/warehouse/invWipSheetsRowAndColumn");
 dotenv_1.default.config();
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { inventory_wip } = cacheKey_1.CacheKey.warehouse;
+const parseInVnTz = (value) => {
+    if (typeof value === "string" && !/(Z|[+-]\d{2}:?\d{2})$/i.test(value.trim())) {
+        return dayjs_config_1.dayjsUtc.tz(value, dayjs_config_1.VN_TZ);
+    }
+    return (0, dayjs_config_1.dayjsUtc)(value).tz(dayjs_config_1.VN_TZ);
+};
 exports.invWipSheetService = {
     getAllInventoryWipSheets: async ({ page, pageSize }) => {
         const cacheKey = inventory_wip.page(page);
@@ -113,7 +119,7 @@ exports.invWipSheetService = {
             throw appError_1.AppError.ServerError(error);
         }
     },
-    exportInventoryWipSheets: async ({ res, userName, targetDate, }) => {
+    exportInventoryWipSheets: async ({ res, userName, targetDate, isLegacyToDate = false, }) => {
         try {
             const hasTargetDate = targetDate !== undefined && targetDate !== null && targetDate !== "";
             if (hasTargetDate && !(0, dayjs_config_1.dayjsUtc)(targetDate).isValid()) {
@@ -121,7 +127,7 @@ exports.invWipSheetService = {
             }
             let parsedDate;
             try {
-                parsedDate = hasTargetDate ? dayjs_config_1.dayjsUtc.tz(targetDate, dayjs_config_1.VN_TZ) : (0, dayjs_config_1.dayjsUtc)().tz(dayjs_config_1.VN_TZ);
+                parsedDate = hasTargetDate ? parseInVnTz(targetDate) : (0, dayjs_config_1.dayjsUtc)().tz(dayjs_config_1.VN_TZ);
             }
             catch {
                 throw appError_1.AppError.BadRequest("Ngày xuất dữ liệu không hợp lệ", "INVALID_TARGET_DATE");
@@ -129,16 +135,20 @@ exports.invWipSheetService = {
             if (!parsedDate.isValid()) {
                 throw appError_1.AppError.BadRequest("Ngày xuất dữ liệu không hợp lệ", "INVALID_TARGET_DATE");
             }
-            const targetDay = parsedDate.startOf("day");
-            const nextDayTimestamp = targetDay.add(1, "day").toDate();
-            const targetDateStr = targetDay.format("YYYY-MM-DD");
+            // Bản app cũ chỉ chọn ngày (toDate, không có giờ) -> fallback về 07:00 sáng theo VN_TZ
+            const cutoffMoment = isLegacyToDate
+                ? parsedDate.hour(7).minute(0).second(0).millisecond(0)
+                : parsedDate.millisecond(0);
+            const cutoffTimestamp = cutoffMoment.toDate();
+            const cutoffMs = cutoffMoment.valueOf();
+            const targetDateStr = cutoffMoment.format("YYYY-MM-DD");
             const whereCondition = {
-                createdAt: { [sequelize_1.Op.lt]: nextDayTimestamp },
+                createdAt: { [sequelize_1.Op.lte]: cutoffTimestamp },
                 [sequelize_1.Op.or]: [
                     { status: "in_wip" },
                     {
                         status: "completed",
-                        inboundedAt: { [sequelize_1.Op.gte]: nextDayTimestamp },
+                        inboundedAt: { [sequelize_1.Op.gt]: cutoffTimestamp },
                     },
                 ],
             };
@@ -154,30 +164,34 @@ exports.invWipSheetService = {
             const planningIds = Array.from(new Set(wipSheets.map((item) => item.planningId).filter((id) => id != null)));
             const inboundByPlanning = new Map();
             if (planningIds.length > 0) {
-                const inboundAggs = (await inboundHistory_1.InboundHistory.findAll({
-                    attributes: ["planningId", "dateInbound", [(0, sequelize_1.fn)("SUM", (0, sequelize_1.col)("qtyInbound")), "totalInbound"]],
+                const inboundRecords = (await inboundHistory_1.InboundHistory.findAll({
+                    attributes: ["planningId", "dateInbound", "createdAt", "qtyInbound"],
                     where: {
                         planningId: { [sequelize_1.Op.in]: planningIds },
                     },
-                    group: ["planningId", "dateInbound"],
                     raw: true,
                 }));
-                for (const row of inboundAggs) {
+                for (const row of inboundRecords) {
                     if (row.planningId == null || !row.dateInbound)
                         continue;
-                    const dateStr = dayjs_config_1.dayjsUtc.tz(row.dateInbound, dayjs_config_1.VN_TZ).format("YYYY-MM-DD");
-                    const totalInbound = Number(row.totalInbound || 0);
+                    const dateStr = parseInVnTz(row.dateInbound).format("YYYY-MM-DD");
+                    const createdAtMs = row.createdAt ? parseInVnTz(row.createdAt).valueOf() : null;
+                    const qtyInbound = Number(row.qtyInbound || 0);
                     const list = inboundByPlanning.get(row.planningId) ?? [];
-                    list.push({ dateStr, totalInbound });
+                    list.push({ dateStr, createdAtMs, qtyInbound });
                     inboundByPlanning.set(row.planningId, list);
                 }
             }
             const exportData = wipSheets
                 .map((rawItem) => {
                 const item = typeof rawItem?.get === "function" ? rawItem.get({ plain: true }) : rawItem;
-                const createdDateStr = dayjs_config_1.dayjsUtc.tz(item.createdAt, dayjs_config_1.VN_TZ).format("YYYY-MM-DD");
+                const createdDateStr = parseInVnTz(item.createdAt).format("YYYY-MM-DD");
+                const itemCreatedAtMs = parseInVnTz(item.createdAt).valueOf();
                 const inboundedDateStr = item.inboundedAt
-                    ? dayjs_config_1.dayjsUtc.tz(item.inboundedAt, dayjs_config_1.VN_TZ).format("YYYY-MM-DD")
+                    ? parseInVnTz(item.inboundedAt).format("YYYY-MM-DD")
+                    : null;
+                const itemInboundedAtMs = item.inboundedAt
+                    ? parseInVnTz(item.inboundedAt).valueOf()
                     : null;
                 const planningInbounds = inboundByPlanning.get(item.planningId) ?? [];
                 let inboundedBeforeTarget = 0;
@@ -185,11 +199,27 @@ exports.invWipSheetService = {
                 for (const entry of planningInbounds) {
                     if (entry.dateStr < createdDateStr)
                         continue;
-                    if (entry.dateStr <= targetDateStr) {
-                        inboundedBeforeTarget += entry.totalInbound;
+                    if (entry.dateStr === createdDateStr &&
+                        entry.createdAtMs !== null &&
+                        entry.createdAtMs < itemCreatedAtMs) {
+                        continue;
                     }
-                    else if (!inboundedDateStr || entry.dateStr <= inboundedDateStr) {
-                        inboundedAfterTarget += entry.totalInbound;
+                    const isBeforeOrAtCutoff = entry.dateStr < targetDateStr ||
+                        (entry.dateStr === targetDateStr &&
+                            (entry.createdAtMs === null || entry.createdAtMs <= cutoffMs));
+                    if (isBeforeOrAtCutoff) {
+                        inboundedBeforeTarget += entry.qtyInbound;
+                    }
+                    else {
+                        const isWithinBatchEnd = !inboundedDateStr ||
+                            entry.dateStr < inboundedDateStr ||
+                            (entry.dateStr === inboundedDateStr &&
+                                (entry.createdAtMs === null ||
+                                    itemInboundedAtMs === null ||
+                                    entry.createdAtMs <= itemInboundedAtMs));
+                        if (isWithinBatchEnd) {
+                            inboundedAfterTarget += entry.qtyInbound;
+                        }
                     }
                 }
                 const qtyRemainingAtTarget = item.status === "completed"

@@ -44,6 +44,17 @@ function initCustomerPaymentModel(sequelize) {
             defaultValue: 0,
             comment: "Số dư tiền thừa của khách hàng (tự động trừ vào PXK mới)",
         },
+        isAllowedToSell: {
+            type: sequelize_1.DataTypes.BOOLEAN,
+            allowNull: false,
+            defaultValue: true,
+            comment: "true: Được phép bán, false: Không được phép bán",
+        },
+        reason: {
+            type: sequelize_1.DataTypes.TEXT,
+            allowNull: true,
+            comment: "Lý do được phép / không được phép bán hoặc ghi chú công nợ",
+        },
         //FK
         customerId: { type: sequelize_1.DataTypes.STRING, allowNull: false },
     }, {

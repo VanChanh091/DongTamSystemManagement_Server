@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.mappingDeliveryRow = exports.deliveryColumns = void 0;
-const orderHelpers_1 = require("../helper/modelHelper/orderHelpers");
+const orderHelpers_1 = require("../helper/modelHelper/order/orderHelpers");
 exports.deliveryColumns = [
     //order
     { key: "orderId", header: "Mã Đơn Hàng" },

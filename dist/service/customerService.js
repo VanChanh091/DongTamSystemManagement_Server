@@ -19,11 +19,11 @@ const cacheManager_1 = require("../utils/helper/cache/cacheManager");
 const customerPayment_1 = require("../models/customer/customerPayment");
 const transactionHelper_1 = require("../utils/helper/transactionHelper");
 const customerRepository_1 = require("../repository/customerRepository");
-const excelExporter_1 = require("../utils/helper/excelExporter");
+const excelExporter_1 = require("../utils/helper/export/excelExporter");
 const meilisearch_connect_1 = require("../assets/configs/connect/meilisearch.connect");
 const meiliTransformer_1 = require("../assets/configs/meilisearch/meiliTransformer");
 const customerRowAndColumn_1 = require("../utils/mapping/customerRowAndColumn");
-const orderHelpers_1 = require("../utils/helper/modelHelper/orderHelpers");
+const orderHelpers_1 = require("../utils/helper/modelHelper/order/orderHelpers");
 const user_1 = require("../models/user/user");
 const debtRepository_1 = require("../repository/debt/debtRepository");
 const paymentConfigValidator_1 = require("../utils/helper/paymentConfigValidator");
@@ -187,26 +187,21 @@ exports.customerService = {
         }
     },
     createCustomer: async (data, currentUser) => {
-        const { prefix = "CUSTOM", payment, userId, ...customerData } = data;
+        const { prefix = "CUSTOM", payment, userId, isAllowedToSell: _ignoredAllowSell, reason: _ignoredReason, ...rawCustomerData } = data;
         const isAdmin = currentUser?.role === "admin";
+        const extraCustomerFields = normalizeCustomerExtraFields(rawCustomerData);
+        const customerData = { ...rawCustomerData, ...extraCustomerFields };
         let initialPayment = {
             debtLimit: 0,
             paymentType: "daily",
             closingDays: [],
             paymentTermDays: 0,
             hasCredit: false,
+            isAllowedToSell: true,
+            reason: null,
         };
         if (isAdmin && payment) {
-            const normalized = (0, paymentConfigValidator_1.validateAndNormalizePaymentConfig)({
-                debtLimit: payment.debtLimit,
-                paymentType: payment.paymentType || "daily",
-                closingDays: payment.closingDays,
-                paymentTermDays: payment.paymentTermDays,
-            });
-            initialPayment = {
-                ...normalized,
-                hasCredit: false,
-            };
+            initialPayment = buildAdminPaymentPayload(payment);
         }
         try {
             return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
@@ -246,8 +241,10 @@ exports.customerService = {
         }
     },
     updateCustomer: async (customerId, customerData, currentUser) => {
-        const { payment, userId, ...restCustomerData } = customerData;
+        const { payment, userId, isAllowedToSell: _ignoredAllowSell, reason: _ignoredReason, ...rawCustomerData } = customerData;
         const isAdmin = currentUser?.role === "admin";
+        const extraCustomerFields = normalizeCustomerExtraFields(rawCustomerData);
+        const restCustomerData = { ...rawCustomerData, ...extraCustomerFields };
         try {
             return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
                 const customer = await customerRepository_1.customerRepository.findCustomerByPk({
@@ -258,19 +255,13 @@ exports.customerService = {
                     throw appError_1.AppError.NotFound("Customer not found", "CUSTOMER_NOT_FOUND");
                 }
                 await customer.update({ userId, ...restCustomerData }, { transaction });
-                // Sale/Manager bị khóa sửa trực tiếp CustomerPayment; Admin sửa qua validate & giữ nguyên hasCredit hiện tại
+                // Sale/Manager bị khóa sửa trực tiếp CustomerPayment; Admin sửa qua validate & cập nhật hasCredit, isAllowedToSell, reason
                 if (isAdmin && payment) {
-                    const normalized = (0, paymentConfigValidator_1.validateAndNormalizePaymentConfig)({
-                        debtLimit: payment.debtLimit,
-                        paymentType: payment.paymentType || "daily",
-                        closingDays: payment.closingDays,
-                        paymentTermDays: payment.paymentTermDays,
-                    });
-                    const currentHasCredit = Boolean(customer.payment?.hasCredit);
+                    const adminPaymentData = buildAdminPaymentPayload(payment, customer.payment);
                     await (0, orderHelpers_1.updateChildTable)({
                         model: customerPayment_1.CustomerPayment,
                         where: { customerId },
-                        data: { customerId, ...normalized, hasCredit: currentHasCredit },
+                        data: { customerId, ...adminPaymentData },
                         transaction,
                     });
                 }
@@ -369,5 +360,48 @@ exports.customerService = {
             throw appError_1.AppError.ServerError(error);
         }
     },
+};
+const normalizeCustomerExtraFields = (data) => {
+    const result = {};
+    if (data.legalRepresentative !== undefined) {
+        const trimmed = String(data.legalRepresentative ?? "").trim();
+        result.legalRepresentative = trimmed !== "" ? trimmed : null;
+    }
+    if (data.invoiceRate !== undefined && data.invoiceRate !== null && data.invoiceRate !== "") {
+        const rate = Number(data.invoiceRate);
+        if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+            throw appError_1.AppError.BadRequest("Tỷ lệ xuất hóa đơn phải nằm trong khoảng 0 - 100%", "INVALID_INVOICE_RATE");
+        }
+        result.invoiceRate = rate;
+    }
+    else if (data.invoiceRate === null || data.invoiceRate === "") {
+        result.invoiceRate = 0;
+    }
+    return result;
+};
+const buildAdminPaymentPayload = (payment, existingPayment) => {
+    const normalized = (0, paymentConfigValidator_1.validateAndNormalizePaymentConfig)({
+        debtLimit: payment.debtLimit,
+        paymentType: payment.paymentType || "daily",
+        closingDays: payment.closingDays,
+        paymentTermDays: payment.paymentTermDays,
+    });
+    const hasCredit = payment.hasCredit !== undefined
+        ? Boolean(payment.hasCredit)
+        : Boolean(existingPayment?.hasCredit) || (0, paymentConfigValidator_1.hasCreditPaymentConfig)(normalized);
+    const isAllowedToSell = payment.isAllowedToSell !== undefined
+        ? Boolean(payment.isAllowedToSell)
+        : (existingPayment?.isAllowedToSell ?? true);
+    const reason = payment.reason !== undefined
+        ? typeof payment.reason === "string" && payment.reason.trim() !== ""
+            ? payment.reason.trim()
+            : null
+        : (existingPayment?.reason ?? null);
+    return {
+        ...normalized,
+        hasCredit,
+        isAllowedToSell,
+        reason,
+    };
 };
 //# sourceMappingURL=customerService.js.map

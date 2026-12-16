@@ -9,30 +9,39 @@ class CustomerSurplus extends sequelize_1.Model {
 exports.CustomerSurplus = CustomerSurplus;
 function initCustomerSurplusModel(sequelize) {
     CustomerSurplus.init({
-        customerId: {
-            type: sequelize_1.DataTypes.STRING(14),
+        surplusId: {
+            type: sequelize_1.DataTypes.INTEGER,
             allowNull: false,
+            autoIncrement: true,
             primaryKey: true,
         },
-        customerName: { type: sequelize_1.DataTypes.STRING, allowNull: false },
-        companyName: { type: sequelize_1.DataTypes.STRING, allowNull: false },
-        companyAddress: { type: sequelize_1.DataTypes.STRING, allowNull: false },
-        shippingAddress: { type: sequelize_1.DataTypes.STRING, allowNull: false },
-        distance: { type: sequelize_1.DataTypes.DOUBLE },
-        mst: { type: sequelize_1.DataTypes.STRING },
-        phone: { type: sequelize_1.DataTypes.STRING },
-        contactPerson: { type: sequelize_1.DataTypes.STRING },
-        rateCustomer: { type: sequelize_1.DataTypes.STRING },
-        customerSource: { type: sequelize_1.DataTypes.STRING, allowNull: false },
-        cskh: { type: sequelize_1.DataTypes.STRING, allowNull: false },
-        customerSeq: { type: sequelize_1.DataTypes.INTEGER, allowNull: false },
+        sourceType: {
+            type: sequelize_1.DataTypes.ENUM("DEBT_DEDUCTION", "ORDER_DEPOSIT", "DIRECT_PAYMENT", "EXCEL_IMPORT"),
+            allowNull: false,
+        },
+        orderGroupCode: { type: sequelize_1.DataTypes.STRING, allowNull: true },
+        paymentMethod: { type: sequelize_1.DataTypes.STRING, allowNull: false, defaultValue: "MANUAL" },
+        initialAmount: { type: sequelize_1.DataTypes.DOUBLE, allowNull: false },
+        usedAmount: { type: sequelize_1.DataTypes.DOUBLE, allowNull: false, defaultValue: 0 },
+        remainingAmount: { type: sequelize_1.DataTypes.DOUBLE, allowNull: false },
+        status: {
+            type: sequelize_1.DataTypes.ENUM("available", "exhausted"),
+            allowNull: false,
+            defaultValue: "available",
+        },
+        note: { type: sequelize_1.DataTypes.STRING(255), allowNull: true },
         //FK
-        userId: { type: sequelize_1.DataTypes.INTEGER, allowNull: false },
+        customerId: { type: sequelize_1.DataTypes.STRING, allowNull: false },
+        requestId: { type: sequelize_1.DataTypes.INTEGER, allowNull: true },
     }, {
         sequelize,
         tableName: "customer_surpluses",
         timestamps: true,
-        indexes: [],
+        indexes: [
+            { fields: ["customerId", "status"] },
+            { fields: ["requestId"] },
+            { fields: ["orderGroupCode"] },
+        ],
     });
     return CustomerSurplus;
 }

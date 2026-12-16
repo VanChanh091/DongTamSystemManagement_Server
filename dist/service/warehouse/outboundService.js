@@ -14,7 +14,7 @@ const labelFields_1 = require("../../assets/labelFields");
 const product_1 = require("../../models/product/product");
 const customer_1 = require("../../models/customer/customer");
 const cacheKey_1 = require("../../utils/helper/cache/cacheKey");
-const exportPDF_1 = require("../../utils/helper/exportPDF");
+const exportPDF_1 = require("../../utils/helper/export/exportPDF");
 const deliveryItem_1 = require("../../models/delivery/deliveryItem");
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
@@ -23,7 +23,7 @@ const inventory_1 = require("../../models/warehouse/inventory/inventory");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const warehouseRepository_1 = require("../../repository/warehouse/warehouseRepository");
 const inventoryRepository_1 = require("../../repository/warehouse/inventoryRepository");
-const excelExporter_1 = require("../../utils/helper/excelExporter");
+const excelExporter_1 = require("../../utils/helper/export/excelExporter");
 const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
 const outboundDetail_1 = require("../../models/warehouse/outbound/outboundDetail");
 const outboundHistory_1 = require("../../models/warehouse/outbound/outboundHistory");
@@ -31,6 +31,7 @@ const meiliTransformer_1 = require("../../assets/configs/meilisearch/meiliTransf
 const outboundDetailRowAndColumn_1 = require("../../utils/mapping/outboundDetailRowAndColumn");
 const inventoryLogService_1 = require("../inventory/inventoryLogService");
 const warehouseHelper_1 = require("../../utils/helper/modelHelper/warehouseHelper");
+const surplusHelper_1 = require("../../utils/helper/modelHelper/surplusHelper");
 const crud_helper_repository_1 = require("../../repository/helper/crud.helper.repository");
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { outbound } = cacheKey_1.CacheKey.warehouse;
@@ -339,7 +340,7 @@ exports.outboundService = {
                     },
                     transaction,
                 });
-                // Tự động khấu trừ tiền cọc đã duyệt theo nhóm đơn
+                // Tự động khấu trừ tiền cọc đã duyệt theo nhóm đơn -> sau đó khấu trừ tiếp tiền dư của khách hàng
                 if (customerId) {
                     await (0, warehouseHelper_1.applyOrderDepositsToOutbound)({
                         outbound,
@@ -347,6 +348,13 @@ exports.outboundService = {
                         customerId,
                         transaction,
                     });
+                    if (Number(outbound.remainingAmount || 0) >= 1) {
+                        await (0, surplusHelper_1.applyCustomerSurplusToOutbound)({
+                            outbound,
+                            customerId,
+                            transaction,
+                        });
+                    }
                 }
                 // Tạo outbound detail
                 for (const item of preparedDetails) {

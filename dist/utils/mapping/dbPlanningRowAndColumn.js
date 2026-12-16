@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.mappingDbPlanningRow = exports.dbPlanningColumns = void 0;
-const orderHelpers_1 = require("../helper/modelHelper/orderHelpers");
+const orderHelpers_1 = require("../helper/modelHelper/order/orderHelpers");
 exports.dbPlanningColumns = [
     //================================PAPER====================================
     // Order

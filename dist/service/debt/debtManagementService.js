@@ -42,12 +42,15 @@ const exceljs_1 = __importDefault(require("exceljs"));
 const appError_1 = require("../../utils/appError");
 const debtRepository_1 = require("../../repository/debt/debtRepository");
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
-const excelExporter_1 = require("../../utils/helper/excelExporter");
+const excelExporter_1 = require("../../utils/helper/export/excelExporter");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const paymentAllocation_1 = require("../../models/warehouse/payment/paymentAllocation");
 const debtCustomerRowAndColumn_1 = require("../../utils/mapping/warehouse/debtCustomerRowAndColumn");
 const normalizeVN_1 = require("../../utils/helper/normalizeVN");
 const core_debt_helper_1 = require("../../utils/helper/core_debt_helper");
+const surplusHelper_1 = require("../../utils/helper/modelHelper/surplusHelper");
+const customerSurplus_1 = require("../../models/customer/customerSurplus");
+const customerSurplusRepository_1 = require("../../repository/debt/customerSurplusRepository");
 exports.debtManagementService = {
     //================================DEBT CLOSING=================================
     getCustomerDebtSummary: async ({ page, pageSize, userId, targetDate, search, }) => {
@@ -309,6 +312,16 @@ exports.debtManagementService = {
                 if (allocationsToCreate.length > 0) {
                     await debtRepository_1.debtRepository.bulkCreatePaymentAllocation(allocationsToCreate, transaction);
                 }
+                if (excessAmount >= 1) {
+                    await (0, surplusHelper_1.saveCustomerSurplus)({
+                        customerId,
+                        amount: excessAmount,
+                        sourceType: "DIRECT_PAYMENT",
+                        paymentMethod,
+                        note: "Tiền dư từ thanh toán công nợ trực tiếp",
+                        transaction,
+                    });
+                }
                 return {
                     message: `Cấn trừ cho khách hàng: ${customerId} thành công`,
                     totalPayment: (0, core_debt_helper_1.round2)(amount),
@@ -352,6 +365,7 @@ exports.debtManagementService = {
                 const allocationsToCreate = [];
                 let totalAllocated = 0;
                 const allocatedAt = new Date();
+                let totalSurplusSaved = 0;
                 for (const row of parsedRows) {
                     const customerOutbounds = customerOutboundsMap.get(row.customerId) || [];
                     const excess = (0, core_debt_helper_1.coreCustomerPayment)({
@@ -364,6 +378,17 @@ exports.debtManagementService = {
                         allocationsToCreate,
                     });
                     totalAllocated += (0, core_debt_helper_1.round2)(row.amount - excess);
+                    if (excess >= 1) {
+                        await (0, surplusHelper_1.saveCustomerSurplus)({
+                            customerId: row.customerId,
+                            amount: excess,
+                            sourceType: "EXCEL_IMPORT",
+                            paymentMethod: row.paymentMethod,
+                            note: `Tiền dư từ import Excel dòng ${row.rowNumber}`,
+                            transaction,
+                        });
+                        totalSurplusSaved = (0, core_debt_helper_1.round2)(totalSurplusSaved + excess);
+                    }
                 }
                 if (updatedOutboundMap.size > 0) {
                     const bulkUpdateData = Array.from(updatedOutboundMap.values()).map(({ outbound, paidAmount, remainingAmount }) => ({
@@ -381,6 +406,7 @@ exports.debtManagementService = {
                     message: "Import thành công",
                     totalProcessedRows: parsedRows.length,
                     totalAllocatedAmount: totalAllocated,
+                    totalSurplusSaved,
                 };
             });
         }
@@ -417,6 +443,31 @@ exports.debtManagementService = {
         }
         catch (error) {
             console.error("Error occurred while writing off debt:", error);
+            if (error instanceof appError_1.AppError)
+                throw error;
+            throw appError_1.AppError.ServerError(error);
+        }
+    },
+    getCustomerSurpluses: async ({ page, pageSize, customerId, status, sourceType, }) => {
+        try {
+            const queryOptions = customerSurplusRepository_1.customerSurplusRepo.buldSurplusOptions({
+                page,
+                pageSize,
+                customerId,
+                status,
+                sourceType,
+            });
+            const { rows, count } = await customerSurplus_1.CustomerSurplus.findAndCountAll(queryOptions);
+            return {
+                message: "Lấy danh sách tiền dư khách hàng thành công",
+                data: rows,
+                totalRecords: count,
+                totalPages: Math.ceil(count / pageSize) || 1,
+                currentPage: page,
+            };
+        }
+        catch (error) {
+            console.error("Error in getCustomerSurpluses:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
             throw appError_1.AppError.ServerError(error);

@@ -7,8 +7,8 @@ const cacheKey_1 = require("../../../utils/helper/cache/cacheKey");
 const redis_connect_1 = require("../../../assets/configs/connect/redis.connect");
 const debtRepository_1 = require("../../../repository/debt/debtRepository");
 const normalizeVN_1 = require("../../../utils/helper/normalizeVN");
-const revenueHelper_1 = require("../../../utils/helper/modelHelper/revenueHelper");
-const productionRevenueRule_1 = require("../../../utils/helper/modelHelper/productionRevenueRule");
+const revenueHelper_1 = require("../../../utils/helper/modelHelper/synthetic/revenueHelper");
+const productionRevenueRule_1 = require("../../../utils/helper/modelHelper/synthetic/productionRevenueRule");
 const dayjs_config_1 = require("../../../assets/configs/dayjs/dayjs.config");
 const normalizeAggDateKey = (value) => value instanceof Date
     ? (0, dayjs_config_1.dayjsUtc)(value).tz(dayjs_config_1.VN_TZ).format("YYYY-MM-DD")
@@ -19,10 +19,7 @@ const VN_TIMEZONE_OFFSET_MS = 25_200_000; // 7 tiếng
 const TIMETTL = 7 * 24 * 60 * 60; // 7 ngày
 const CACHETTL = 300; // 5 phút
 // Loại bỏ cố định 2 mã khách hàng chạy tồn khỏi doanh số nhận đơn hàng tháng
-exports.EXCLUDED_MONTHLY_ORDER_CUSTOMER_IDS = [
-    "TONQUANCUO0682",
-    "DONGTAMXXX0776",
-];
+exports.EXCLUDED_MONTHLY_ORDER_CUSTOMER_IDS = ["TONQUANCUO0682", "DONGTAMXXX0776"];
 exports.statisticRevenueService = {
     //revenue daily
     getDailyRevenueReport: async (dto) => {

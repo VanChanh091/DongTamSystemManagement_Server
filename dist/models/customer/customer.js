@@ -23,6 +23,17 @@ function initCustomerModel(sequelize) {
         phone: { type: sequelize_1.DataTypes.STRING },
         contactPerson: { type: sequelize_1.DataTypes.STRING },
         rateCustomer: { type: sequelize_1.DataTypes.STRING },
+        legalRepresentative: {
+            type: sequelize_1.DataTypes.STRING,
+            allowNull: true,
+            comment: "Tên người đại diện pháp luật",
+        },
+        invoiceRate: {
+            type: sequelize_1.DataTypes.DOUBLE,
+            allowNull: true,
+            defaultValue: 0,
+            comment: "Tỷ lệ xuất hóa đơn (%)",
+        },
         customerSource: { type: sequelize_1.DataTypes.STRING, allowNull: false },
         cskh: { type: sequelize_1.DataTypes.STRING, allowNull: false },
         customerSeq: { type: sequelize_1.DataTypes.INTEGER, allowNull: false },

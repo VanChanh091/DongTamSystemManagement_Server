@@ -2,7 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.mapReportPaperRow = exports.reportPaperColumns = void 0;
 const dayjs_config_1 = require("../../../assets/configs/dayjs/dayjs.config");
-const orderHelpers_1 = require("../../helper/modelHelper/orderHelpers");
+const orderHelpers_1 = require("../../helper/modelHelper/order/orderHelpers");
 exports.reportPaperColumns = [
     { header: "STT", key: "index" },
     { header: "Mã Đơn Hàng", key: "orderId" },
@@ -38,7 +38,9 @@ const mapReportPaperRow = (item, index) => {
         dayStartProduction: planningCell.dayStart
             ? dayjs_config_1.dayjsUtc.tz(planningCell.dayStart, dayjs_config_1.VN_TZ).format("DD/MM/YYYY")
             : "",
-        dayReported: item.dayReport ? dayjs_config_1.dayjsUtc.tz(item.dayReport, dayjs_config_1.VN_TZ).format("DD/MM/YYYY HH:mm") : "",
+        dayReported: item.dayReport
+            ? dayjs_config_1.dayjsUtc.tz(item.dayReport, dayjs_config_1.VN_TZ).format("DD/MM/YYYY HH:mm")
+            : "",
         structure: (0, orderHelpers_1.formatterStructureOrder)(planningCell),
         flute: orderCell.flute,
         daoXa: orderCell.daoXa,

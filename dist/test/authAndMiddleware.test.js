@@ -36,6 +36,20 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+const bcrypt_1 = __importDefault(require("bcrypt"));
+const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
+const redis_connect_1 = __importStar(require("../assets/configs/connect/redis.connect"));
+const authRepository_1 = require("../repository/authRepository");
+const userRepository_1 = require("../repository/userRepository");
+const sendMail_1 = __importDefault(require("../utils/sendMail"));
+const converToWebp_1 = require("../utils/image/converToWebp");
+const user_1 = require("../models/user/user");
+const authService_1 = require("../service/authService");
+const userService_1 = require("../service/userService");
+const jwtHelper_1 = __importDefault(require("../middlewares/jwtHelper"));
+const authMiddleware_1 = __importDefault(require("../middlewares/authMiddleware"));
+const permissionMiddleware_1 = require("../middlewares/permissionMiddleware");
+const authScopeHelper_1 = require("../utils/helper/authScopeHelper");
 const globals_1 = require("@jest/globals");
 globals_1.jest.mock("bcrypt", () => ({
     __esModule: true,
@@ -63,22 +77,11 @@ globals_1.jest.mock("../repository/userRepository", () => ({
     userRepository: { findUserById: globals_1.jest.fn() },
 }));
 globals_1.jest.mock("../utils/sendMail", () => ({ __esModule: true, default: globals_1.jest.fn() }));
-globals_1.jest.mock("../utils/image/converToWebp", () => ({ convertToWebp: globals_1.jest.fn(), uploadImageToCloudinary: globals_1.jest.fn() }));
+globals_1.jest.mock("../utils/image/converToWebp", () => ({
+    convertToWebp: globals_1.jest.fn(),
+    uploadImageToCloudinary: globals_1.jest.fn(),
+}));
 globals_1.jest.mock("../models/user/user", () => ({ User: { findByPk: globals_1.jest.fn() } }));
-const bcrypt_1 = __importDefault(require("bcrypt"));
-const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
-const redis_connect_1 = __importStar(require("../assets/configs/connect/redis.connect"));
-const authRepository_1 = require("../repository/authRepository");
-const userRepository_1 = require("../repository/userRepository");
-const sendMail_1 = __importDefault(require("../utils/sendMail"));
-const converToWebp_1 = require("../utils/image/converToWebp");
-const user_1 = require("../models/user/user");
-const authService_1 = require("../service/authService");
-const userService_1 = require("../service/userService");
-const jwtHelper_1 = __importDefault(require("../middlewares/jwtHelper"));
-const authMiddleware_1 = __importDefault(require("../middlewares/authMiddleware"));
-const permissionMiddleware_1 = require("../middlewares/permissionMiddleware");
-const authScopeHelper_1 = require("../utils/helper/authScopeHelper");
 const mockRes = () => {
     const res = {};
     res.status = globals_1.jest.fn().mockReturnValue(res);
@@ -134,26 +137,41 @@ const mockRes = () => {
         });
         (0, globals_1.it)("chặn trùng email (409), lệch mật khẩu (400), OTP hết hạn/sai (401)", async () => {
             mockedRepo.findUserByEmail.mockResolvedValueOnce({ userId: 1 });
-            await (0, globals_1.expect)(authService_1.authService.register(validPayload)).rejects.toMatchObject({ statusCode: 409, errorCode: "EMAIL_ALREADY_EXISTS" });
+            await (0, globals_1.expect)(authService_1.authService.register(validPayload)).rejects.toMatchObject({
+                statusCode: 409,
+                errorCode: "EMAIL_ALREADY_EXISTS",
+            });
             mockedRepo.findUserByEmail.mockResolvedValue(null);
             await (0, globals_1.expect)(authService_1.authService.register({ ...validPayload, confirmPW: "Khac" })).rejects.toMatchObject({
                 statusCode: 400,
                 errorCode: "PASSWORD_MISMATCH",
             });
             mockedRedis.get.mockResolvedValueOnce(null);
-            await (0, globals_1.expect)(authService_1.authService.register(validPayload)).rejects.toMatchObject({ statusCode: 401, errorCode: "INVALID_OTP" });
+            await (0, globals_1.expect)(authService_1.authService.register(validPayload)).rejects.toMatchObject({
+                statusCode: 401,
+                errorCode: "INVALID_OTP",
+            });
             mockedRedis.get.mockResolvedValueOnce(JSON.stringify({ email: "a@dongtam.vn", otp: 9999 }));
-            await (0, globals_1.expect)(authService_1.authService.register(validPayload)).rejects.toMatchObject({ statusCode: 401, errorCode: "INVALID_OTP" });
+            await (0, globals_1.expect)(authService_1.authService.register(validPayload)).rejects.toMatchObject({
+                statusCode: 401,
+                errorCode: "INVALID_OTP",
+            });
         });
     });
     (0, globals_1.describe)("login, verifyOTPChangePassword & changePassword", () => {
         (0, globals_1.it)("login thành công, chặn 404 EMAIL_NOT_FOUND và 401 INVALID_PASSWORD", async () => {
             jsonwebtoken_1.default.sign.mockReturnValue("jwt_token");
             mockedRepo.findUserByEmail.mockResolvedValueOnce(null);
-            await (0, globals_1.expect)(authService_1.authService.login("u@dongtam.vn", "123")).rejects.toMatchObject({ statusCode: 404, errorCode: "EMAIL_NOT_FOUND" });
+            await (0, globals_1.expect)(authService_1.authService.login("u@dongtam.vn", "123")).rejects.toMatchObject({
+                statusCode: 404,
+                errorCode: "EMAIL_NOT_FOUND",
+            });
             mockedRepo.findUserByEmail.mockResolvedValueOnce({ password: "hash" });
             mockedBcrypt.compare.mockResolvedValueOnce(false);
-            await (0, globals_1.expect)(authService_1.authService.login("u@dongtam.vn", "wrong")).rejects.toMatchObject({ statusCode: 401, errorCode: "INVALID_PASSWORD" });
+            await (0, globals_1.expect)(authService_1.authService.login("u@dongtam.vn", "wrong")).rejects.toMatchObject({
+                statusCode: 401,
+                errorCode: "INVALID_PASSWORD",
+            });
             mockedRepo.findUserByEmail.mockResolvedValueOnce({
                 userId: 10,
                 email: "u@dongtam.vn",
@@ -167,14 +185,24 @@ const mockRes = () => {
         });
         (0, globals_1.it)("verifyOTPChangePassword & changePassword kiểm tra biên OTP 1000, Redis session và khớp mật khẩu", async () => {
             mockedRepo.findUserByEmail.mockResolvedValueOnce(null);
-            await (0, globals_1.expect)(authService_1.authService.verifyOTPChangePassword("x@y.com", 1000)).rejects.toMatchObject({ statusCode: 404 });
+            await (0, globals_1.expect)(authService_1.authService.verifyOTPChangePassword("x@y.com", 1000)).rejects.toMatchObject({
+                statusCode: 404,
+            });
             mockedRepo.findUserByEmail.mockResolvedValue({ userId: 1 });
             mockedRedis.get.mockResolvedValueOnce(JSON.stringify({ otp: 1000 }));
-            (0, globals_1.expect)(await authService_1.authService.verifyOTPChangePassword("x@y.com", 1000)).toEqual({ message: "Xác thực thành công!" });
+            (0, globals_1.expect)(await authService_1.authService.verifyOTPChangePassword("x@y.com", 1000)).toEqual({
+                message: "Xác thực thành công!",
+            });
             mockedRedis.get.mockResolvedValueOnce(null);
-            await (0, globals_1.expect)(authService_1.authService.changePassword("x@y.com", "a", "a")).rejects.toMatchObject({ statusCode: 401, errorCode: "INVALID_EMAIL" });
+            await (0, globals_1.expect)(authService_1.authService.changePassword("x@y.com", "a", "a")).rejects.toMatchObject({
+                statusCode: 401,
+                errorCode: "INVALID_EMAIL",
+            });
             mockedRedis.get.mockResolvedValueOnce(JSON.stringify({ otp: 1234 }));
-            await (0, globals_1.expect)(authService_1.authService.changePassword("x@y.com", "a", "b")).rejects.toMatchObject({ statusCode: 400, errorCode: "PASSWORD_MISMATCH" });
+            await (0, globals_1.expect)(authService_1.authService.changePassword("x@y.com", "a", "b")).rejects.toMatchObject({
+                statusCode: 400,
+                errorCode: "PASSWORD_MISMATCH",
+            });
             mockedRedis.get.mockResolvedValueOnce(JSON.stringify({ otp: 1234 }));
             await authService_1.authService.changePassword("x@y.com", "newPw", "newPw");
             (0, globals_1.expect)(mockedRepo.updatePassword).toHaveBeenCalledWith("x@y.com", "hashed_pw");
@@ -192,10 +220,17 @@ const mockRes = () => {
         userRepository_1.userRepository.findUserById
             .mockResolvedValueOnce({ userId: 5, fullName: "Nguyễn Văn Á", update: updateMock })
             .mockResolvedValueOnce({
-            toJSON: () => ({ userId: 5, fullName: "Nguyễn Văn Á", password: "secret", avatar: "https://cdn/a.webp" }),
+            toJSON: () => ({
+                userId: 5,
+                fullName: "Nguyễn Văn Á",
+                password: "secret",
+                avatar: "https://cdn/a.webp",
+            }),
         });
         converToWebp_1.convertToWebp.mockResolvedValue(Buffer.from("webp"));
-        converToWebp_1.uploadImageToCloudinary.mockResolvedValue({ secure_url: "https://cdn/a.webp" });
+        converToWebp_1.uploadImageToCloudinary.mockResolvedValue({
+            secure_url: "https://cdn/a.webp",
+        });
         const res = await userService_1.userService.updateProfile({
             req: { file: { buffer: Buffer.from("raw") } },
             userId: 5,
@@ -213,7 +248,12 @@ const mockRes = () => {
     (0, globals_1.it)("ném 404 USER_NOT_FOUND và 500 khi JSON sai", async () => {
         userRepository_1.userRepository.findUserById.mockResolvedValueOnce(null);
         await (0, globals_1.expect)(userService_1.userService.updateProfile({ req: {}, userId: 99, newPassword: "", userUpdated: "{}" })).rejects.toMatchObject({ statusCode: 404, errorCode: "USER_NOT_FOUND" });
-        await (0, globals_1.expect)(userService_1.userService.updateProfile({ req: {}, userId: 1, newPassword: "", userUpdated: "{bad" })).rejects.toMatchObject({ statusCode: 500 });
+        await (0, globals_1.expect)(userService_1.userService.updateProfile({
+            req: {},
+            userId: 1,
+            newPassword: "",
+            userUpdated: "{bad",
+        })).rejects.toMatchObject({ statusCode: 500 });
     });
 });
 (0, globals_1.describe)("jwtHelper, authMiddleware, permissionMiddleware & authScopeHelper", () => {

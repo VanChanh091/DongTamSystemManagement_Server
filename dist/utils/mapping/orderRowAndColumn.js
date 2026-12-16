@@ -1,8 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.mappingOrderRow = exports.orderColumns = void 0;
-const orderHelpers_1 = require("../helper/modelHelper/orderHelpers");
-const exportPDF_1 = require("../helper/exportPDF");
+const orderHelpers_1 = require("../helper/modelHelper/order/orderHelpers");
+const exportPDF_1 = require("../helper/export/exportPDF");
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 const centerStyle = {
     alignment: { vertical: "middle", horizontal: "center" },
@@ -103,7 +103,9 @@ const mappingOrderRow = (item, index) => {
         index: index + 1,
         orderId: item.orderId,
         orderIdCustomer: item.orderIdCustomer ?? "",
-        dayReceive: item.dayReceiveOrder ? dayjs_config_1.dayjsUtc.tz(item.dayReceiveOrder, dayjs_config_1.VN_TZ).format("DD/MM/YYYY") : "",
+        dayReceive: item.dayReceiveOrder
+            ? dayjs_config_1.dayjsUtc.tz(item.dayReceiveOrder, dayjs_config_1.VN_TZ).format("DD/MM/YYYY")
+            : "",
         dateShipping: item.dateRequestShipping
             ? dayjs_config_1.dayjsUtc.tz(item.dateRequestShipping, dayjs_config_1.VN_TZ).format("DD/MM/YYYY")
             : "",

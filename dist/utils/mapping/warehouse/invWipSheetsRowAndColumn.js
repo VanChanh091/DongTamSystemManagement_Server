@@ -2,7 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.mappingInvWipSheetsRow = exports.invWipSheetsColumns = void 0;
 const dayjs_config_1 = require("../../../assets/configs/dayjs/dayjs.config");
-const orderHelpers_1 = require("../../helper/modelHelper/orderHelpers");
+const orderHelpers_1 = require("../../helper/modelHelper/order/orderHelpers");
 exports.invWipSheetsColumns = [
     { key: "index", header: "STT" },
     { key: "orderId", header: "Mã Đơn Hàng" },
@@ -50,7 +50,9 @@ const mappingInvWipSheetsRow = (item, index) => {
         dvt: order?.dvt ?? "",
         unitPrice: item.unitPrice ?? 0,
         totalPrice: item.totalPrice ?? 0,
-        inboundedAt: item.inboundedAt ? dayjs_config_1.dayjsUtc.tz(item.inboundedAt, dayjs_config_1.VN_TZ).format("DD/MM/YYYY HH:mm") : "",
+        inboundedAt: item.inboundedAt
+            ? dayjs_config_1.dayjsUtc.tz(item.inboundedAt, dayjs_config_1.VN_TZ).format("DD/MM/YYYY HH:mm")
+            : "",
         hasBox: paper?.hasBox ? "Có" : "",
         status: formatStatus(item.status ?? ""),
     };

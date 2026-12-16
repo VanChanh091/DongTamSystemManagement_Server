@@ -3,13 +3,34 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+const cloudinary_connect_1 = __importDefault(require("../assets/configs/connect/cloudinary.connect"));
+const meilisearch_connect_1 = require("../assets/configs/connect/meilisearch.connect");
+const redis_connect_1 = require("../assets/configs/connect/redis.connect");
+const cacheManager_1 = require("../utils/helper/cache/cacheManager");
+const order_1 = require("../models/order/order");
+const customer_1 = require("../models/customer/customer");
+const product_1 = require("../models/product/product");
+const employeeBasicInfo_1 = require("../models/employee/employeeBasicInfo");
+const employeeCompanyInfo_1 = require("../models/employee/employeeCompanyInfo");
+const customerRepository_1 = require("../repository/customerRepository");
+const debtRepository_1 = require("../repository/debt/debtRepository");
+const productRepository_1 = require("../repository/productRepository");
+const employeeRepository_1 = require("../repository/employeeRepository");
+const meiliService_1 = require("../service/system/meiliService");
+const converToWebp_1 = require("../utils/image/converToWebp");
+const orderHelpers_1 = require("../utils/helper/modelHelper/order/orderHelpers");
+const customerService_1 = require("../service/customerService");
+const productService_1 = require("../service/productService");
+const employeeService_1 = require("../service/employeeService");
 const globals_1 = require("@jest/globals");
 globals_1.jest.mock("../assets/configs/connect/redis.connect", () => ({
     __esModule: true,
     default: {},
     safeRedis: { get: globals_1.jest.fn(), set: globals_1.jest.fn(), del: globals_1.jest.fn() },
 }));
-globals_1.jest.mock("../assets/configs/connect/meilisearch.connect", () => ({ meiliClient: { index: globals_1.jest.fn() } }));
+globals_1.jest.mock("../assets/configs/connect/meilisearch.connect", () => ({
+    meiliClient: { index: globals_1.jest.fn() },
+}));
 globals_1.jest.mock("../assets/configs/connect/cloudinary.connect", () => ({
     __esModule: true,
     default: { uploader: { destroy: globals_1.jest.fn() } },
@@ -17,7 +38,9 @@ globals_1.jest.mock("../assets/configs/connect/cloudinary.connect", () => ({
 globals_1.jest.mock("../utils/helper/transactionHelper", () => ({
     runInTransaction: globals_1.jest.fn(async (cb) => cb({ LOCK: { UPDATE: "UPDATE" } })),
 }));
-globals_1.jest.mock("../utils/helper/cache/cacheManager", () => ({ CacheManager: { check: globals_1.jest.fn(), clear: globals_1.jest.fn() } }));
+globals_1.jest.mock("../utils/helper/cache/cacheManager", () => ({
+    CacheManager: { check: globals_1.jest.fn(), clear: globals_1.jest.fn() },
+}));
 globals_1.jest.mock("../service/system/meiliService", () => ({
     meiliService: { syncOrUpdateMeiliData: globals_1.jest.fn(), deleteMeiliData: globals_1.jest.fn() },
 }));
@@ -27,16 +50,31 @@ globals_1.jest.mock("../utils/image/converToWebp", () => ({
     getCloudinaryPublicId: globals_1.jest.fn(),
 }));
 globals_1.jest.mock("../utils/helper/excelExporter", () => ({ exportExcelStreamResponse: globals_1.jest.fn() }));
-globals_1.jest.mock("../utils/helper/modelHelper/orderHelpers", () => ({ createDataTable: globals_1.jest.fn(), updateChildTable: globals_1.jest.fn() }));
+globals_1.jest.mock("../utils/helper/modelHelper/orderHelpers", () => ({
+    createDataTable: globals_1.jest.fn(),
+    updateChildTable: globals_1.jest.fn(),
+}));
 globals_1.jest.mock("../models/customer/customer", () => ({
-    Customer: { findAndCountAll: globals_1.jest.fn(), findAll: globals_1.jest.fn(), max: globals_1.jest.fn(), create: globals_1.jest.fn(), findByPk: globals_1.jest.fn() },
+    Customer: {
+        findAndCountAll: globals_1.jest.fn(),
+        findAll: globals_1.jest.fn(),
+        max: globals_1.jest.fn(),
+        create: globals_1.jest.fn(),
+        findByPk: globals_1.jest.fn(),
+    },
 }));
 globals_1.jest.mock("../models/customer/customerPayment", () => ({ CustomerPayment: {} }));
-globals_1.jest.mock("../models/product/product", () => ({ Product: { findAndCountAll: globals_1.jest.fn(), count: globals_1.jest.fn(), findOne: globals_1.jest.fn() } }));
+globals_1.jest.mock("../models/product/product", () => ({
+    Product: { findAndCountAll: globals_1.jest.fn(), count: globals_1.jest.fn(), findOne: globals_1.jest.fn() },
+}));
 globals_1.jest.mock("../models/order/order", () => ({ Order: { count: globals_1.jest.fn() } }));
 globals_1.jest.mock("../models/user/user", () => ({ User: { findAll: globals_1.jest.fn() } }));
-globals_1.jest.mock("../models/employee/employeeBasicInfo", () => ({ EmployeeBasicInfo: { findAndCountAll: globals_1.jest.fn(), findAll: globals_1.jest.fn() } }));
-globals_1.jest.mock("../models/employee/employeeCompanyInfo", () => ({ EmployeeCompanyInfo: { findOne: globals_1.jest.fn() } }));
+globals_1.jest.mock("../models/employee/employeeBasicInfo", () => ({
+    EmployeeBasicInfo: { findAndCountAll: globals_1.jest.fn(), findAll: globals_1.jest.fn() },
+}));
+globals_1.jest.mock("../models/employee/employeeCompanyInfo", () => ({
+    EmployeeCompanyInfo: { findOne: globals_1.jest.fn() },
+}));
 globals_1.jest.mock("../repository/customerRepository", () => ({
     customerRepository: {
         findAllCustomer: globals_1.jest.fn(),
@@ -46,7 +84,9 @@ globals_1.jest.mock("../repository/customerRepository", () => ({
         syncCustomerForMeili: globals_1.jest.fn(),
     },
 }));
-globals_1.jest.mock("../repository/debt/debtRepository", () => ({ debtRepository: { getCustomersCurrentDebt: globals_1.jest.fn() } }));
+globals_1.jest.mock("../repository/debt/debtRepository", () => ({
+    debtRepository: { getCustomersCurrentDebt: globals_1.jest.fn() },
+}));
 globals_1.jest.mock("../repository/productRepository", () => ({
     productRepository: {
         findAllProduct: globals_1.jest.fn(),
@@ -67,25 +107,6 @@ globals_1.jest.mock("../repository/employeeRepository", () => ({
         syncEmployeeForMeili: globals_1.jest.fn(),
     },
 }));
-const cloudinary_connect_1 = __importDefault(require("../assets/configs/connect/cloudinary.connect"));
-const meilisearch_connect_1 = require("../assets/configs/connect/meilisearch.connect");
-const redis_connect_1 = require("../assets/configs/connect/redis.connect");
-const cacheManager_1 = require("../utils/helper/cache/cacheManager");
-const order_1 = require("../models/order/order");
-const customer_1 = require("../models/customer/customer");
-const product_1 = require("../models/product/product");
-const employeeBasicInfo_1 = require("../models/employee/employeeBasicInfo");
-const employeeCompanyInfo_1 = require("../models/employee/employeeCompanyInfo");
-const customerRepository_1 = require("../repository/customerRepository");
-const debtRepository_1 = require("../repository/debt/debtRepository");
-const productRepository_1 = require("../repository/productRepository");
-const employeeRepository_1 = require("../repository/employeeRepository");
-const meiliService_1 = require("../service/system/meiliService");
-const converToWebp_1 = require("../utils/image/converToWebp");
-const orderHelpers_1 = require("../utils/helper/modelHelper/orderHelpers");
-const customerService_1 = require("../service/customerService");
-const productService_1 = require("../service/productService");
-const employeeService_1 = require("../service/employeeService");
 (0, globals_1.describe)("customerService", () => {
     (0, globals_1.beforeEach)(() => {
         globals_1.jest.clearAllMocks();
@@ -97,7 +118,9 @@ const employeeService_1 = require("../service/employeeService");
         globals_1.jest.mocked(customer_1.Customer.create).mockResolvedValue({ customerId: "KH0001" });
     });
     (0, globals_1.it)("getAllCustomers trả cache khi hit và gắn debtCurrent khi đọc DB", async () => {
-        globals_1.jest.mocked(redis_connect_1.safeRedis.get).mockResolvedValueOnce(JSON.stringify({ data: [{ customerId: "KH1" }] }));
+        globals_1.jest
+            .mocked(redis_connect_1.safeRedis.get)
+            .mockResolvedValueOnce(JSON.stringify({ data: [{ customerId: "KH1" }] }));
         (0, globals_1.expect)((await customerService_1.customerService.getAllCustomers({ page: 1, pageSize: 20 })).message).toContain("cache");
         const setDataValue = globals_1.jest.fn();
         globals_1.jest.mocked(redis_connect_1.safeRedis.get).mockResolvedValueOnce(null);
@@ -105,14 +128,27 @@ const employeeService_1 = require("../service/employeeService");
             rows: [{ customerId: "KH0001", payment: { setDataValue } }],
             count: 1,
         });
-        globals_1.jest.mocked(debtRepository_1.debtRepository.getCustomersCurrentDebt).mockResolvedValue(new Map([["KH0001", 2500000]]));
-        const dbRes = await customerService_1.customerService.getAllCustomers({ page: 1, pageSize: 20, noPaging: "false" });
+        globals_1.jest
+            .mocked(debtRepository_1.debtRepository.getCustomersCurrentDebt)
+            .mockResolvedValue(new Map([["KH0001", 2500000]]));
+        const dbRes = await customerService_1.customerService.getAllCustomers({
+            page: 1,
+            pageSize: 20,
+            noPaging: "false",
+        });
         (0, globals_1.expect)(setDataValue).toHaveBeenCalledWith("debtCurrent", 2500000);
         (0, globals_1.expect)(dbRes.totalPages).toBe(1);
     });
     (0, globals_1.it)("getCustomerByFields chặn field sai 400 INVALID_FIELD và lọc createdAt đúng", async () => {
-        await (0, globals_1.expect)(customerService_1.customerService.getCustomerByFields({ field: "invalidField", keyword: "a", page: 1, pageSize: 10 })).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_FIELD" });
-        const searchMock = globals_1.jest.fn().mockResolvedValue({ hits: [], totalHits: 0, totalPages: 0, page: 1 });
+        await (0, globals_1.expect)(customerService_1.customerService.getCustomerByFields({
+            field: "invalidField",
+            keyword: "a",
+            page: 1,
+            pageSize: 10,
+        })).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_FIELD" });
+        const searchMock = globals_1.jest
+            .fn()
+            .mockResolvedValue({ hits: [], totalHits: 0, totalPages: 0, page: 1 });
         globals_1.jest.mocked(meilisearch_connect_1.meiliClient.index).mockReturnValue({ search: searchMock });
         await customerService_1.customerService.getCustomerByFields({
             field: "createdAt",
@@ -125,24 +161,38 @@ const employeeService_1 = require("../service/employeeService");
         (0, globals_1.expect)(searchMock).toHaveBeenCalledWith("", globals_1.expect.objectContaining({ filter: globals_1.expect.any(String) }));
     });
     (0, globals_1.it)("createCustomer chặn trùng prefix (409), MST (409), bỏ qua MST rỗng và sinh 0001", async () => {
-        globals_1.jest.mocked(customerRepository_1.customerRepository.findByIdOrMst).mockResolvedValueOnce([{ customerId: "ABC0001", mst: "999" }]);
+        globals_1.jest
+            .mocked(customerRepository_1.customerRepository.findByIdOrMst)
+            .mockResolvedValueOnce([{ customerId: "ABC0001", mst: "999" }]);
         await (0, globals_1.expect)(customerService_1.customerService.createCustomer({ prefix: "abc", mst: "111", customerName: "A" })).rejects.toMatchObject({
             statusCode: 409,
             errorCode: "PREFIX_ALREADY_EXISTS",
         });
-        globals_1.jest.mocked(customerRepository_1.customerRepository.findByIdOrMst).mockResolvedValueOnce([{ customerId: "XYZ0001", mst: "0123456789" }]);
+        globals_1.jest
+            .mocked(customerRepository_1.customerRepository.findByIdOrMst)
+            .mockResolvedValueOnce([{ customerId: "XYZ0001", mst: "0123456789" }]);
         await (0, globals_1.expect)(customerService_1.customerService.createCustomer({ prefix: "ABC", mst: "0123456789", customerName: "A" })).rejects.toMatchObject({ statusCode: 409, errorCode: "MST_ALREADY_EXISTS" });
-        globals_1.jest.mocked(customerRepository_1.customerRepository.findByIdOrMst).mockResolvedValueOnce([{ customerId: "XYZ0001", mst: "" }]);
+        globals_1.jest
+            .mocked(customerRepository_1.customerRepository.findByIdOrMst)
+            .mockResolvedValueOnce([{ customerId: "XYZ0001", mst: "" }]);
         await customerService_1.customerService.createCustomer({ prefix: "NEW", mst: "   ", customerName: "KH Mới" });
         (0, globals_1.expect)(customer_1.Customer.create).toHaveBeenCalledWith(globals_1.expect.objectContaining({ customerId: "NEW0001" }), globals_1.expect.any(Object));
     });
     (0, globals_1.it)("deleteCustomer kiểm tra 404, 409 cho non-admin có đơn, và cho phép admin xóa", async () => {
         globals_1.jest.mocked(customer_1.Customer.findByPk).mockResolvedValueOnce(null);
-        await (0, globals_1.expect)(customerService_1.customerService.deleteCustomer("KH1", "sale")).rejects.toMatchObject({ statusCode: 404, errorCode: "CUSTOMER_NOT_FOUND" });
+        await (0, globals_1.expect)(customerService_1.customerService.deleteCustomer("KH1", "sale")).rejects.toMatchObject({
+            statusCode: 404,
+            errorCode: "CUSTOMER_NOT_FOUND",
+        });
         const destroyMock = globals_1.jest.fn(async () => undefined);
-        globals_1.jest.mocked(customer_1.Customer.findByPk).mockResolvedValue({ customerId: "KH1", destroy: destroyMock });
+        globals_1.jest
+            .mocked(customer_1.Customer.findByPk)
+            .mockResolvedValue({ customerId: "KH1", destroy: destroyMock });
         globals_1.jest.mocked(order_1.Order.count).mockResolvedValue(3);
-        await (0, globals_1.expect)(customerService_1.customerService.deleteCustomer("KH1", "sale")).rejects.toMatchObject({ statusCode: 409, errorCode: "CUSTOMER_HAS_ORDERS" });
+        await (0, globals_1.expect)(customerService_1.customerService.deleteCustomer("KH1", "sale")).rejects.toMatchObject({
+            statusCode: 409,
+            errorCode: "CUSTOMER_HAS_ORDERS",
+        });
         await customerService_1.customerService.deleteCustomer("KH1", "admin");
         (0, globals_1.expect)(destroyMock).toHaveBeenCalled();
     });
@@ -153,7 +203,9 @@ const employeeService_1 = require("../service/employeeService");
         globals_1.jest.mocked(cacheManager_1.CacheManager.check).mockResolvedValue({ isChanged: false });
         globals_1.jest.mocked(redis_connect_1.safeRedis.get).mockResolvedValue(null);
         converToWebp_1.convertToWebp.mockResolvedValue(Buffer.from("webp"));
-        converToWebp_1.uploadImageToCloudinary.mockResolvedValue({ secure_url: "https://res.cloudinary.com/demo/image/upload/v1/products/SP0001.webp" });
+        converToWebp_1.uploadImageToCloudinary.mockResolvedValue({
+            secure_url: "https://res.cloudinary.com/demo/image/upload/v1/products/SP0001.webp",
+        });
     });
     (0, globals_1.it)("productService: chặn 400 INVALID_FIELD, 409 trùng prefix, 404/409 khi sửa/xóa & xóa Cloudinary", async () => {
         await (0, globals_1.expect)(productService_1.productService.getProductByField({ field: "bad", keyword: "x", page: 1, pageSize: 10 })).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_FIELD" });
@@ -164,21 +216,36 @@ const employeeService_1 = require("../service/employeeService");
         });
         globals_1.jest.mocked(product_1.Product.count).mockResolvedValue(0);
         globals_1.jest.mocked(product_1.Product.findOne).mockResolvedValueOnce(null);
-        globals_1.jest.mocked(productRepository_1.productRepository.createProduct).mockResolvedValueOnce({ productId: "ABCD123456-0001" });
-        await productService_1.productService.createProduct({}, { prefix: "abcd123456", product: { productName: "SP đầu" } });
+        globals_1.jest
+            .mocked(productRepository_1.productRepository.createProduct)
+            .mockResolvedValueOnce({ productId: "ABCD123456-0001" });
+        await productService_1.productService.createProduct({}, {
+            prefix: "abcd123456",
+            product: { productName: "SP đầu" },
+        });
         (0, globals_1.expect)(product_1.Product.findOne).toHaveBeenCalledWith(globals_1.expect.objectContaining({ lock: "UPDATE" }));
         (0, globals_1.expect)(productRepository_1.productRepository.createProduct).toHaveBeenCalledWith(globals_1.expect.objectContaining({ productId: "ABCD123456-0001", productSeq: 1 }), globals_1.expect.any(Object));
         globals_1.jest.mocked(product_1.Product.findOne).mockResolvedValueOnce({ productSeq: 9 });
-        globals_1.jest.mocked(productRepository_1.productRepository.createProduct).mockResolvedValueOnce({ productId: "ABCD123459-0010" });
-        await productService_1.productService.createProduct({}, { prefix: "ABCD123459", product: { productName: "SP thứ 10" } });
+        globals_1.jest
+            .mocked(productRepository_1.productRepository.createProduct)
+            .mockResolvedValueOnce({ productId: "ABCD123459-0010" });
+        await productService_1.productService.createProduct({}, {
+            prefix: "ABCD123459",
+            product: { productName: "SP thứ 10" },
+        });
         (0, globals_1.expect)(productRepository_1.productRepository.createProduct).toHaveBeenCalledWith(globals_1.expect.objectContaining({ productId: "ABCD123459-0010", productSeq: 10 }), globals_1.expect.any(Object));
         globals_1.jest.mocked(product_1.Product.findOne).mockResolvedValueOnce({ productSeq: 9999 });
-        await (0, globals_1.expect)(productService_1.productService.createProduct({}, { prefix: "ABCD123450", product: { productName: "Quá limit" } })).rejects.toMatchObject({
+        await (0, globals_1.expect)(productService_1.productService.createProduct({}, {
+            prefix: "ABCD123450",
+            product: { productName: "Quá limit" },
+        })).rejects.toMatchObject({
             statusCode: 409,
             errorCode: "PRODUCT_SEQ_LIMIT_EXCEEDED",
         });
         globals_1.jest.mocked(productRepository_1.productRepository.findProductByPk).mockResolvedValueOnce(null);
-        await (0, globals_1.expect)(productService_1.productService.updatedProduct({}, "SP99", {})).rejects.toMatchObject({ statusCode: 404 });
+        await (0, globals_1.expect)(productService_1.productService.updatedProduct({}, "SP99", {})).rejects.toMatchObject({
+            statusCode: 404,
+        });
         const destroyMock = globals_1.jest.fn(async () => undefined);
         globals_1.jest.mocked(productRepository_1.productRepository.findProductByPk).mockResolvedValue({
             productId: "SP1",
@@ -187,7 +254,10 @@ const employeeService_1 = require("../service/employeeService");
             destroy: destroyMock,
         });
         globals_1.jest.mocked(order_1.Order.count).mockResolvedValueOnce(2);
-        await (0, globals_1.expect)(productService_1.productService.deletedProduct("SP1", "user")).rejects.toMatchObject({ statusCode: 409, errorCode: "PRODUCT_HAS_ORDERS" });
+        await (0, globals_1.expect)(productService_1.productService.deletedProduct("SP1", "user")).rejects.toMatchObject({
+            statusCode: 409,
+            errorCode: "PRODUCT_HAS_ORDERS",
+        });
         globals_1.jest.mocked(order_1.Order.count).mockResolvedValueOnce(0);
         converToWebp_1.getCloudinaryPublicId.mockReturnValue("products/SP1");
         await productService_1.productService.deletedProduct("SP1", "user");
@@ -195,14 +265,33 @@ const employeeService_1 = require("../service/employeeService");
         (0, globals_1.expect)(meiliService_1.meiliService.deleteMeiliData).toHaveBeenCalled();
     });
     (0, globals_1.it)("employeeService: tìm kiếm giữ thứ tự Meili, tự tăng mã NV-009 -> NV-010, và 404 khi thiếu NV", async () => {
-        await (0, globals_1.expect)(employeeService_1.employeeService.getEmployeesByField({ field: "salary", keyword: "10", page: 1, pageSize: 10 })).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_FIELD" });
+        await (0, globals_1.expect)(employeeService_1.employeeService.getEmployeesByField({
+            field: "salary",
+            keyword: "10",
+            page: 1,
+            pageSize: 10,
+        })).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_FIELD" });
         globals_1.jest.mocked(meilisearch_connect_1.meiliClient.index).mockReturnValue({
-            search: globals_1.jest.fn().mockResolvedValue({ hits: [{ employeeId: 2 }, { employeeId: 1 }], totalHits: 2, totalPages: 1, page: 1 }),
+            search: globals_1.jest.fn().mockResolvedValue({
+                hits: [{ employeeId: 2 }, { employeeId: 1 }],
+                totalHits: 2,
+                totalPages: 1,
+                page: 1,
+            }),
         });
-        globals_1.jest.mocked(employeeBasicInfo_1.EmployeeBasicInfo.findAll).mockResolvedValue([{ employeeId: 1 }, { employeeId: 2 }]);
-        const searchRes = await employeeService_1.employeeService.getEmployeesByField({ field: "fullName", keyword: "An", page: 1, pageSize: 10 });
+        globals_1.jest
+            .mocked(employeeBasicInfo_1.EmployeeBasicInfo.findAll)
+            .mockResolvedValue([{ employeeId: 1 }, { employeeId: 2 }]);
+        const searchRes = await employeeService_1.employeeService.getEmployeesByField({
+            field: "fullName",
+            keyword: "An",
+            page: 1,
+            pageSize: 10,
+        });
         (0, globals_1.expect)(searchRes.data.map((e) => e.employeeId)).toEqual([2, 1]);
-        globals_1.jest.mocked(employeeCompanyInfo_1.EmployeeCompanyInfo.findOne).mockResolvedValueOnce({ employeeCode: "NV-009" });
+        globals_1.jest
+            .mocked(employeeCompanyInfo_1.EmployeeCompanyInfo.findOne)
+            .mockResolvedValueOnce({ employeeCode: "NV-009" });
         globals_1.jest.mocked(employeeRepository_1.employeeRepository.createEmployee).mockResolvedValue({ employeeId: 10 });
         await employeeService_1.employeeService.createEmployee({ fullName: "An", companyInfo: { employeeCode: "nv" } });
         (0, globals_1.expect)(orderHelpers_1.createDataTable).toHaveBeenCalledWith(globals_1.expect.objectContaining({
@@ -210,7 +299,10 @@ const employeeService_1 = require("../service/employeeService");
             data: globals_1.expect.objectContaining({ employeeCode: "NV-010" }),
         }));
         globals_1.jest.mocked(employeeRepository_1.employeeRepository.findEmployeeByPk).mockResolvedValueOnce(null);
-        await (0, globals_1.expect)(employeeService_1.employeeService.deleteEmployee(99)).rejects.toMatchObject({ statusCode: 404, errorCode: "EMPLOYEE_NOT_FOUND" });
+        await (0, globals_1.expect)(employeeService_1.employeeService.deleteEmployee(99)).rejects.toMatchObject({
+            statusCode: 404,
+            errorCode: "EMPLOYEE_NOT_FOUND",
+        });
     });
 });
 //# sourceMappingURL=customerProductEmployee.test.js.map

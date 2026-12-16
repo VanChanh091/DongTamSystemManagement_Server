@@ -14,7 +14,7 @@ const outboundHistory_1 = require("../../models/warehouse/outbound/outboundHisto
 const paperRequirements_1 = require("../../models/planning/requirement/paperRequirements");
 const qcInspectionBox_1 = require("../../models/qualityControl/inspection/qcInspectionBox");
 const qcInspectionPaper_1 = require("../../models/qualityControl/inspection/qcInspectionPaper");
-const productionRevenueRule_1 = require("../../utils/helper/modelHelper/productionRevenueRule");
+const productionRevenueRule_1 = require("../../utils/helper/modelHelper/synthetic/productionRevenueRule");
 exports.syntheticReportRepository = {
     //====================================REVENUE DAY========================================
     getRawOutboundByCustomer: async ({ startDate, endDate, userId, }) => {

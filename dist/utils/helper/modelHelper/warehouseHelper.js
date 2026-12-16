@@ -17,7 +17,9 @@ const paymentAllocation_1 = require("../../../models/warehouse/payment/paymentAl
 const core_debt_helper_1 = require("../core_debt_helper");
 const debtDeductionRepository_1 = require("../../../repository/debt/debtDeductionRepository");
 const paymentAllocationRepository_1 = require("../../../repository/debt/paymentAllocationRepository");
-const orderHelpers_1 = require("./orderHelpers");
+const customerSurplusRepository_1 = require("../../../repository/debt/customerSurplusRepository");
+const orderHelpers_1 = require("./order/orderHelpers");
+const surplusHelper_1 = require("./surplusHelper");
 const buildSearchWhereCondition = async (field, keyword, startDate, endDate) => {
     let searchWhereCondition = {};
     if (field === "dateOutbound") {
@@ -165,10 +167,16 @@ const applyOrderDepositsToOutbound = async ({ outbound, groupAmountMap, customer
     if (approvedDeposits.length === 0)
         return;
     const requestIds = approvedDeposits.map((d) => d.requestId);
-    const existingAllocations = await paymentAllocationRepository_1.paymentAllocationRepository.getPaymentAllocationById({
-        requestIds,
-        transaction,
-    });
+    const [existingAllocations, releasedSurplusMap] = await Promise.all([
+        paymentAllocationRepository_1.paymentAllocationRepository.getPaymentAllocationById({
+            requestIds,
+            transaction,
+        }),
+        customerSurplusRepository_1.customerSurplusRepo.sumReleasedByRequestIds({
+            requestIds,
+            transaction,
+        }),
+    ]);
     const allocatedMap = new Map();
     for (const row of existingAllocations) {
         allocatedMap.set(Number(row.requestId), Number(row.totalAllocated || 0));
@@ -186,7 +194,8 @@ const applyOrderDepositsToOutbound = async ({ outbound, groupAmountMap, customer
         if (groupBudget <= 0)
             continue;
         const alreadyAllocated = allocatedMap.get(deposit.requestId) || 0;
-        const remainingDeposit = (0, core_debt_helper_1.round2)(Number(deposit.amountRequested || 0) - alreadyAllocated);
+        const alreadyReleased = releasedSurplusMap.get(deposit.requestId) || 0;
+        const remainingDeposit = (0, core_debt_helper_1.round2)(Number(deposit.amountRequested || 0) - alreadyAllocated - alreadyReleased);
         if (remainingDeposit <= 0)
             continue;
         const applyAmount = (0, core_debt_helper_1.round2)(Math.min(remainingDeposit, groupBudget, outboundRemaining));
@@ -245,10 +254,23 @@ const recalculateOutboundDeposits = async ({ outbound, groupAmountMap, customerI
     });
     const depositRequestIdSet = new Set(depositRequestIds);
     const depositAllocationIds = [];
+    const surplusAllocations = [];
+    const surplusAllocationIds = [];
     const preservedAllocatedAtMap = new Map();
+    const preservedSurplusAllocatedAtMap = new Map();
     let totalDepositAllocated = 0;
+    let totalSurplusAllocated = 0;
     for (const alloc of existingAllocations) {
-        if (alloc.requestId && depositRequestIdSet.has(alloc.requestId)) {
+        if (alloc.surplusId) {
+            surplusAllocations.push(alloc);
+            surplusAllocationIds.push(alloc.allocationId);
+            totalSurplusAllocated += Number(alloc.amountAllocation || 0);
+            const allocDate = alloc.allocatedAt || alloc.createdAt;
+            if (allocDate && !preservedSurplusAllocatedAtMap.has(alloc.surplusId)) {
+                preservedSurplusAllocatedAtMap.set(alloc.surplusId, new Date(allocDate));
+            }
+        }
+        else if (alloc.requestId && depositRequestIdSet.has(alloc.requestId)) {
             depositAllocationIds.push(alloc.allocationId);
             totalDepositAllocated += Number(alloc.amountAllocation || 0);
             const allocDate = alloc.allocatedAt || alloc.createdAt;
@@ -258,14 +280,23 @@ const recalculateOutboundDeposits = async ({ outbound, groupAmountMap, customerI
         }
     }
     const roundedDepositAllocated = (0, core_debt_helper_1.round2)(totalDepositAllocated);
-    const nonDepositPaid = Math.max(0, Math.round(Number(outbound.paidAmount ?? 0) - roundedDepositAllocated));
+    const roundedSurplusAllocated = (0, core_debt_helper_1.round2)(totalSurplusAllocated);
+    const nonDepositPaid = Math.max(0, Math.round(Number(outbound.paidAmount ?? 0) - roundedDepositAllocated - roundedSurplusAllocated));
     const writeOffAmount = Math.round(Number(outbound.writeOffAmount ?? 0));
     if (totalPricePayment < nonDepositPaid + writeOffAmount) {
         throw appError_1.AppError.BadRequest("Tổng tiền phiếu xuất kho sau chỉnh sửa không được nhỏ hơn số tiền đã thanh toán!", "OUTBOUND_PAYMENT_EXCEEDED");
     }
-    if (depositAllocationIds.length > 0) {
+    const allocationIdsToDelete = [...depositAllocationIds, ...surplusAllocationIds];
+    if (allocationIdsToDelete.length > 0) {
         await paymentAllocationRepository_1.paymentAllocationRepository.deleteAllocationsByIds({
-            allocationIds: depositAllocationIds,
+            allocationIds: allocationIdsToDelete,
+            transaction,
+        });
+    }
+    if (surplusAllocations.length > 0) {
+        await (0, surplusHelper_1.restoreSurplusAllocations)({
+            surplusAllocations,
+            customerId: customerId || outbound.customerId,
             transaction,
         });
     }
@@ -282,6 +313,7 @@ const recalculateOutboundDeposits = async ({ outbound, groupAmountMap, customerI
         totalOutboundQty,
         updatedBy,
     }, { transaction });
+    // Tầng 1: Áp lại cọc đơn hàng theo nhóm
     if (customerId && baseRemaining > 0 && groupAmountMap.size > 0) {
         await (0, exports.applyOrderDepositsToOutbound)({
             outbound,
@@ -289,6 +321,15 @@ const recalculateOutboundDeposits = async ({ outbound, groupAmountMap, customerI
             customerId,
             transaction,
             preservedAllocatedAtMap,
+        });
+    }
+    // Tầng 2: Áp lại tiền dư khách hàng (nếu PXK vẫn còn phải thu)
+    if (customerId && Number(outbound.remainingAmount || 0) >= 1) {
+        await (0, surplusHelper_1.applyCustomerSurplusToOutbound)({
+            outbound,
+            customerId,
+            transaction,
+            preservedAllocatedAtMap: preservedSurplusAllocatedAtMap,
         });
     }
 };

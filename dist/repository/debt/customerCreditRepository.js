@@ -1,11 +1,11 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.customerCreditRepository = void 0;
+const user_1 = require("../../models/user/user");
 const sequelize_1 = require("sequelize");
 const customer_1 = require("../../models/customer/customer");
 const customerPayment_1 = require("../../models/customer/customerPayment");
 const customerCreditRequest_1 = require("../../models/debt/customerCreditRequest");
-const user_1 = require("../../models/user/user");
 exports.customerCreditRepository = {
     buildCreditRequestOptions: ({ page, pageSize, status, filterUserId, customerId, }) => {
         const whereCondition = {};

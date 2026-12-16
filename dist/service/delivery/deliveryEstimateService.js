@@ -14,12 +14,13 @@ const deliveryScheduleService_1 = require("./deliveryScheduleService");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const deliveryRequest_1 = require("../../models/delivery/deliveryRequest");
 const deliveryRepository_1 = require("../../repository/deliveryRepository");
-const orderHelpers_1 = require("../../utils/helper/modelHelper/orderHelpers");
+const orderHelpers_1 = require("../../utils/helper/modelHelper/order/orderHelpers");
 const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
 const planningBoxMachineTime_1 = require("../../models/planning/planningBoxMachineTime");
 const meiliTransformer_1 = require("../../assets/configs/meilisearch/meiliTransformer");
 const warehouseRepository_1 = require("../../repository/warehouse/warehouseRepository");
 const planningPaperRepository_1 = require("../../repository/planning/planningPaperRepository");
+const surplusHelper_1 = require("../../utils/helper/modelHelper/surplusHelper");
 exports.deliveryEstimateService = {
     getPlanningEstimateTime: async ({ page = 1, pageSize = 20, dayStart, estimateTime, userId, all = "false", }) => {
         try {
@@ -315,6 +316,11 @@ exports.deliveryEstimateService = {
                 if (orderIds.size > 0) {
                     const listOrderIds = Array.from(orderIds);
                     await order_1.Order.update({ status: "completed" }, { where: { orderId: listOrderIds }, transaction });
+                    await (0, surplusHelper_1.releaseOrderDepositSurplusForGroups)({
+                        orderIds: listOrderIds,
+                        force: false,
+                        transaction,
+                    });
                     //--------------------MEILISEARCH-----------------------
                     await deliveryScheduleService_1.deliveryScheduleService._syncOrderForMeili(listOrderIds, transaction);
                     const papers = await planningPaperRepository_1.planningPaperRepository.syncAllPaperToMeili({

@@ -3,11 +3,11 @@
     <channel>
         <title>DongTam Updates</title>
         <item>
-            <title>Version 5.0.1</title>
-            <sparkle:version>5.0.1</sparkle:version> 
+            <title>Version 5.0.2</title>
+            <sparkle:version>5.0.2</sparkle:version> 
             <description>
             </description>
-            <pubDate>Thu, 12 November 2026</pubDate>
+            <pubDate>Wed, 16 December 2026</pubDate>
             <enclosure url="dongtam.exe" 
                     sparkle:os="windows" 
                     length="12345678" 

@@ -1,9 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.debtDeductionRepository = void 0;
+const customer_1 = require("../../models/customer/customer");
 const sequelize_1 = require("sequelize");
 const debtDeductionRequest_1 = require("../../models/debt/debtDeductionRequest");
-const customer_1 = require("../../models/customer/customer");
 exports.debtDeductionRepository = {
     buildDebtDeductionOptions: ({ page, pageSize, isExport = false, status, filterUserId, customerId, requestType, orderGroupCode, }) => {
         const debtCondition = { status: { [sequelize_1.Op.in]: status } };

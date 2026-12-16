@@ -23,6 +23,14 @@ const scrapReportRepository_1 = require("../../repository/production/scrapReport
 const reportRepository_1 = require("../../repository/production/reportRepository");
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { scrap } = cacheKey_1.CacheKey.report;
+const VALID_SHIFT_PRODUCTION = ["Ca 1", "Ca 2", "Ca 3"];
+const validateShiftProduction = (shiftProduction) => {
+    const normalized = typeof shiftProduction === "string" ? shiftProduction.trim() : "";
+    if (!VALID_SHIFT_PRODUCTION.includes(normalized)) {
+        throw appError_1.AppError.BadRequest(`Ca sản xuất không hợp lệ: '${shiftProduction ?? ""}'. Chỉ chấp nhận: ${VALID_SHIFT_PRODUCTION.join(", ")}`, "INVALID_SHIFT_PRODUCTION");
+    }
+    return normalized;
+};
 exports.scrapReportService = {
     getScrapReportWaitingCheck: async () => {
         try {
@@ -145,18 +153,19 @@ exports.scrapReportService = {
         const { qtyProduction = 0, qtyForklift = 0, qtyInventory = 0, qtyCoreTube = 0, qtyOther = 0, } = scrapData;
         try {
             return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
-                if (!wasteNormField.shiftProduction || !wasteNormField.machine) {
+                if (!wasteNormField || !wasteNormField.shiftProduction || !wasteNormField.machine) {
                     throw appError_1.AppError.BadRequest("Missing required parameters", "MISSING_PARAMETERS");
                 }
+                const validShiftProduction = validateShiftProduction(wasteNormField.shiftProduction);
                 const totalQtyScrap = qtyProduction + qtyForklift + qtyInventory + qtyCoreTube + qtyOther;
                 const response = await scrapReport_1.ScrapReport.create({
+                    ...scrapData,
                     totalQtyScrap,
                     reportedAt: new Date(),
                     dayCompleted: wasteNormField.dayCompleted,
                     reportedBy: wasteNormField.shiftManagement,
                     machine: wasteNormField.machine,
-                    shiftProduction: wasteNormField.shiftProduction,
-                    ...scrapData,
+                    shiftProduction: validShiftProduction,
                 }, { transaction });
                 //--------------------MEILISEARCH-----------------------
                 const newScrap = await scrapReportRepository_1.scrapReportRepository.syncScrapReportToMeili({
@@ -185,23 +194,24 @@ exports.scrapReportService = {
         const { qtyProduction = 0, qtyForklift = 0, qtyInventory = 0, qtyCoreTube = 0, qtyOther = 0, } = updateData;
         try {
             return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
-                if (!wasteNormField.shiftProduction || !wasteNormField.machine) {
+                if (!wasteNormField || !wasteNormField.shiftProduction || !wasteNormField.machine) {
                     throw appError_1.AppError.BadRequest("Missing required parameters", "MISSING_PARAMETERS");
                 }
+                const validShiftProduction = validateShiftProduction(wasteNormField.shiftProduction);
                 const scrapReport = await scrapReport_1.ScrapReport.findByPk(scrapId, { transaction });
                 if (!scrapReport) {
                     throw appError_1.AppError.BadRequest("Scrap report not found", "SCRAP_REPORT_NOT_FOUND");
                 }
                 const totalQtyScrap = qtyProduction + qtyForklift + qtyInventory + qtyCoreTube + qtyOther;
                 const response = await scrapReport.update({
+                    ...updateData,
                     totalQtyScrap,
                     machine: wasteNormField.machine,
                     reportedBy: wasteNormField.shiftManagement,
                     dayCompleted: wasteNormField.dayCompleted,
-                    shiftProduction: wasteNormField.shiftProduction,
+                    shiftProduction: validShiftProduction,
                     rejectReason: "",
                     status: "pending",
-                    ...updateData,
                 }, { transaction });
                 //--------------------MEILISEARCH-----------------------
                 const scrapUpdated = await scrapReportRepository_1.scrapReportRepository.syncScrapReportToMeili({
@@ -258,6 +268,7 @@ exports.scrapReportService = {
     allocateScrapReport: async ({ scrapId, machine, dayCompleted, shiftProduction, }) => {
         try {
             return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
+                const validShiftProduction = validateShiftProduction(shiftProduction);
                 const scrapReports = await scrapReport_1.ScrapReport.findAll({
                     where: { scrapId: { [sequelize_1.Op.in]: scrapId } },
                     attributes: { exclude: ["createdAt", "updatedAt"] },
@@ -276,7 +287,7 @@ exports.scrapReportService = {
                     where: {
                         machine,
                         dayCompleted: { [sequelize_1.Op.between]: [startDate, endDate] },
-                        shiftProduction,
+                        shiftProduction: validShiftProduction,
                         status: "confirmed",
                         scrapId: { [sequelize_1.Op.notIn]: scrapId },
                     },
@@ -289,7 +300,7 @@ exports.scrapReportService = {
                 await exports.scrapReportService.reportWasteNormPaper({
                     machine,
                     dayCompleted,
-                    shiftProduction,
+                    shiftProduction: validShiftProduction,
                     qtyWasteNorm: totalQtyScrap,
                     transaction,
                 });

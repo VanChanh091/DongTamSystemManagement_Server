@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.isCustomerPaymentConfigValid = exports.validateAndNormalizePaymentConfig = exports.getMinDepositRate = exports.getManagerMaxPaymentTermDays = exports.getManagerCreditLimitThreshold = void 0;
+exports.isCustomerPaymentConfigValid = exports.hasCreditPaymentConfig = exports.validateAndNormalizePaymentConfig = exports.getMinDepositRate = exports.getManagerMaxPaymentTermDays = exports.getManagerCreditLimitThreshold = void 0;
 const appError_1 = require("../appError");
 const getManagerCreditLimitThreshold = () => Number(process.env.MANAGER_CREDIT_LIMIT_THRESHOLD) || 50_000_000;
 exports.getManagerCreditLimitThreshold = getManagerCreditLimitThreshold;
@@ -31,12 +31,12 @@ const validateAndNormalizePaymentConfig = (input) => {
     }
     switch (paymentType) {
         case "daily":
-            // Theo ngày: mặc định paymentTermDays = 0, closingDays = []
+            // Theo ngày: chốt hằng ngày (closingDays = []), cho phép cấu hình paymentTermDays >= 0
             return {
                 debtLimit,
                 paymentType,
                 closingDays: [],
-                paymentTermDays: 0,
+                paymentTermDays,
             };
         case "weekly": {
             if (rawClosingDays.length === 0 ||
@@ -79,6 +79,8 @@ const validateAndNormalizePaymentConfig = (input) => {
     }
 };
 exports.validateAndNormalizePaymentConfig = validateAndNormalizePaymentConfig;
+const hasCreditPaymentConfig = (config) => config.debtLimit > 0 || config.paymentTermDays > 0 || config.paymentType !== "daily";
+exports.hasCreditPaymentConfig = hasCreditPaymentConfig;
 /**
  * Kiểm tra cấu hình thanh toán hiện tại của KH cũ có hợp lệ để duyệt đơn hay không.
  */

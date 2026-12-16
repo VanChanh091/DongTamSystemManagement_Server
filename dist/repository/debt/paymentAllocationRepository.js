@@ -1,12 +1,12 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.paymentAllocationRepository = void 0;
+const customer_1 = require("../../models/customer/customer");
+const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
+const debtDeductionRequest_1 = require("../../models/debt/debtDeductionRequest");
+const outboundHistory_1 = require("../../models/warehouse/outbound/outboundHistory");
 const sequelize_1 = require("sequelize");
 const paymentAllocation_1 = require("../../models/warehouse/payment/paymentAllocation");
-const outboundHistory_1 = require("../../models/warehouse/outbound/outboundHistory");
-const customer_1 = require("../../models/customer/customer");
-const debtDeductionRequest_1 = require("../../models/debt/debtDeductionRequest");
-const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 exports.paymentAllocationRepository = {
     getOutboundAllocationHistory: async (outboundId) => {
         return await paymentAllocation_1.PaymentAllocation.findAll({
@@ -52,6 +52,7 @@ exports.paymentAllocationRepository = {
                 {
                     model: debtDeductionRequest_1.DebtDeductionRequest,
                     as: "debtDeduction",
+                    required: false,
                     attributes: ["requestId", "requestedBy", "approvedBy"],
                 },
             ],
@@ -78,7 +79,14 @@ exports.paymentAllocationRepository = {
     getAllocationsByOutboundId: async ({ outboundId, transaction, lock, }) => {
         return await paymentAllocation_1.PaymentAllocation.findAll({
             where: { outboundId },
-            attributes: ["allocationId", "requestId", "amountAllocation", "allocatedAt", "createdAt"],
+            attributes: [
+                "allocationId",
+                "requestId",
+                "surplusId",
+                "amountAllocation",
+                "allocatedAt",
+                "createdAt",
+            ],
             transaction,
             lock,
         });

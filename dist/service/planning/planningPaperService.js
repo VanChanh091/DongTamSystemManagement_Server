@@ -25,7 +25,7 @@ const timeRunningPaper_1 = require("./helper/timeRunningPaper");
 const planningPaper_1 = require("../../models/planning/planningPaper");
 const planningPaperRepository_1 = require("../../repository/planning/planningPaperRepository");
 const planningPaperRowAndColumn_1 = require("../../utils/mapping/planningPaperRowAndColumn");
-const excelExporter_1 = require("../../utils/helper/excelExporter");
+const excelExporter_1 = require("../../utils/helper/export/excelExporter");
 const manufactureHelper_1 = require("../../utils/helper/modelHelper/manufactureHelper");
 const paperRequirements_1 = require("../../models/planning/requirement/paperRequirements");
 const crud_helper_repository_1 = require("../../repository/helper/crud.helper.repository");
@@ -225,8 +225,8 @@ exports.planningPaperService = {
             extraValidator: (papers) => {
                 for (const p of papers) {
                     if (forceComplete) {
-                        const qtyManufacture = p.Order.quantityManufacture ?? 0;
-                        if (qtyManufacture !== 0) {
+                        const runningPlan = p.runningPlan ?? 0;
+                        if (runningPlan !== 0) {
                             throw appError_1.AppError.BadRequest(`Đơn ${p.orderId} còn số lượng chưa sản xuất`, "PLANNING_NOT_PRODUCED");
                         }
                     }

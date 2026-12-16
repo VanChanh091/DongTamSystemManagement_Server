@@ -20,7 +20,7 @@ const cacheManager_1 = require("../utils/helper/cache/cacheManager");
 const transactionHelper_1 = require("../utils/helper/transactionHelper");
 const crud_helper_repository_1 = require("../repository/helper/crud.helper.repository");
 const meilisearch_connect_1 = require("../assets/configs/connect/meilisearch.connect");
-const orderHelpers_1 = require("../utils/helper/modelHelper/orderHelpers");
+const orderHelpers_1 = require("../utils/helper/modelHelper/order/orderHelpers");
 const paymentConfigValidator_1 = require("../utils/helper/paymentConfigValidator");
 const meiliTransformer_1 = require("../assets/configs/meilisearch/meiliTransformer");
 const labelFields_1 = require("../assets/labelFields");
@@ -249,8 +249,12 @@ exports.orderService = {
                     throw appError_1.AppError.BadRequest("Invalid userId parameter", "INVALID_FIELD");
                 }
                 const validation = await (0, orderHelpers_1.validateCustomerAndProduct)(customerId, productId, transaction);
-                if (!validation.success)
+                if (!validation.success) {
+                    if (validation.statusCode === 403) {
+                        throw appError_1.AppError.Forbidden(validation.message, validation.errorCode);
+                    }
                     throw appError_1.AppError.NotFound(validation.message);
+                }
                 //create id + number auto increase
                 const metrics = await (0, orderHelpers_1.calculateOrderMetrics)(restOrderData, transaction);
                 const { newOrderId, existingCustomerId } = await (0, orderHelpers_1.generateOrderId)(prefix, transaction);
@@ -337,8 +341,12 @@ exports.orderService = {
                 const targetCustomerId = restOrderData.customerId ?? order.customerId;
                 const targetProductId = restOrderData.productId ?? order.productId;
                 const validation = await (0, orderHelpers_1.validateCustomerAndProduct)(targetCustomerId, targetProductId, transaction);
-                if (!validation.success)
+                if (!validation.success) {
+                    if (validation.statusCode === 403) {
+                        throw appError_1.AppError.Forbidden(validation.message, validation.errorCode);
+                    }
                     throw appError_1.AppError.NotFound(validation.message);
+                }
                 const mergedData = { ...order.toJSON(), ...restOrderData };
                 const metrics = await (0, orderHelpers_1.calculateOrderMetrics)(mergedData, transaction);
                 //Cập nhật thông tin hoặc xóa hình ảnh

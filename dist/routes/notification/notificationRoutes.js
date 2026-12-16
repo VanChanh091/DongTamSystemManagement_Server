@@ -12,6 +12,7 @@ const router = (0, express_1.default)();
 //=======================NOTIFICATION=======================
 router.get("/", authMiddleware_1.default, notificationController_1.getMyNofitications);
 router.put("/", authMiddleware_1.default, notificationController_1.confirmRequestChanging);
+router.put("/confirm-all", authMiddleware_1.default, notificationController_1.confirmAllNotifications);
 //=======================EVENT=======================
 router.post("/order", authMiddleware_1.default, (0, orderRoutes_1.authorizeSaleAccess)(), notificationController_1.requestChangeInfoOrder);
 router.post("/planning", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Operation"], permissions: ["plan"], requireDept: true }), notificationController_1.handleRequestChanging);

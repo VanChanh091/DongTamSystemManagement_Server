@@ -1,18 +1,18 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.debtRepository = void 0;
-const sequelize_1 = require("sequelize");
-const customerPayment_1 = require("../../models/customer/customerPayment");
-const outboundHistory_1 = require("../../models/warehouse/outbound/outboundHistory");
-const customer_1 = require("../../models/customer/customer");
-const paymentAllocation_1 = require("../../models/warehouse/payment/paymentAllocation");
-const debtDeductionRequest_1 = require("../../models/debt/debtDeductionRequest");
 const order_1 = require("../../models/order/order");
-const inventory_1 = require("../../models/warehouse/inventory/inventory");
-const outboundDetail_1 = require("../../models/warehouse/outbound/outboundDetail");
-const orderHelpers_1 = require("../../utils/helper/modelHelper/orderHelpers");
-const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
+const customer_1 = require("../../models/customer/customer");
 const core_debt_helper_1 = require("../../utils/helper/core_debt_helper");
+const inventory_1 = require("../../models/warehouse/inventory/inventory");
+const customerPayment_1 = require("../../models/customer/customerPayment");
+const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
+const debtDeductionRequest_1 = require("../../models/debt/debtDeductionRequest");
+const outboundDetail_1 = require("../../models/warehouse/outbound/outboundDetail");
+const outboundHistory_1 = require("../../models/warehouse/outbound/outboundHistory");
+const paymentAllocation_1 = require("../../models/warehouse/payment/paymentAllocation");
+const sequelize_1 = require("sequelize");
+const orderHelpers_1 = require("../../utils/helper/modelHelper/order/orderHelpers");
 exports.debtRepository = {
     findOneCustomerPayment: async (customerId, transaction) => {
         return await customerPayment_1.CustomerPayment.findOne({
@@ -106,9 +106,7 @@ exports.debtRepository = {
             dateOutbound: { [sequelize_1.Op.lte]: targetEndStr },
             [sequelize_1.Op.or]: [
                 { remainingAmount: { [sequelize_1.Op.gt]: 0 } },
-                ...(futureOutboundIds.length > 0
-                    ? [{ outboundId: { [sequelize_1.Op.in]: futureOutboundIds } }]
-                    : []),
+                ...(futureOutboundIds.length > 0 ? [{ outboundId: { [sequelize_1.Op.in]: futureOutboundIds } }] : []),
             ],
         };
         if (customerFilter !== undefined) {
@@ -141,7 +139,10 @@ exports.debtRepository = {
         return (await outboundHistory_1.OutboundHistory.findAll({
             attributes: [
                 [(0, sequelize_1.col)("OutboundHistory.customerId"), "customerId"],
-                [(0, sequelize_1.fn)("COALESCE", (0, sequelize_1.fn)("SUM", (0, sequelize_1.fn)("ROUND", (0, sequelize_1.col)("OutboundHistory.remainingAmount"))), 0), "totalDebt"],
+                [
+                    (0, sequelize_1.fn)("COALESCE", (0, sequelize_1.fn)("SUM", (0, sequelize_1.fn)("ROUND", (0, sequelize_1.col)("OutboundHistory.remainingAmount"))), 0),
+                    "totalDebt",
+                ],
             ],
             where: {
                 status: { [sequelize_1.Op.in]: ["unpaid", "partial"] },

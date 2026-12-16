@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.handleRequestChanging = exports.requestChangeInfoOrder = exports.confirmRequestChanging = exports.getMyNofitications = void 0;
+exports.handleRequestChanging = exports.requestChangeInfoOrder = exports.confirmAllNotifications = exports.confirmRequestChanging = exports.getMyNofitications = void 0;
 const notificationService_1 = require("../../service/notification/notificationService");
 const orderService_notification_1 = require("../../service/notification/orderService.notification");
 const planningService_notification_1 = require("../../service/notification/planningService.notification");
@@ -29,6 +29,20 @@ const confirmRequestChanging = async (req, res, next) => {
     }
 };
 exports.confirmRequestChanging = confirmRequestChanging;
+const confirmAllNotifications = async (req, res, next) => {
+    const { notificationIds } = req.body;
+    try {
+        const response = await notificationService_1.notificationService.confirmAllNotifications({
+            notificationIds: Array.isArray(notificationIds) ? notificationIds : [],
+            userId: req.user.userId,
+        });
+        return res.status(200).json(response);
+    }
+    catch (error) {
+        next(error);
+    }
+};
+exports.confirmAllNotifications = confirmAllNotifications;
 //=========================ORDER============================
 const requestChangeInfoOrder = async (req, res, next) => {
     const { receiverId } = req.query;

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.writeOffDebt = exports.importAmountPayment = exports.paymentDebtByCustomerId = exports.exportDebtCustomer = exports.handleClosingDebt = exports.getCustomerDebtSummary = void 0;
+exports.getCustomerSurpluses = exports.writeOffDebt = exports.importAmountPayment = exports.paymentDebtByCustomerId = exports.exportDebtCustomer = exports.handleClosingDebt = exports.getCustomerDebtSummary = void 0;
 const appError_1 = require("../../../../utils/appError");
 const debtManagementService_1 = require("../../../../service/debt/debtManagementService");
 //=================================CLOSING DEBT=======================================
@@ -112,4 +112,22 @@ const writeOffDebt = async (req, res, next) => {
     }
 };
 exports.writeOffDebt = writeOffDebt;
+//=================================SURPLUS=======================================
+const getCustomerSurpluses = async (req, res, next) => {
+    const { page, pageSize, customerId, status, sourceType } = req.query;
+    try {
+        const response = await debtManagementService_1.debtManagementService.getCustomerSurpluses({
+            page: Number(page) || 1,
+            pageSize: Number(pageSize) || 35,
+            customerId: customerId || undefined,
+            status: status || undefined,
+            sourceType: sourceType || undefined,
+        });
+        return res.status(200).json(response);
+    }
+    catch (error) {
+        next(error);
+    }
+};
+exports.getCustomerSurpluses = getCustomerSurpluses;
 //# sourceMappingURL=debtManagementController.js.map

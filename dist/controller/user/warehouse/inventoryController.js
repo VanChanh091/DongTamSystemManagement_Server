@@ -129,10 +129,14 @@ exports.getInventoryWipSheets = getInventoryWipSheets;
 const exportInvWipSheets = async (req, res, next) => {
     const { targetDate, toDate } = (req.body ?? {});
     try {
+        const hasTargetDate = targetDate !== undefined && targetDate !== null && targetDate !== "";
+        const hasToDate = toDate !== undefined && toDate !== null && toDate !== "";
+        const isLegacyToDate = !hasTargetDate && hasToDate;
         await inventoryWipSheetService_1.invWipSheetService.exportInventoryWipSheets({
             res,
             userName: req.user.email,
-            targetDate: targetDate ?? toDate,
+            targetDate: hasTargetDate ? targetDate : toDate,
+            isLegacyToDate,
         });
     }
     catch (error) {

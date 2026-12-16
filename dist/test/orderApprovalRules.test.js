@@ -3,6 +3,16 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+const redis_connect_1 = __importDefault(require("../assets/configs/connect/redis.connect"));
+const customer_1 = require("../models/customer/customer");
+const orderApproved_1 = require("../models/order/orderApproved");
+const adminRepository_1 = require("../repository/admin/adminRepository");
+const debtRepository_1 = require("../repository/debt/debtRepository");
+const adminService_1 = require("../service/admin/adminService");
+const inventoryService_1 = require("../service/inventory/inventoryService");
+const orderHelpers_1 = require("../utils/helper/modelHelper/order/orderHelpers");
+const orderApprovalHelper_1 = require("../utils/helper/modelHelper/order/orderApprovalHelper");
+const paymentConfigValidator_1 = require("../utils/helper/paymentConfigValidator");
 const globals_1 = require("@jest/globals");
 globals_1.jest.mock("../assets/configs/connect/redis.connect", () => {
     const client = {
@@ -94,16 +104,6 @@ globals_1.jest.mock("../models/notification/userNotifications", () => ({
         bulkCreate: globals_1.jest.fn(),
     },
 }));
-const redis_connect_1 = __importDefault(require("../assets/configs/connect/redis.connect"));
-const customer_1 = require("../models/customer/customer");
-const orderApproved_1 = require("../models/order/orderApproved");
-const adminRepository_1 = require("../repository/admin/adminRepository");
-const debtRepository_1 = require("../repository/debt/debtRepository");
-const adminService_1 = require("../service/admin/adminService");
-const inventoryService_1 = require("../service/inventory/inventoryService");
-const orderHelpers_1 = require("../utils/helper/modelHelper/orderHelpers");
-const orderApprovalHelper_1 = require("../utils/helper/modelHelper/orderApprovalHelper");
-const paymentConfigValidator_1 = require("../utils/helper/paymentConfigValidator");
 const mockedDebtRepo = globals_1.jest.mocked(debtRepository_1.debtRepository);
 const mockedAdminRepo = globals_1.jest.mocked(adminRepository_1.adminRepository);
 const mockedRedis = redis_connect_1.default;
@@ -165,6 +165,18 @@ const makeOrder = ({ orderId = "100/26/12/D001", customerId = "KH00000001", tota
         (0, globals_1.expect)((0, paymentConfigValidator_1.isCustomerPaymentConfigValid)(undefined)).toBe(false);
         (0, globals_1.expect)((0, paymentConfigValidator_1.isCustomerPaymentConfigValid)(null)).toBe(false);
         (0, globals_1.expect)((0, paymentConfigValidator_1.isCustomerPaymentConfigValid)({ paymentType: "daily", paymentTermDays: 0 })).toBe(true);
+        (0, globals_1.expect)((0, paymentConfigValidator_1.isCustomerPaymentConfigValid)({ paymentType: "daily", paymentTermDays: 7 })).toBe(true);
+        (0, globals_1.expect)((0, paymentConfigValidator_1.validateAndNormalizePaymentConfig)({
+            debtLimit: 50_000_000,
+            paymentType: "daily",
+            closingDays: [15],
+            paymentTermDays: 7,
+        })).toEqual({
+            debtLimit: 50_000_000,
+            paymentType: "daily",
+            closingDays: [],
+            paymentTermDays: 7,
+        });
         (0, globals_1.expect)((0, paymentConfigValidator_1.isCustomerPaymentConfigValid)({
             paymentType: "weekly",
             closingDays: [1],

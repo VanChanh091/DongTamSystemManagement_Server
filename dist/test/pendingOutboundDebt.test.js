@@ -1,5 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+const order_1 = require("../models/order/order");
+const outboundDetail_1 = require("../models/warehouse/outbound/outboundDetail");
+const debtRepository_1 = require("../repository/debt/debtRepository");
 const globals_1 = require("@jest/globals");
 globals_1.jest.mock("../models/customer/customerPayment", () => ({ CustomerPayment: {} }));
 globals_1.jest.mock("../models/warehouse/outbound/outboundHistory", () => ({ OutboundHistory: {} }));
@@ -11,9 +14,6 @@ globals_1.jest.mock("../models/warehouse/inventory/inventory", () => ({ Inventor
 globals_1.jest.mock("../models/warehouse/outbound/outboundDetail", () => ({
     OutboundDetail: { findAll: globals_1.jest.fn() },
 }));
-const order_1 = require("../models/order/order");
-const outboundDetail_1 = require("../models/warehouse/outbound/outboundDetail");
-const debtRepository_1 = require("../repository/debt/debtRepository");
 (0, globals_1.describe)("debtRepository.getCustomersPendingOutboundDebt", () => {
     (0, globals_1.beforeEach)(() => {
         globals_1.jest.clearAllMocks();
@@ -48,9 +48,9 @@ const debtRepository_1 = require("../repository/debt/debtRepository");
                 },
             },
         ]);
-        globals_1.jest.mocked(outboundDetail_1.OutboundDetail.findAll).mockResolvedValueOnce([
-            { orderId: "100/26/12/D001", totalOutbound: 10000 },
-        ]);
+        globals_1.jest
+            .mocked(outboundDetail_1.OutboundDetail.findAll)
+            .mockResolvedValueOnce([{ orderId: "100/26/12/D001", totalOutbound: 10000 }]);
         const afterNegativeExport = await debtRepository_1.debtRepository.getCustomersPendingOutboundDebt(["KH01"]);
         (0, globals_1.expect)(afterNegativeExport.get("KH01")).toBe(5_000_000);
     });
@@ -70,9 +70,9 @@ const debtRepository_1 = require("../repository/debt/debtRepository");
                 },
             },
         ]);
-        globals_1.jest.mocked(outboundDetail_1.OutboundDetail.findAll).mockResolvedValueOnce([
-            { orderId: "100/26/12/D001", totalOutbound: 16000 },
-        ]);
+        globals_1.jest
+            .mocked(outboundDetail_1.OutboundDetail.findAll)
+            .mockResolvedValueOnce([{ orderId: "100/26/12/D001", totalOutbound: 16000 }]);
         const map = await debtRepository_1.debtRepository.getCustomersPendingOutboundDebt(["KH01"]);
         (0, globals_1.expect)(map.get("KH01") ?? 0).toBe(0);
     });
@@ -112,9 +112,9 @@ const debtRepository_1 = require("../repository/debt/debtRepository");
                 },
             },
         ]);
-        globals_1.jest.mocked(outboundDetail_1.OutboundDetail.findAll).mockResolvedValueOnce([
-            { orderId: "128/12/26/D001", totalOutbound: 25540 },
-        ]);
+        globals_1.jest
+            .mocked(outboundDetail_1.OutboundDetail.findAll)
+            .mockResolvedValueOnce([{ orderId: "128/12/26/D001", totalOutbound: 25540 }]);
         const map = await debtRepository_1.debtRepository.getCustomersPendingOutboundDebt(["DUONGPHONG0721"]);
         (0, globals_1.expect)(map.get("DUONGPHONG0721")).toBe(37_327_716);
     });
@@ -134,9 +134,9 @@ const debtRepository_1 = require("../repository/debt/debtRepository");
                 },
             },
         ]);
-        globals_1.jest.mocked(outboundDetail_1.OutboundDetail.findAll).mockResolvedValueOnce([
-            { orderId: "100/26/12/D001", totalOutbound: 15000 },
-        ]);
+        globals_1.jest
+            .mocked(outboundDetail_1.OutboundDetail.findAll)
+            .mockResolvedValueOnce([{ orderId: "100/26/12/D001", totalOutbound: 15000 }]);
         const map = await debtRepository_1.debtRepository.getCustomersPendingOutboundDebt(["KH01"]);
         (0, globals_1.expect)(map.get("KH01") ?? 0).toBe(0);
     });
@@ -156,9 +156,9 @@ const debtRepository_1 = require("../repository/debt/debtRepository");
                 },
             },
         ]);
-        globals_1.jest.mocked(outboundDetail_1.OutboundDetail.findAll).mockResolvedValueOnce([
-            { orderId: "100/26/12/D001", totalOutbound: 10000 },
-        ]);
+        globals_1.jest
+            .mocked(outboundDetail_1.OutboundDetail.findAll)
+            .mockResolvedValueOnce([{ orderId: "100/26/12/D001", totalOutbound: 10000 }]);
         const map = await debtRepository_1.debtRepository.getCustomersPendingOutboundDebt(["KH01"]);
         (0, globals_1.expect)(map.get("KH01")).toBe(5_000_000);
     });

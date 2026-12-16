@@ -2,7 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.mappingInboundRow = exports.inboundColumns = void 0;
 const dayjs_config_1 = require("../../../assets/configs/dayjs/dayjs.config");
-const orderHelpers_1 = require("../../helper/modelHelper/orderHelpers");
+const orderHelpers_1 = require("../../helper/modelHelper/order/orderHelpers");
 exports.inboundColumns = [
     { header: "STT", key: "index" },
     { header: "Ngày Nhập", key: "dateInbound", style: { numFmt: "dd/mm/yyyy" } },

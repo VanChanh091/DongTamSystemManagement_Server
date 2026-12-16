@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.exportExcelReportDebt = exports.cancelOrderDepositRequest = exports.updateDebtDeductionStatus = exports.requestOrVerifyUrgentOtp = exports.deleteDebtDeduction = exports.updateDebtDeduction = exports.createDebtDeduction = exports.getDebtDeductionRequests = void 0;
+exports.exportExcelReportDebt = exports.releaseOrderDepositSurplus = exports.cancelOrderDepositRequest = exports.updateDebtDeductionStatus = exports.requestOrVerifyUrgentOtp = exports.deleteDebtDeduction = exports.updateDebtDeduction = exports.createDebtDeduction = exports.getDebtDeductionRequests = void 0;
+const appError_1 = require("../../../../utils/appError");
 const debtDeductionService_1 = require("../../../../service/debt/debtDeductionService");
 const getDebtDeductionRequests = async (req, res, next) => {
     const { page, pageSize, status, customerId, userId, requestType, orderGroupCode, orderId } = req.query;
@@ -136,6 +137,23 @@ const cancelOrderDepositRequest = async (req, res, next) => {
     }
 };
 exports.cancelOrderDepositRequest = cancelOrderDepositRequest;
+const releaseOrderDepositSurplus = async (req, res, next) => {
+    const { requestId } = req.query;
+    try {
+        if (!requestId) {
+            throw appError_1.AppError.BadRequest("Thiếu hoặc sai mã phiếu yêu cầu", "INVALID_REQUEST_ID");
+        }
+        const result = await debtDeductionService_1.debtDeductionService.releaseDepositSurplus({
+            currentUser: req.user,
+            requestId: Number(requestId),
+        });
+        return res.status(200).json(result);
+    }
+    catch (error) {
+        next(error);
+    }
+};
+exports.releaseOrderDepositSurplus = releaseOrderDepositSurplus;
 const exportExcelReportDebt = async (req, res, next) => {
     const { fromDate, toDate } = req.body;
     try {
