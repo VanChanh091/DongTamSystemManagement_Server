@@ -21,6 +21,20 @@ import { reportRepository } from "../../repository/production/reportRepository";
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { scrap } = CacheKey.report;
 
+const VALID_SHIFT_PRODUCTION = ["Ca 1", "Ca 2", "Ca 3"] as const;
+type ShiftProduction = (typeof VALID_SHIFT_PRODUCTION)[number];
+
+const validateShiftProduction = (shiftProduction?: string): ShiftProduction => {
+  const normalized = typeof shiftProduction === "string" ? shiftProduction.trim() : "";
+  if (!VALID_SHIFT_PRODUCTION.includes(normalized as ShiftProduction)) {
+    throw AppError.BadRequest(
+      `Ca sản xuất không hợp lệ: '${shiftProduction ?? ""}'. Chỉ chấp nhận: ${VALID_SHIFT_PRODUCTION.join(", ")}`,
+      "INVALID_SHIFT_PRODUCTION",
+    );
+  }
+  return normalized as ShiftProduction;
+};
+
 export const scrapReportService = {
   getScrapReportWaitingCheck: async () => {
     try {
@@ -201,20 +215,21 @@ export const scrapReportService = {
 
     try {
       return await runInTransaction(async (transaction) => {
-        if (!wasteNormField.shiftProduction || !wasteNormField.machine) {
+        if (!wasteNormField || !wasteNormField.shiftProduction || !wasteNormField.machine) {
           throw AppError.BadRequest("Missing required parameters", "MISSING_PARAMETERS");
         }
 
+        const validShiftProduction = validateShiftProduction(wasteNormField.shiftProduction);
         const totalQtyScrap = qtyProduction + qtyForklift + qtyInventory + qtyCoreTube + qtyOther;
         const response = await ScrapReport.create(
           {
+            ...scrapData,
             totalQtyScrap,
             reportedAt: new Date(),
             dayCompleted: wasteNormField.dayCompleted,
             reportedBy: wasteNormField.shiftManagement,
             machine: wasteNormField.machine,
-            shiftProduction: wasteNormField.shiftProduction,
-            ...scrapData,
+            shiftProduction: validShiftProduction,
           },
           { transaction },
         );
@@ -267,9 +282,11 @@ export const scrapReportService = {
 
     try {
       return await runInTransaction(async (transaction) => {
-        if (!wasteNormField.shiftProduction || !wasteNormField.machine) {
+        if (!wasteNormField || !wasteNormField.shiftProduction || !wasteNormField.machine) {
           throw AppError.BadRequest("Missing required parameters", "MISSING_PARAMETERS");
         }
+
+        const validShiftProduction = validateShiftProduction(wasteNormField.shiftProduction);
 
         const scrapReport = await ScrapReport.findByPk(scrapId, { transaction });
         if (!scrapReport) {
@@ -279,14 +296,14 @@ export const scrapReportService = {
         const totalQtyScrap = qtyProduction + qtyForklift + qtyInventory + qtyCoreTube + qtyOther;
         const response = await scrapReport.update(
           {
+            ...updateData,
             totalQtyScrap,
             machine: wasteNormField.machine,
             reportedBy: wasteNormField.shiftManagement,
             dayCompleted: wasteNormField.dayCompleted,
-            shiftProduction: wasteNormField.shiftProduction,
+            shiftProduction: validShiftProduction,
             rejectReason: "",
             status: "pending",
-            ...updateData,
           },
           { transaction },
         );
@@ -375,6 +392,8 @@ export const scrapReportService = {
   }) => {
     try {
       return await runInTransaction(async (transaction) => {
+        const validShiftProduction = validateShiftProduction(shiftProduction);
+
         const scrapReports = await ScrapReport.findAll({
           where: { scrapId: { [Op.in]: scrapId } },
           attributes: { exclude: ["createdAt", "updatedAt"] },
@@ -399,7 +418,7 @@ export const scrapReportService = {
           where: {
             machine,
             dayCompleted: { [Op.between]: [startDate, endDate] },
-            shiftProduction,
+            shiftProduction: validShiftProduction,
             status: "confirmed",
             scrapId: { [Op.notIn]: scrapId },
           },
@@ -421,7 +440,7 @@ export const scrapReportService = {
         await scrapReportService.reportWasteNormPaper({
           machine,
           dayCompleted,
-          shiftProduction,
+          shiftProduction: validShiftProduction,
           qtyWasteNorm: totalQtyScrap,
           transaction,
         });

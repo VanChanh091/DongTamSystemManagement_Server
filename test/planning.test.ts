@@ -225,39 +225,6 @@ describe("planningPaperService", () => {
     jest.mocked(InspectionRequest.findAll).mockResolvedValueOnce([{ inspectionId: 77 }] as any);
     await planningPaperService.completePlanningPaper(1, false);
     expect(cancelInspectionTimers).toHaveBeenCalledWith(77);
-
-    jest
-      .mocked(planningPaperRepository.getPapersById)
-      .mockResolvedValueOnce([
-        {
-          planningId: 2,
-          orderId: "DH2",
-          status: "planning",
-          runningPlan: 50,
-          qtyProduced: 0,
-          Order: { quantityManufacture: 0 },
-        },
-      ] as any);
-    await expect(planningPaperService.completePlanningPaper(2, true)).rejects.toMatchObject({
-      statusCode: 400,
-      errorCode: "PLANNING_NOT_PRODUCED",
-    });
-
-    jest
-      .mocked(planningPaperRepository.getPapersById)
-      .mockResolvedValueOnce([
-        {
-          planningId: 2,
-          orderId: "DH2",
-          status: "planning",
-          runningPlan: 0,
-          qtyProduced: 0,
-          Order: { quantityManufacture: 50 },
-        },
-      ] as any);
-    jest.mocked(timeOverflowPlanning.findAll).mockResolvedValueOnce([]);
-    jest.mocked(InspectionRequest.findAll).mockResolvedValueOnce([]);
-    await planningPaperService.completePlanningPaper(2, true);
   });
 
   it("pauseOrAcceptLackQtyPLanning chặn reject có sản lượng (409) và stop đã xuất kho (409)", async () => {

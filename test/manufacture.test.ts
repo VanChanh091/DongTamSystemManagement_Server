@@ -320,6 +320,31 @@ describe("inspectionRequestService & scrapReportService", () => {
       expect.any(Object),
     );
 
+    await expect(
+      scrapReportService.createScrapReport({
+        scrapData: { qtyProduction: 10 },
+        wasteNormField: {
+          shiftProduction: "Ca 1, Ca 2" as any,
+          machine: "Máy 1800",
+          shiftManagement: "An",
+          dayCompleted: new Date(),
+        },
+      }),
+    ).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_SHIFT_PRODUCTION" });
+
+    await expect(
+      scrapReportService.updateScrapReport({
+        scrapId: 1,
+        updateData: { qtyProduction: 10 },
+        wasteNormField: {
+          shiftProduction: "Ca 1, Ca 2" as any,
+          machine: "Máy 1800",
+          shiftManagement: "An",
+          dayCompleted: new Date(),
+        },
+      }),
+    ).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_SHIFT_PRODUCTION" });
+
     jest
       .mocked(ScrapReport.findAll)
       .mockResolvedValueOnce([{ scrapId: 1, status: "pending" }] as any);

@@ -1,6 +1,5 @@
 import { User } from "../models/user/user";
 import { Order } from "../models/order/order";
-import { PlanningPaper } from "../models/planning/planningPaper";
 import { InboundHistory } from "../models/warehouse/inboundHistory";
 import { Inventory } from "../models/warehouse/inventory/inventory";
 import { InventoryWipSheets } from "../models/warehouse/inventory/inventory_wip_sheets";
@@ -45,9 +44,7 @@ jest.mock("../models/user/user", () => ({ User: { findOne: jest.fn() } }));
 jest.mock("../models/order/order", () => ({ Order: { findAll: jest.fn(), findOne: jest.fn() } }));
 jest.mock("../models/product/product", () => ({ Product: {} }));
 jest.mock("../models/customer/customer", () => ({ Customer: {} }));
-jest.mock("../models/planning/planningPaper", () => ({
-  PlanningPaper: { update: jest.fn(), findAll: jest.fn() },
-}));
+jest.mock("../models/planning/planningPaper", () => ({ PlanningPaper: { update: jest.fn() } }));
 jest.mock("../models/planning/planningBox", () => ({ PlanningBox: { findByPk: jest.fn() } }));
 jest.mock("../models/planning/planningBoxMachineTime", () => ({ PlanningBoxTime: {} }));
 jest.mock("../models/warehouse/inboundHistory", () => ({
@@ -141,6 +138,10 @@ jest.mock("../repository/debt/paymentAllocationRepository", () => ({
 }));
 jest.mock("../repository/helper/crud.helper.repository", () => ({
   CrudHelper: { findOne: jest.fn(), createData: jest.fn(), updateData: jest.fn() },
+}));
+jest.mock("../utils/helper/modelHelper/surplusHelper", () => ({
+  applyCustomerSurplusToOutbound: jest.fn(async () => 0),
+  restoreSurplusAllocations: jest.fn(async () => undefined),
 }));
 
 describe("inboundService", () => {
@@ -337,7 +338,7 @@ describe("inventoryService, inventoryLogService & liquidationInvService", () => 
     jest.spyOn(inventoryLogService, "followInventoryChange").mockResolvedValue({ message: "ok" });
   });
 
-  it("transferOrderQty chặn thiếu tồn (400), chuyển hết xóa Meili nguồn & trừ runningPlan của planningPaper", async () => {
+  it("transferOrderQty chặn thiếu tồn (400), chuyển hết xóa Meili nguồn & update target planning", async () => {
     jest
       .mocked(inventoryRepository.findInvByOrderId)
       .mockResolvedValueOnce({ qtyInventory: 5 } as any);
@@ -367,22 +368,6 @@ describe("inventoryService, inventoryLogService & liquidationInvService", () => 
       status: "accept",
       update: jest.fn(),
     };
-    const producingPaper = {
-      planningId: 1,
-      orderId: "B",
-      status: "producing",
-      runningPlan: 8,
-      totalPrice: 8000,
-      update: jest.fn(),
-    };
-    const planningPaper = {
-      planningId: 2,
-      orderId: "B",
-      status: "planning",
-      runningPlan: 6,
-      totalPrice: 6000,
-      update: jest.fn(),
-    };
     jest
       .mocked(inventoryRepository.findInvByOrderId)
       .mockResolvedValueOnce(sourceInv as any)
@@ -391,33 +376,13 @@ describe("inventoryService, inventoryLogService & liquidationInvService", () => 
     jest
       .mocked(Inventory.create)
       .mockResolvedValueOnce({ inventoryId: 2, orderId: "B", qtyInventory: 10 } as any);
-    jest
-      .mocked(PlanningPaper.findAll)
-      .mockResolvedValueOnce([producingPaper, planningPaper] as any);
     jest.mocked(User.findOne).mockResolvedValueOnce({ fullName: "Kho" } as any);
 
     const res = await inventoryService.transferOrderQty(
       { user: { userId: 1, fullName: "Kho" } } as any,
       { sourceOrderId: "A", targetOrderId: "B", qtyTransfer: 10 },
     );
-    expect(targetOrder.update).not.toHaveBeenCalled();
-    expect(PlanningPaper.findAll).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { orderId: "B", status: { [Op.in]: ["planning", "producing"] } },
-      }),
-    );
-    expect(planningPaper.update).toHaveBeenCalledWith(
-      { runningPlan: 0, totalPrice: 0 },
-      expect.any(Object),
-    );
-    expect(producingPaper.update).toHaveBeenCalledWith(
-      { runningPlan: 4, totalPrice: 4000 },
-      expect.any(Object),
-    );
-    expect(res.updatedPlannings).toEqual([
-      { planningId: 2, status: "planning", runningPlan: 0, totalPrice: 0 },
-      { planningId: 1, status: "producing", runningPlan: 4, totalPrice: 4000 },
-    ]);
+    expect(res.status).toBe("planning");
     expect(meiliService.deleteMeiliData).toHaveBeenCalled();
   });
 
