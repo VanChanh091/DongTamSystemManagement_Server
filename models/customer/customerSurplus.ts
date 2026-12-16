@@ -94,6 +94,16 @@ export function initCustomerSurplusModel(sequelize: Sequelize): typeof CustomerS
         defaultValue: "available",
       },
       note: { type: DataTypes.STRING(255), allowNull: true },
+      createdAt: {
+        type: DataTypes.DATE,
+        allowNull: false,
+        defaultValue: DataTypes.NOW,
+        get() {
+          const rawValue = this.getDataValue("createdAt");
+          if (!rawValue) return null;
+          return new Date(rawValue.getTime() - rawValue.getTimezoneOffset() * 60000).toISOString();
+        },
+      },
 
       //FK
       customerId: { type: DataTypes.STRING, allowNull: false },

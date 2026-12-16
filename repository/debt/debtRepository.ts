@@ -1,15 +1,15 @@
-import { col, FindOptions, fn, Op, Sequelize, Transaction, WhereOptions } from "sequelize";
-import { CustomerPayment } from "../../models/customer/customerPayment";
-import { OutboundHistory } from "../../models/warehouse/outbound/outboundHistory";
-import { Customer } from "../../models/customer/customer";
-import { PaymentAllocation } from "../../models/warehouse/payment/paymentAllocation";
-import { DebtDeductionRequest } from "../../models/debt/debtDeductionRequest";
 import { Order } from "../../models/order/order";
-import { Inventory } from "../../models/warehouse/inventory/inventory";
-import { OutboundDetail } from "../../models/warehouse/outbound/outboundDetail";
-import { extractOrderGroupPrefix } from "../../utils/helper/modelHelper/order/orderHelpers";
-import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
+import { Customer } from "../../models/customer/customer";
 import { round2 } from "../../utils/helper/core_debt_helper";
+import { Inventory } from "../../models/warehouse/inventory/inventory";
+import { CustomerPayment } from "../../models/customer/customerPayment";
+import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
+import { DebtDeductionRequest } from "../../models/debt/debtDeductionRequest";
+import { OutboundDetail } from "../../models/warehouse/outbound/outboundDetail";
+import { OutboundHistory } from "../../models/warehouse/outbound/outboundHistory";
+import { PaymentAllocation } from "../../models/warehouse/payment/paymentAllocation";
+import { col, FindOptions, fn, Op, Sequelize, Transaction, WhereOptions } from "sequelize";
+import { extractOrderGroupPrefix } from "../../utils/helper/modelHelper/order/orderHelpers";
 
 export const debtRepository = {
   findOneCustomerPayment: async (customerId: string, transaction: Transaction) => {

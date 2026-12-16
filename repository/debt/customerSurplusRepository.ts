@@ -1,7 +1,7 @@
-import { FindOptions, Op, Sequelize, Transaction, WhereOptions } from "sequelize";
-import { CustomerSurplus } from "../../models/customer/customerSurplus";
 import { Customer } from "../../models/customer/customer";
+import { CustomerSurplus } from "../../models/customer/customerSurplus";
 import { DebtDeductionRequest } from "../../models/debt/debtDeductionRequest";
+import { FindOptions, Op, Sequelize, Transaction, WhereOptions } from "sequelize";
 
 export const customerSurplusRepo = {
   buldSurplusOptions: ({
@@ -11,8 +11,8 @@ export const customerSurplusRepo = {
     status,
     sourceType,
   }: {
-    page: number;
-    pageSize: number;
+    page?: number;
+    pageSize?: number;
     customerId?: string;
     status?: string;
     sourceType?: string;
@@ -33,15 +33,15 @@ export const customerSurplusRepo = {
           attributes: ["requestId", "requestType", "amountRequested", "requestedBy", "approvedBy"],
         },
       ],
+      order: [
+        ["createdAt", "ASC"],
+        ["surplusId", "ASC"],
+      ],
     };
 
     if (page && pageSize) {
       queryOptions.offset = (page - 1) * pageSize;
       queryOptions.limit = pageSize;
-      queryOptions.order = [
-        ["createdAt", "DESC"],
-        ["surplusId", "DESC"],
-      ];
     }
 
     return queryOptions;
@@ -88,44 +88,6 @@ export const customerSurplusRepo = {
       transaction,
       lock,
     });
-  },
-
-  /**
-   * Tổng số tiền cọc ORDER_DEPOSIT đã từng được giải phóng sang CustomerSurplus theo requestId.
-   * Dùng initialAmount (không đổi khi đã tiêu) để chống giải phóng trùng hoặc chi trùng cọc cũ.
-   */
-  sumReleasedByRequestIds: async ({
-    requestIds,
-    transaction,
-  }: {
-    requestIds: number[];
-    transaction?: Transaction;
-  }): Promise<Map<number, number>> => {
-    const map = new Map<number, number>();
-    if (requestIds.length === 0) return map;
-
-    const rows = await CustomerSurplus.findAll({
-      where: {
-        requestId: { [Op.in]: requestIds },
-        sourceType: "ORDER_DEPOSIT",
-      },
-      attributes: [
-        "requestId",
-        [Sequelize.fn("SUM", Sequelize.col("initialAmount")), "totalReleased"],
-      ],
-      group: ["requestId"],
-      raw: true,
-      transaction,
-    });
-
-    // Convert the result to a Map for easier access
-    for (const row of rows as any[]) {
-      if (row.requestId) {
-        map.set(Number(row.requestId), Number(row.totalReleased || 0));
-      }
-    }
-
-    return map;
   },
 
   getSurplusBalancesByCustomers: async ({

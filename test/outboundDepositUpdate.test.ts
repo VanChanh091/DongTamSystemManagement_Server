@@ -1,10 +1,13 @@
-import { PaymentAllocation } from "../models/warehouse/payment/paymentAllocation";
 import { debtDeductionRepository } from "../repository/debt/debtDeductionRepository";
 import { paymentAllocationRepository } from "../repository/debt/paymentAllocationRepository";
 import {
   accumulateGroupAmount,
   recalculateOutboundDeposits,
 } from "../utils/helper/modelHelper/warehouseHelper";
+import {
+  applyCustomerSurplusToOutbound,
+  restoreSurplusAllocations,
+} from "../utils/helper/modelHelper/surplusHelper";
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 
 jest.mock("../models/warehouse/payment/paymentAllocation", () => ({
@@ -43,6 +46,11 @@ jest.mock("../repository/debt/paymentAllocationRepository", () => ({
   },
 }));
 
+jest.mock("../utils/helper/modelHelper/surplusHelper", () => ({
+  applyCustomerSurplusToOutbound: jest.fn(async () => 0),
+  restoreSurplusAllocations: jest.fn(async () => undefined),
+}));
+
 const mockTransaction = { LOCK: { UPDATE: "UPDATE" } } as any;
 
 const makeOutbound = (overrides: Partial<any> = {}) => {
@@ -77,165 +85,6 @@ describe("recalculateOutboundDeposits & accumulateGroupAmount", () => {
     expect(map.get("990/12/26/D")).toBe(5_500_000);
   });
 
-  it("recalculates deposit down when reducing outbound qty (10M w/ 8M deposit -> 6M)", async () => {
-    const outbound = makeOutbound({
-      paidAmount: 8_000_000,
-      remainingAmount: 2_000_000,
-      status: "partial",
-    });
-
-    (paymentAllocationRepository.getAllocationsByOutboundId as jest.Mock<any>).mockResolvedValue([
-      { allocationId: 11, requestId: 50, amountAllocation: 8_000_000 },
-    ]);
-    (debtDeductionRepository.getDepositRequestIdsByIds as jest.Mock<any>).mockResolvedValue([50]);
-    (paymentAllocationRepository.deleteAllocationsByIds as jest.Mock<any>).mockResolvedValue(1);
-    (debtDeductionRepository.getDebtDeductionByOrderGroup as jest.Mock<any>).mockResolvedValue([
-      { requestId: 50, orderGroupCode: "990/12/26/D", amountRequested: 8_000_000 },
-    ]);
-    // Sau khi xóa allocation cũ của PXK này, không còn PXK nào khác dùng cọc #50
-    (paymentAllocationRepository.getPaymentAllocationById as jest.Mock<any>).mockResolvedValue([]);
-
-    const groupAmountMap = new Map<string, number>([["990/12/26/D", 6_000_000]]);
-
-    await recalculateOutboundDeposits({
-      outbound,
-      groupAmountMap,
-      customerId: "KH001",
-      totalPriceOrder: 6_000_000,
-      totalPriceVAT: 0,
-      totalPricePayment: 6_000_000,
-      totalOutboundQty: 300,
-      updatedBy: "tester",
-      transaction: mockTransaction,
-    });
-
-    expect(paymentAllocationRepository.deleteAllocationsByIds).toHaveBeenCalledWith({
-      allocationIds: [11],
-      transaction: mockTransaction,
-    });
-    expect(PaymentAllocation.bulkCreate).toHaveBeenCalledWith(
-      [
-        {
-          outboundId: 101,
-          requestId: 50,
-          customerId: "KH001",
-          amountAllocation: 6_000_000,
-          paymentMethod: "MANUAL",
-        },
-      ],
-      { transaction: mockTransaction },
-    );
-    expect(outbound.totalPricePayment).toBe(6_000_000);
-    expect(outbound.paidAmount).toBe(6_000_000);
-    expect(outbound.remainingAmount).toBe(0);
-    expect(outbound.status).toBe("paid");
-  });
-
-  it("consumes remaining deposit when increasing outbound qty (6M -> 10M with 8M deposit)", async () => {
-    const outbound = makeOutbound({
-      totalPricePayment: 6_000_000,
-      paidAmount: 6_000_000,
-      remainingAmount: 0,
-      status: "paid",
-    });
-
-    (paymentAllocationRepository.getAllocationsByOutboundId as jest.Mock<any>).mockResolvedValue([
-      { allocationId: 12, requestId: 50, amountAllocation: 6_000_000 },
-    ]);
-    (debtDeductionRepository.getDepositRequestIdsByIds as jest.Mock<any>).mockResolvedValue([50]);
-    (paymentAllocationRepository.deleteAllocationsByIds as jest.Mock<any>).mockResolvedValue(1);
-    (debtDeductionRepository.getDebtDeductionByOrderGroup as jest.Mock<any>).mockResolvedValue([
-      { requestId: 50, orderGroupCode: "990/12/26/D", amountRequested: 8_000_000 },
-    ]);
-    (paymentAllocationRepository.getPaymentAllocationById as jest.Mock<any>).mockResolvedValue([]);
-
-    const groupAmountMap = new Map<string, number>([["990/12/26/D", 10_000_000]]);
-
-    await recalculateOutboundDeposits({
-      outbound,
-      groupAmountMap,
-      customerId: "KH001",
-      totalPriceOrder: 10_000_000,
-      totalPriceVAT: 0,
-      totalPricePayment: 10_000_000,
-      totalOutboundQty: 500,
-      updatedBy: "tester",
-      transaction: mockTransaction,
-    });
-
-    expect(PaymentAllocation.bulkCreate).toHaveBeenCalledWith(
-      [
-        {
-          outboundId: 101,
-          requestId: 50,
-          customerId: "KH001",
-          amountAllocation: 8_000_000,
-          paymentMethod: "MANUAL",
-        },
-      ],
-      { transaction: mockTransaction },
-    );
-    expect(outbound.paidAmount).toBe(8_000_000);
-    expect(outbound.remainingAmount).toBe(2_000_000);
-    expect(outbound.status).toBe("partial");
-  });
-
-  it("preserves non-deposit payments and caps deposit to remaining amount", async () => {
-    // Tổng đã trả = 6M cọc + 2M thu nợ = 8M
-    const outbound = makeOutbound({
-      totalPricePayment: 10_000_000,
-      paidAmount: 8_000_000,
-      remainingAmount: 2_000_000,
-      status: "partial",
-    });
-
-    (paymentAllocationRepository.getAllocationsByOutboundId as jest.Mock<any>).mockResolvedValue([
-      { allocationId: 13, requestId: 50, amountAllocation: 6_000_000 },
-      { allocationId: 14, requestId: null, amountAllocation: 2_000_000 },
-    ]);
-    (debtDeductionRepository.getDepositRequestIdsByIds as jest.Mock<any>).mockResolvedValue([50]);
-    (paymentAllocationRepository.deleteAllocationsByIds as jest.Mock<any>).mockResolvedValue(1);
-    (debtDeductionRepository.getDebtDeductionByOrderGroup as jest.Mock<any>).mockResolvedValue([
-      { requestId: 50, orderGroupCode: "990/12/26/D", amountRequested: 6_000_000 },
-    ]);
-    (paymentAllocationRepository.getPaymentAllocationById as jest.Mock<any>).mockResolvedValue([]);
-
-    const groupAmountMap = new Map<string, number>([["990/12/26/D", 5_000_000]]);
-
-    await recalculateOutboundDeposits({
-      outbound,
-      groupAmountMap,
-      customerId: "KH001",
-      totalPriceOrder: 5_000_000,
-      totalPriceVAT: 0,
-      totalPricePayment: 5_000_000,
-      totalOutboundQty: 250,
-      updatedBy: "tester",
-      transaction: mockTransaction,
-    });
-
-    // Chỉ xóa allocation cọc (#13), giữ allocation thu nợ (#14)
-    expect(paymentAllocationRepository.deleteAllocationsByIds).toHaveBeenCalledWith({
-      allocationIds: [13],
-      transaction: mockTransaction,
-    });
-    expect(PaymentAllocation.bulkCreate).toHaveBeenCalledWith(
-      [
-        {
-          outboundId: 101,
-          requestId: 50,
-          customerId: "KH001",
-          amountAllocation: 3_000_000,
-          paymentMethod: "MANUAL",
-        },
-      ],
-      { transaction: mockTransaction },
-    );
-    expect(outbound.paidAmount).toBe(5_000_000);
-    expect(outbound.remainingAmount).toBe(0);
-    expect(outbound.status).toBe("paid");
-  });
-
   it("throws OUTBOUND_PAYMENT_EXCEEDED if updated total is below non-deposit paid amount", async () => {
     const outbound = makeOutbound({
       totalPricePayment: 10_000_000,
@@ -264,7 +113,61 @@ describe("recalculateOutboundDeposits & accumulateGroupAmount", () => {
     ).rejects.toMatchObject({ errorCode: "OUTBOUND_PAYMENT_EXCEEDED" });
   });
 
-  it("releases all old deposit allocations when deposit order group is removed from outbound", async () => {
+  it("restores surplus allocations and re-applies CustomerSurplus (including ORDER_DEPOSIT) when editing outbound", async () => {
+    // Tổng đã trả = 3M cọc legacy (#50) + 4M tiền dư/cọc (surplusId #9) + 1M thu nợ ngoài (#18) = 8M
+    const outbound = makeOutbound({
+      totalPricePayment: 10_000_000,
+      paidAmount: 8_000_000,
+      remainingAmount: 2_000_000,
+      status: "partial",
+    });
+
+    const allocatedDate = new Date("2026-12-10T08:00:00Z");
+    (paymentAllocationRepository.getAllocationsByOutboundId as jest.Mock<any>).mockResolvedValue([
+      { allocationId: 17, requestId: 50, surplusId: null, amountAllocation: 3_000_000, allocatedAt: allocatedDate },
+      { allocationId: 18, requestId: null, surplusId: null, amountAllocation: 1_000_000 },
+      { allocationId: 19, requestId: 101, surplusId: 9, amountAllocation: 4_000_000, allocatedAt: allocatedDate },
+    ]);
+    (debtDeductionRepository.getDepositRequestIdsByIds as jest.Mock<any>).mockResolvedValue([50]);
+    (paymentAllocationRepository.deleteAllocationsByIds as jest.Mock<any>).mockResolvedValue(2);
+
+    const groupAmountMap = new Map([["990/12/26/D", 9_000_000]]);
+    await recalculateOutboundDeposits({
+      outbound,
+      groupAmountMap,
+      customerId: "KH001",
+      totalPriceOrder: 9_000_000,
+      totalPriceVAT: 0,
+      totalPricePayment: 9_000_000,
+      totalOutboundQty: 450,
+      updatedBy: "tester",
+      transaction: mockTransaction,
+    });
+
+    expect(paymentAllocationRepository.deleteAllocationsByIds).toHaveBeenCalledWith({
+      allocationIds: [17, 19],
+      transaction: mockTransaction,
+    });
+    expect(restoreSurplusAllocations).toHaveBeenCalledWith({
+      surplusAllocations: [
+        expect.objectContaining({ allocationId: 19, surplusId: 9, amountAllocation: 4_000_000 }),
+      ],
+      customerId: "KH001",
+      transaction: mockTransaction,
+    });
+    expect(applyCustomerSurplusToOutbound).toHaveBeenCalledWith({
+      outbound,
+      customerId: "KH001",
+      groupAmountMap,
+      transaction: mockTransaction,
+      preservedAllocatedAtMap: new Map([[9, allocatedDate]]),
+    });
+    expect(outbound.paidAmount).toBe(1_000_000);
+    expect(outbound.remainingAmount).toBe(8_000_000);
+    expect(outbound.status).toBe("partial");
+  });
+
+  it("skips applyCustomerSurplusToOutbound when non-surplus payments already cover full updated total", async () => {
     const outbound = makeOutbound({
       totalPricePayment: 8_000_000,
       paidAmount: 8_000_000,
@@ -273,11 +176,11 @@ describe("recalculateOutboundDeposits & accumulateGroupAmount", () => {
     });
 
     (paymentAllocationRepository.getAllocationsByOutboundId as jest.Mock<any>).mockResolvedValue([
-      { allocationId: 16, requestId: 50, amountAllocation: 8_000_000 },
+      { allocationId: 20, requestId: null, surplusId: null, amountAllocation: 4_000_000 },
+      { allocationId: 21, requestId: 105, surplusId: 12, amountAllocation: 4_000_000 },
     ]);
-    (debtDeductionRepository.getDepositRequestIdsByIds as jest.Mock<any>).mockResolvedValue([50]);
+    (debtDeductionRepository.getDepositRequestIdsByIds as jest.Mock<any>).mockResolvedValue([]);
     (paymentAllocationRepository.deleteAllocationsByIds as jest.Mock<any>).mockResolvedValue(1);
-    (debtDeductionRepository.getDebtDeductionByOrderGroup as jest.Mock<any>).mockResolvedValue([]);
 
     await recalculateOutboundDeposits({
       outbound,
@@ -291,13 +194,10 @@ describe("recalculateOutboundDeposits & accumulateGroupAmount", () => {
       transaction: mockTransaction,
     });
 
-    expect(paymentAllocationRepository.deleteAllocationsByIds).toHaveBeenCalledWith({
-      allocationIds: [16],
-      transaction: mockTransaction,
-    });
-    expect(PaymentAllocation.bulkCreate).not.toHaveBeenCalled();
-    expect(outbound.paidAmount).toBe(0);
-    expect(outbound.remainingAmount).toBe(4_000_000);
-    expect(outbound.status).toBe("unpaid");
+    expect(restoreSurplusAllocations).toHaveBeenCalled();
+    expect(applyCustomerSurplusToOutbound).not.toHaveBeenCalled();
+    expect(outbound.paidAmount).toBe(4_000_000);
+    expect(outbound.remainingAmount).toBe(0);
+    expect(outbound.status).toBe("paid");
   });
 });

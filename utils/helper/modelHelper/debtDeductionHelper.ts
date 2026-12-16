@@ -169,7 +169,7 @@ export const processDebtDeductionApproval = async ({
       sourceType: "DEBT_DEDUCTION",
       requestId: request.requestId,
       paymentMethod: request.paymentMethod,
-      note: request.note || `Tiền dư từ phiếu cấn trừ #${request.requestId}`,
+      note: request.note || "Tiền dư từ cấn trừ công nợ",
       transaction,
     });
   }
@@ -206,4 +206,28 @@ export const validateOrderGroupActiveForDeposit = async (
   }
 
   return groupPrefix;
+};
+
+/** Duyệt phiếu cọc ORDER_DEPOSIT và đưa ngay toàn bộ số tiền cọc vào CustomerSurplus của khách hàng. */
+export const processOrderDepositApproval = async ({
+  request,
+  transaction,
+}: {
+  request: DebtDeductionRequest;
+  transaction: Transaction;
+}): Promise<string> => {
+  const groupCode = await validateOrderGroupActiveForDeposit(request.orderGroupCode, transaction);
+
+  await saveCustomerSurplus({
+    customerId: request.customerId,
+    amount: request.amountRequested,
+    sourceType: "ORDER_DEPOSIT",
+    requestId: request.requestId,
+    orderGroupCode: groupCode,
+    paymentMethod: request.paymentMethod || "MANUAL",
+    note: request.note || `Tiền cọc đơn hàng #${groupCode}`,
+    transaction,
+  });
+
+  return groupCode;
 };

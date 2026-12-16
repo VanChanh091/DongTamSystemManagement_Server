@@ -10,11 +10,10 @@ import { meiliTransformer } from "../../../assets/configs/meilisearch/meiliTrans
 import { meiliService } from "../../../service/system/meiliService";
 import { MEILI_INDEX } from "../../../assets/labelFields";
 import { AppError } from "../../appError";
-import { PaymentAllocation } from "../../../models/warehouse/payment/paymentAllocation";
-import { round2 } from "../core_debt_helper";
 import { debtDeductionRepository } from "../../../repository/debt/debtDeductionRepository";
 import { paymentAllocationRepository } from "../../../repository/debt/paymentAllocationRepository";
 import { extractOrderGroupPrefix } from "./order/orderHelpers";
+import { applyCustomerSurplusToOutbound, restoreSurplusAllocations } from "./surplusHelper";
 
 export const buildSearchWhereCondition = async (
   field: string,
@@ -188,94 +187,6 @@ export const syncDataOutbound = async (
   }
 };
 
-export const applyOrderDepositsToOutbound = async ({
-  outbound,
-  groupAmountMap,
-  customerId,
-  transaction,
-  preservedAllocatedAtMap,
-}: {
-  outbound: OutboundHistory;
-  groupAmountMap: Map<string, number>;
-  customerId: string;
-  transaction: Transaction;
-  preservedAllocatedAtMap?: Map<number, Date>;
-}) => {
-  const groupCodes = Array.from(groupAmountMap.keys());
-  if (groupCodes.length === 0) return;
-
-  const approvedDeposits = await debtDeductionRepository.getDebtDeductionByOrderGroup({
-    customerId,
-    groupCodes,
-    transaction,
-  });
-
-  if (approvedDeposits.length === 0) return;
-
-  const requestIds = approvedDeposits.map((d) => d.requestId);
-  const existingAllocations = await paymentAllocationRepository.getPaymentAllocationById({
-    requestIds,
-    transaction,
-  });
-
-  const allocatedMap = new Map<number, number>();
-  for (const row of existingAllocations as any[]) {
-    allocatedMap.set(Number(row.requestId), Number(row.totalAllocated || 0));
-  }
-
-  // Giới hạn số tiền cọc của nhóm chỉ trừ tối đa bằng tổng tiền hàng của đúng nhóm đó trong PXK
-  const remainingGroupBudget = new Map<string, number>(
-    Array.from(groupAmountMap.entries()).map(([k, v]) => [k, round2(v)]),
-  );
-
-  let outboundPaid = Number(outbound.paidAmount || 0);
-  let outboundRemaining = Number(outbound.remainingAmount || 0);
-  const allocationsToCreate: any[] = [];
-
-  for (const deposit of approvedDeposits) {
-    if (outboundRemaining <= 0) break;
-
-    const groupCode = deposit.orderGroupCode || "";
-    const groupBudget = remainingGroupBudget.get(groupCode) ?? 0;
-    if (groupBudget <= 0) continue;
-
-    const alreadyAllocated = allocatedMap.get(deposit.requestId) || 0;
-    const remainingDeposit = round2(Number(deposit.amountRequested || 0) - alreadyAllocated);
-    if (remainingDeposit <= 0) continue;
-
-    const applyAmount = round2(Math.min(remainingDeposit, groupBudget, outboundRemaining));
-    if (applyAmount <= 0) continue;
-
-    remainingGroupBudget.set(groupCode, round2(groupBudget - applyAmount));
-    outboundPaid = round2(outboundPaid + applyAmount);
-    outboundRemaining = Math.max(0, round2(outboundRemaining - applyAmount));
-
-    allocationsToCreate.push({
-      outboundId: outbound.outboundId,
-      requestId: deposit.requestId,
-      customerId,
-      amountAllocation: applyAmount,
-      paymentMethod: "MANUAL",
-      allocatedAt: preservedAllocatedAtMap?.get(deposit.requestId) ?? new Date(),
-    });
-  }
-
-  if (allocationsToCreate.length > 0) {
-    await PaymentAllocation.bulkCreate(allocationsToCreate, { transaction });
-    await outbound.update(
-      {
-        paidAmount: outboundPaid,
-        remainingAmount: outboundRemaining,
-        status: outboundRemaining === 0 ? "paid" : outboundPaid > 0 ? "partial" : "unpaid",
-      },
-      { transaction },
-    );
-  }
-};
-
-/**
- * Cộng dồn tiền hàng (đã gồm VAT) vào map theo prefix nhóm đơn hàng.
- */
 export const accumulateGroupAmount = (
   groupAmountMap: Map<string, number>,
   orderId: string,
@@ -288,8 +199,8 @@ export const accumulateGroupAmount = (
 };
 
 /**
- * Tính lại phần cấn trừ cọc (ORDER_DEPOSIT) khi cập nhật PXK:
- * giữ nguyên phần thanh toán công nợ ngoài cọc, thu hồi allocation cọc cũ và áp lại theo giá trị mới.
+ * Tính lại phần cấn trừ tiền dư (bao gồm cọc ORDER_DEPOSIT) khi cập nhật PXK:
+ * giữ nguyên phần thanh toán công nợ ngoài tiền dư/cọc, thu hồi allocation cũ và áp lại theo giá trị mới.
  */
 export const recalculateOutboundDeposits = async ({
   outbound,
@@ -333,24 +244,32 @@ export const recalculateOutboundDeposits = async ({
   const depositRequestIdSet = new Set<number>(depositRequestIds);
 
   const depositAllocationIds: number[] = [];
-  const preservedAllocatedAtMap = new Map<number, Date>();
+  const surplusAllocations: any[] = [];
+  const surplusAllocationIds: number[] = [];
+  const preservedSurplusAllocatedAtMap = new Map<number, Date>();
   let totalDepositAllocated = 0;
+  let totalSurplusAllocated = 0;
 
   for (const alloc of existingAllocations) {
-    if (alloc.requestId && depositRequestIdSet.has(alloc.requestId)) {
+    if (alloc.surplusId) {
+      surplusAllocations.push(alloc);
+      surplusAllocationIds.push(alloc.allocationId);
+      totalSurplusAllocated += Number(alloc.amountAllocation || 0);
+      const allocDate = alloc.allocatedAt || alloc.createdAt;
+      if (allocDate && !preservedSurplusAllocatedAtMap.has(alloc.surplusId)) {
+        preservedSurplusAllocatedAtMap.set(alloc.surplusId, new Date(allocDate));
+      }
+    } else if (alloc.requestId && depositRequestIdSet.has(alloc.requestId)) {
       depositAllocationIds.push(alloc.allocationId);
       totalDepositAllocated += Number(alloc.amountAllocation || 0);
-      const allocDate = alloc.allocatedAt || alloc.createdAt;
-      if (allocDate && !preservedAllocatedAtMap.has(alloc.requestId)) {
-        preservedAllocatedAtMap.set(alloc.requestId, new Date(allocDate));
-      }
     }
   }
 
-  const roundedDepositAllocated = round2(totalDepositAllocated);
+  const roundedDepositAllocated = Math.round(totalDepositAllocated * 100) / 100;
+  const roundedSurplusAllocated = Math.round(totalSurplusAllocated * 100) / 100;
   const nonDepositPaid = Math.max(
     0,
-    Math.round(Number(outbound.paidAmount ?? 0) - roundedDepositAllocated),
+    Math.round(Number(outbound.paidAmount ?? 0) - roundedDepositAllocated - roundedSurplusAllocated),
   );
   const writeOffAmount = Math.round(Number(outbound.writeOffAmount ?? 0));
 
@@ -361,9 +280,18 @@ export const recalculateOutboundDeposits = async ({
     );
   }
 
-  if (depositAllocationIds.length > 0) {
+  const allocationIdsToDelete = [...depositAllocationIds, ...surplusAllocationIds];
+  if (allocationIdsToDelete.length > 0) {
     await paymentAllocationRepository.deleteAllocationsByIds({
-      allocationIds: depositAllocationIds,
+      allocationIds: allocationIdsToDelete,
+      transaction,
+    });
+  }
+
+  if (surplusAllocations.length > 0) {
+    await restoreSurplusAllocations({
+      surplusAllocations,
+      customerId: customerId || outbound.customerId,
       transaction,
     });
   }
@@ -386,13 +314,14 @@ export const recalculateOutboundDeposits = async ({
     { transaction },
   );
 
-  if (customerId && baseRemaining > 0 && groupAmountMap.size > 0) {
-    await applyOrderDepositsToOutbound({
+  // Áp lại tiền dư khách hàng (bao gồm cọc ORDER_DEPOSIT khớp nhóm trước + tiền dư tự do/cọc đơn đã xong)
+  if (customerId && baseRemaining >= 1) {
+    await applyCustomerSurplusToOutbound({
       outbound,
-      groupAmountMap,
       customerId,
+      groupAmountMap,
       transaction,
-      preservedAllocatedAtMap,
+      preservedAllocatedAtMap: preservedSurplusAllocatedAtMap,
     });
   }
 };

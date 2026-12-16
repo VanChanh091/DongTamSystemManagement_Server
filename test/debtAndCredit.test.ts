@@ -62,8 +62,9 @@ jest.mock("../models/customer/customerSurplus", () => ({
   CustomerSurplus: {
     count: jest.fn(async () => 0),
     create: jest.fn(),
-    findAll: jest.fn(),
+    findAll: jest.fn(async () => []),
     findAndCountAll: jest.fn(),
+    destroy: jest.fn(),
   },
 }));
 jest.mock("../models/debt/debtDeductionRequest", () => ({
@@ -279,6 +280,7 @@ describe("debtManagementService, debtDeductionService, customerCreditService & p
       .mockResolvedValueOnce({
         requestId: 5,
         requestType: "ORDER_DEPOSIT",
+        customerId: "KH1",
         status: "approved",
         userId: 9,
       } as any);

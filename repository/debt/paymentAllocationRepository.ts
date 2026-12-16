@@ -1,15 +1,15 @@
+import { Customer } from "../../models/customer/customer";
+import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
+import { DebtDeductionRequest } from "../../models/debt/debtDeductionRequest";
+import { OutboundHistory } from "../../models/warehouse/outbound/outboundHistory";
 import { FindOptions, Op, Sequelize, Transaction, WhereOptions } from "sequelize";
 import { PaymentAllocation } from "../../models/warehouse/payment/paymentAllocation";
-import { OutboundHistory } from "../../models/warehouse/outbound/outboundHistory";
-import { Customer } from "../../models/customer/customer";
-import { DebtDeductionRequest } from "../../models/debt/debtDeductionRequest";
-import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
 
 export const paymentAllocationRepository = {
   getOutboundAllocationHistory: async (outboundId: number) => {
     return await PaymentAllocation.findAll({
       where: { outboundId },
-      attributes: ["allocationId", "amountAllocation", "paymentMethod", "createdAt"],
+      attributes: ["allocationId", "surplusId", "amountAllocation", "paymentMethod", "createdAt"],
       raw: true,
       order: [["createdAt", "ASC"]],
     });

@@ -8,7 +8,6 @@ import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { CrudHelper } from "../../repository/helper/crud.helper.repository";
 import { sendTelegramAlertOtp } from "../../utils/telegram/telegramSendAlert";
 import { DebtDeductionRequest, DebtRequestType } from "../../models/debt/debtDeductionRequest";
-import { PaymentAllocation } from "../../models/warehouse/payment/paymentAllocation";
 import { debtDeductionRepository } from "../../repository/debt/debtDeductionRepository";
 import { REQUEST_CONFIG, RequestAction, RequestType } from "../notification/requestType";
 import { exportExcelStreamResponse } from "../../utils/helper/export/excelExporter";
@@ -18,18 +17,16 @@ import {
 } from "../../utils/mapping/report/reportDebtRowAndColumn";
 import { Response } from "express";
 import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
-import { round2 } from "../../utils/helper/core_debt_helper";
 import { CacheKey } from "../../utils/helper/cache/cacheKey";
 import { extractOrderGroupPrefix } from "../../utils/helper/modelHelper/order/orderHelpers";
 import { getMinDepositRate } from "../../utils/helper/paymentConfigValidator";
 import { customerSurplusRepo } from "../../repository/debt/customerSurplusRepository";
-import { CustomerSurplus } from "../../models/customer/customerSurplus";
-import { releaseOrderDepositSurplusForGroups } from "../../utils/helper/modelHelper/surplusHelper";
+import { revokeApprovedOrderDepositSurplus } from "../../utils/helper/modelHelper/surplusHelper";
 import {
   processDebtDeductionApproval,
+  processOrderDepositApproval,
   sendApprovalNotification,
   sendNotificationToManagers,
-  validateOrderGroupActiveForDeposit,
 } from "../../utils/helper/modelHelper/debtDeductionHelper";
 
 const devEnvironment = process.env.NODE_ENV !== "production";
@@ -497,10 +494,10 @@ export const debtDeductionService = {
 
           // ================= CASE DUYỆT (APPROVED) =================
           if (isDeposit) {
-            const groupCode = await validateOrderGroupActiveForDeposit(
-              request.orderGroupCode,
+            const groupCode = await processOrderDepositApproval({
+              request,
               transaction,
-            );
+            });
 
             request.status = "approved";
             request.approvedBy = currentUser.fullName;
@@ -685,10 +682,10 @@ export const debtDeductionService = {
         }
 
         if (request.requestType === "ORDER_DEPOSIT") {
-          const groupCode = await validateOrderGroupActiveForDeposit(
-            request.orderGroupCode,
+          const groupCode = await processOrderDepositApproval({
+            request,
             transaction,
-          );
+          });
 
           request.status = "approved";
           request.approvedBy = username;
@@ -776,22 +773,11 @@ export const debtDeductionService = {
             );
           }
 
-          const [allocatedCount, releasedSurplusCount] = await Promise.all([
-            PaymentAllocation.count({
-              where: { requestId: request.requestId },
-              transaction,
-            }),
-            CustomerSurplus.count({
-              where: { requestId: request.requestId, sourceType: "ORDER_DEPOSIT" },
-              transaction,
-            }),
-          ]);
-          if (allocatedCount > 0 || releasedSurplusCount > 0) {
-            throw AppError.BadRequest(
-              "Khoản cọc này đã được cấn trừ hoặc chuyển thành tiền dư khách hàng, không thể hủy!",
-              "DEPOSIT_ALREADY_ALLOCATED",
-            );
-          }
+          await revokeApprovedOrderDepositSurplus({
+            requestId: request.requestId,
+            customerId: request.customerId,
+            transaction,
+          });
         }
 
         request.status = "cancelled";
@@ -806,83 +792,6 @@ export const debtDeductionService = {
       });
     } catch (error) {
       console.error("Error in cancelDepositRequest:", error);
-      if (error instanceof AppError) throw error;
-      throw AppError.ServerError(error);
-    }
-  },
-
-  releaseDepositSurplus: async ({
-    currentUser,
-    requestId,
-  }: {
-    currentUser: { userId: number; role: string; fullName: string; department?: string };
-    requestId: number;
-  }) => {
-    try {
-      const dept = (currentUser.department ?? "").toLowerCase();
-      const isAdminOrAccountant = currentUser.role === "admin" || dept === "accountant";
-      const isManagerSale = currentUser.role === "manager" && dept === "sale";
-
-      return await runInTransaction(async (transaction: Transaction) => {
-        const request = await debtDeductionRepository.getDebtDeductionById({
-          requestId,
-          options: { transaction, lock: transaction.LOCK.UPDATE },
-        });
-        if (!request) {
-          throw AppError.NotFound("Không tìm thấy yêu cầu", "REQUEST_NOT_FOUND");
-        }
-        if (request.requestType !== "ORDER_DEPOSIT") {
-          throw AppError.BadRequest(
-            "Chỉ hỗ trợ giải phóng cọc dư cho phiếu cọc tiền đơn hàng",
-            "INVALID_REQUEST_TYPE",
-          );
-        }
-        if (request.status !== "approved") {
-          throw AppError.BadRequest(
-            "Chỉ có thể giải phóng cọc dư từ phiếu đã được duyệt",
-            "INVALID_REQUEST_STATUS",
-          );
-        }
-
-        const isOwner = request.userId === currentUser.userId;
-        if (!isAdminOrAccountant && !isManagerSale && !isOwner) {
-          throw AppError.Forbidden(
-            "Bạn không có quyền giải phóng cọc dư cho phiếu này",
-            "FORBIDDEN_ACTION",
-          );
-        }
-
-        if (!request.orderGroupCode) {
-          throw AppError.BadRequest("Phiếu cọc thiếu mã đơn hàng tổng", "MISSING_ORDER_ID");
-        }
-
-        const releasedSurpluses = await releaseOrderDepositSurplusForGroups({
-          requestIds: [request.requestId],
-          force: true,
-          transaction,
-        });
-
-        if (releasedSurpluses.length === 0) {
-          throw AppError.BadRequest(
-            "Khoản cọc này đã được sử dụng hết hoặc đã được giải phóng trước đó",
-            "NO_SURPLUS_TO_RELEASE",
-          );
-        }
-
-        const releasedAmount = releasedSurpluses.reduce(
-          (sum, item) => round2(sum + Number(item.initialAmount || 0)),
-          0,
-        );
-
-        return {
-          message: `Đã giải phóng ${releasedAmount.toLocaleString()}đ tiền cọc dư của phiếu #${requestId} sang số dư khách hàng`,
-          requestId,
-          releasedAmount,
-          data: releasedSurpluses[0],
-        };
-      });
-    } catch (error) {
-      console.error("Error in releaseDepositSurplus:", error);
       if (error instanceof AppError) throw error;
       throw AppError.ServerError(error);
     }

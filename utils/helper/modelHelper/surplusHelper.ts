@@ -10,8 +10,9 @@ import {
 } from "../../../models/warehouse/payment/paymentAllocation";
 import { paymentAllocationRepository } from "../../../repository/debt/paymentAllocationRepository";
 import { Order } from "../../../models/order/order";
-import { DebtDeductionRequest } from "../../../models/debt/debtDeductionRequest";
+import { Inventory } from "../../../models/warehouse/inventory/inventory";
 import { extractOrderGroupPrefix } from "./order/orderHelpers";
+import { AppError } from "../../appError";
 
 const TERMINAL_ORDER_STATUSES = ["completed", "reject", "stop"];
 const SURPLUS_EPSILON = 1; // Ngưỡng < 1 VNĐ coi như đã dùng hết
@@ -118,15 +119,101 @@ export const saveCustomerSurplus = async ({
   return surplus;
 };
 
-/** Tự động cấn trừ tiền dư (FIFO) vào PXK mới hoặc PXK đang cập nhật. */
+/**
+ * Xác định các nhóm đơn hàng đã hoàn tất (mọi đơn đã terminal hoặc đã xuất đủ SL khách đặt).
+ * Chỉ khi nhóm đơn A đã xong thì phần cọc ORDER_DEPOSIT còn dư của A mới được phép trừ cho đơn khác.
+ */
+export const getFinishedOrderGroupSet = async ({
+  groupCodes,
+  pendingOutboundQtyByOrder,
+  transaction,
+}: {
+  groupCodes: string[];
+  pendingOutboundQtyByOrder?: Map<string, number>;
+  transaction: Transaction;
+}): Promise<Set<string>> => {
+  const uniquePrefixes = [...new Set(groupCodes.map(extractOrderGroupPrefix).filter(Boolean))];
+  const finishedSet = new Set<string>();
+  if (uniquePrefixes.length === 0) return finishedSet;
+
+  const prefixSet = new Set(uniquePrefixes);
+  const orders = await Order.findAll({
+    where: {
+      [Op.or]: uniquePrefixes.map((prefix) => ({ orderId: { [Op.like]: `${prefix}%` } })),
+    },
+    attributes: ["orderId", "status", "quantityCustomer"],
+    raw: true,
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
+
+  const activeOrderIds = (orders as any[])
+    .filter((o) => {
+      const prefix = extractOrderGroupPrefix(o.orderId);
+      return prefix && prefixSet.has(prefix) && !TERMINAL_ORDER_STATUSES.includes(o.status);
+    })
+    .map((o) => o.orderId as string);
+
+  const inventoryMap = new Map<string, number>();
+  if (activeOrderIds.length > 0) {
+    const inventories = await Inventory.findAll({
+      where: { orderId: { [Op.in]: activeOrderIds } },
+      attributes: ["orderId", "totalQtyOutbound"],
+      raw: true,
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    for (const inv of inventories as any[]) {
+      inventoryMap.set(inv.orderId, Number(inv.totalQtyOutbound || 0));
+    }
+  }
+
+  const ordersByGroup = new Map<string, any[]>();
+  for (const order of orders as any[]) {
+    const prefix = extractOrderGroupPrefix(order.orderId);
+    if (!prefix || !prefixSet.has(prefix)) continue;
+    const list = ordersByGroup.get(prefix) || [];
+    list.push(order);
+    ordersByGroup.set(prefix, list);
+  }
+
+  for (const prefix of uniquePrefixes) {
+    const groupOrders = ordersByGroup.get(prefix) || [];
+    if (groupOrders.length === 0) continue;
+
+    const allFinished = groupOrders.every((order) => {
+      if (TERMINAL_ORDER_STATUSES.includes(order.status)) return true;
+      const requiredQty = Number(order.quantityCustomer || 0);
+      if (requiredQty <= 0) return true;
+      const exportedInDb = inventoryMap.get(order.orderId) ?? 0;
+      const pendingQty = Number(pendingOutboundQtyByOrder?.get(order.orderId) || 0);
+      return exportedInDb + pendingQty >= requiredQty;
+    });
+
+    if (allFinished) finishedSet.add(prefix);
+  }
+
+  return finishedSet;
+};
+
+/**
+ * Tự động cấn trừ tiền dư vào PXK mới hoặc PXK đang cập nhật (Cách A):
+ * - Lượt 1: ưu tiên dùng cọc ORDER_DEPOSIT khớp đúng orderGroupCode trong PXK.
+ * - Lượt 2: dùng tiền dư tự do (DEBT_DEDUCTION, DIRECT_PAYMENT, EXCEL_IMPORT)
+ *           và tiền cọc ORDER_DEPOSIT của các nhóm đơn ĐÃ XONG theo thứ tự FIFO.
+ */
 export const applyCustomerSurplusToOutbound = async ({
   outbound,
   customerId,
+  groupAmountMap,
+  pendingOutboundQtyByOrder,
   transaction,
   preservedAllocatedAtMap,
 }: {
   outbound: OutboundHistory;
   customerId: string;
+  groupAmountMap?: Map<string, number>;
+  pendingOutboundQtyByOrder?: Map<string, number>;
   transaction: Transaction;
   preservedAllocatedAtMap?: Map<number, Date>;
 }): Promise<number> => {
@@ -150,16 +237,15 @@ export const applyCustomerSurplusToOutbound = async ({
 
   let outboundPaid = Number(outbound.paidAmount || 0);
   let totalSurplusUsed = 0;
-  const allocationsToCreate: any[] = [];
+  const allocationBySurplusId = new Map<number, { surplus: any; amount: number }>();
 
-  for (const surplus of availableSurpluses) {
-    if (outboundRemaining < SURPLUS_EPSILON) break;
-
+  const consumeSurplus = async (surplus: any, maxAllowed: number): Promise<number> => {
+    if (maxAllowed < SURPLUS_EPSILON) return 0;
     const currentRemaining = round2(Number(surplus.remainingAmount || 0));
-    if (currentRemaining < SURPLUS_EPSILON) continue;
+    if (currentRemaining < SURPLUS_EPSILON) return 0;
 
-    const applyAmount = round2(Math.min(currentRemaining, outboundRemaining));
-    if (applyAmount <= 0) continue;
+    const applyAmount = round2(Math.min(currentRemaining, maxAllowed, outboundRemaining));
+    if (applyAmount <= 0) return 0;
 
     const rawNextRemaining = round2(currentRemaining - applyAmount);
     const isExhausted = rawNextRemaining < SURPLUS_EPSILON;
@@ -177,22 +263,93 @@ export const applyCustomerSurplusToOutbound = async ({
       { transaction },
     );
 
+    // Đồng bộ trực tiếp lên instance trong bộ nhớ để Lượt 2 đọc lại remainingAmount chính xác
+    surplus.usedAmount = nextUsed;
+    surplus.remainingAmount = nextRemaining;
+    surplus.status = isExhausted ? "exhausted" : "available";
+
     outboundPaid = round2(outboundPaid + applyAmount);
     outboundRemaining = Math.max(0, round2(outboundRemaining - applyAmount));
     totalSurplusUsed = round2(totalSurplusUsed + applyAmount);
 
-    allocationsToCreate.push({
-      outboundId: outbound.outboundId,
-      requestId: surplus.requestId ?? undefined,
-      surplusId: surplus.surplusId,
-      customerId,
-      amountAllocation: applyAmount,
-      paymentMethod: (surplus.paymentMethod || "MANUAL") as PaymentMethodType,
-      allocatedAt: preservedAllocatedAtMap?.get(surplus.surplusId) ?? new Date(),
-    });
+    const existing = allocationBySurplusId.get(surplus.surplusId);
+    if (existing) {
+      existing.amount = round2(existing.amount + applyAmount);
+    } else {
+      allocationBySurplusId.set(surplus.surplusId, { surplus, amount: applyAmount });
+    }
+
+    return applyAmount;
+  };
+
+  // Lượt 1: Trừ đúng cọc ORDER_DEPOSIT khớp với từng nhóm đơn hàng trong PXK
+  const remainingGroupBudget = new Map<string, number>(
+    Array.from(groupAmountMap?.entries() ?? []).map(([k, v]) => [k, round2(v)]),
+  );
+  if (remainingGroupBudget.size > 0) {
+    for (const surplus of availableSurpluses) {
+      if (outboundRemaining < SURPLUS_EPSILON) break;
+      if (surplus.sourceType !== "ORDER_DEPOSIT" || !surplus.orderGroupCode) continue;
+
+      const groupCode = surplus.orderGroupCode;
+      const groupBudget = remainingGroupBudget.get(groupCode) ?? 0;
+      if (groupBudget < SURPLUS_EPSILON) continue;
+
+      const applied = await consumeSurplus(surplus, groupBudget);
+      if (applied > 0) {
+        remainingGroupBudget.set(groupCode, round2(groupBudget - applied));
+      }
+    }
   }
 
-  if (allocationsToCreate.length > 0) {
+  // Lượt 2: Nếu PXK vẫn còn phải thu, dùng tiền dư tự do + cọc của các nhóm đơn ĐÃ XONG
+  if (outboundRemaining >= SURPLUS_EPSILON) {
+    const depositGroupCodes = [
+      ...new Set(
+        availableSurpluses
+          .filter(
+            (s) =>
+              s.sourceType === "ORDER_DEPOSIT" &&
+              Boolean(s.orderGroupCode) &&
+              round2(Number(s.remainingAmount || 0)) >= SURPLUS_EPSILON,
+          )
+          .map((s) => s.orderGroupCode as string),
+      ),
+    ];
+
+    const finishedGroupSet =
+      depositGroupCodes.length > 0
+        ? await getFinishedOrderGroupSet({
+            groupCodes: depositGroupCodes,
+            pendingOutboundQtyByOrder,
+            transaction,
+          })
+        : new Set<string>();
+
+    for (const surplus of availableSurpluses) {
+      if (outboundRemaining < SURPLUS_EPSILON) break;
+
+      if (surplus.sourceType === "ORDER_DEPOSIT" && surplus.orderGroupCode) {
+        if (!finishedGroupSet.has(surplus.orderGroupCode)) continue;
+      }
+
+      await consumeSurplus(surplus, outboundRemaining);
+    }
+  }
+
+  if (allocationBySurplusId.size > 0) {
+    const allocationsToCreate = Array.from(allocationBySurplusId.values()).map(
+      ({ surplus, amount }) => ({
+        outboundId: outbound.outboundId,
+        requestId: surplus.requestId ?? undefined,
+        surplusId: surplus.surplusId,
+        customerId,
+        amountAllocation: amount,
+        paymentMethod: (surplus.paymentMethod || "MANUAL") as PaymentMethodType,
+        allocatedAt: preservedAllocatedAtMap?.get(surplus.surplusId) ?? new Date(),
+      }),
+    );
+
     await PaymentAllocation.bulkCreate(allocationsToCreate, { transaction });
     await outbound.update(
       {
@@ -284,122 +441,64 @@ export const restoreSurplusAllocations = async ({
 };
 
 /**
- * Chuyển phần tiền cọc ORDER_DEPOSIT còn thừa của nhóm đơn sang tiền dư khách hàng.
- * - Tự động gọi lúc hoàn thành đơn (force = false): chỉ xả khi tất cả đơn trong nhóm đã kết thúc.
- * - Kế toán/Sale bấm giải phóng thủ công (force = true): giải phóng đúng các phiếu được chỉ định (hoặc theo groupCodes).
+ * Thu hồi khoản tiền dư gắn với phiếu cọc ORDER_DEPOSIT khi hủy phiếu đã duyệt.
+ * Chặn hủy nếu khoản tiền cọc này đã bị sử dụng (dù chỉ 1 phần) vào PXK.
  */
-export const releaseOrderDepositSurplusForGroups = async ({
-  orderIds = [],
-  groupCodes = [],
-  requestIds,
-  force = false,
+export const revokeApprovedOrderDepositSurplus = async ({
+  requestId,
+  customerId,
   transaction,
 }: {
-  orderIds?: string[];
-  groupCodes?: string[];
-  requestIds?: number[];
-  force?: boolean;
+  requestId: number;
+  customerId: string;
   transaction: Transaction;
 }) => {
-  const uniquePrefixes = [
-    ...new Set(
-      [
-        ...orderIds.map((id) => extractOrderGroupPrefix(id)),
-        ...groupCodes.map((code) => extractOrderGroupPrefix(code)),
-      ].filter(Boolean),
-    ),
-  ];
-  if (uniquePrefixes.length === 0 && (!requestIds || requestIds.length === 0)) return [];
+  const lockedPayment = await lockCustomerPaymentRow({
+    customerId,
+    createIfMissing: false,
+    transaction,
+  });
 
-  const whereClause: any = {
-    requestType: "ORDER_DEPOSIT",
-    status: "approved",
-  };
-  if (requestIds && requestIds.length > 0) {
-    whereClause.requestId = { [Op.in]: requestIds };
-  } else {
-    whereClause.orderGroupCode = { [Op.in]: uniquePrefixes };
-  }
-
-  const approvedDeposits = await DebtDeductionRequest.findAll({
-    where: whereClause,
+  const surplusRecords = await CustomerSurplus.findAll({
+    where: { requestId, sourceType: "ORDER_DEPOSIT" },
     transaction,
     lock: transaction.LOCK.UPDATE,
   });
-  if (approvedDeposits.length === 0) return [];
+  const surplusIds = surplusRecords.map((s) => s.surplusId);
 
-  const depositGroupCodes = [
-    ...new Set(approvedDeposits.map((d) => d.orderGroupCode).filter(Boolean) as string[]),
-  ];
-  const depositGroupCodeSet = new Set(depositGroupCodes);
-
-  let targetDeposits = approvedDeposits;
-
-  if (!force) {
-    // Khóa các dòng Order của nhóm để tránh race condition dưới REPEATABLE READ
-    const groupOrders = await Order.findAll({
-      where: {
-        [Op.or]: depositGroupCodes.map((prefix) => ({ orderId: { [Op.like]: `${prefix}%` } })),
-      },
-      attributes: ["orderId", "status"],
-      raw: true,
-      transaction,
-      lock: transaction.LOCK.UPDATE,
-    });
-
-    const activeGroupSet = new Set<string>();
-    for (const order of groupOrders as any[]) {
-      const prefix = extractOrderGroupPrefix(order.orderId);
-      // Khớp chính xác prefix để tránh LIKE '100/26/11/D%' dính nhầm '100/26/11/DB'
-      if (
-        prefix &&
-        depositGroupCodeSet.has(prefix) &&
-        !TERMINAL_ORDER_STATUSES.includes(order.status)
-      ) {
-        activeGroupSet.add(prefix);
-      }
-    }
-
-    targetDeposits = approvedDeposits.filter(
-      (d) => d.orderGroupCode && !activeGroupSet.has(d.orderGroupCode),
-    );
-  }
-
-  if (targetDeposits.length === 0) return [];
-
-  const depositIds = targetDeposits.map((d) => d.requestId);
-  const [allocations, releasedMap] = await Promise.all([
-    paymentAllocationRepository.getPaymentAllocationById({ requestIds: depositIds, transaction }),
-    customerSurplusRepo.sumReleasedByRequestIds({ requestIds: depositIds, transaction }),
+  const [allocCountByRequest, allocCountBySurplus] = await Promise.all([
+    PaymentAllocation.count({ where: { requestId }, transaction }),
+    surplusIds.length > 0
+      ? PaymentAllocation.count({ where: { surplusId: { [Op.in]: surplusIds } }, transaction })
+      : Promise.resolve(0),
   ]);
 
-  const allocatedMap = new Map<number, number>();
-  for (const row of allocations as any[]) {
-    allocatedMap.set(Number(row.requestId), Number(row.totalAllocated || 0));
-  }
+  const hasUsedSurplus = surplusRecords.some(
+    (s) =>
+      round2(Number(s.usedAmount || 0)) > 0 ||
+      round2(Number(s.remainingAmount || 0)) < round2(Number(s.initialAmount || 0)) ||
+      s.status === "exhausted",
+  );
 
-  const createdSurpluses = [];
-  for (const deposit of targetDeposits) {
-    const alreadyAllocated = allocatedMap.get(deposit.requestId) || 0;
-    const alreadyReleased = releasedMap.get(deposit.requestId) || 0;
-    const remainingDeposit = round2(
-      Number(deposit.amountRequested || 0) - alreadyAllocated - alreadyReleased,
+  if (allocCountByRequest > 0 || allocCountBySurplus > 0 || hasUsedSurplus) {
+    throw AppError.BadRequest(
+      "Khoản cọc này đã được sử dụng vào phiếu xuất kho, không thể hủy!",
+      "DEPOSIT_ALREADY_ALLOCATED",
     );
-
-    if (remainingDeposit >= SURPLUS_EPSILON) {
-      const saved = await saveCustomerSurplus({
-        customerId: deposit.customerId,
-        amount: remainingDeposit,
-        sourceType: "ORDER_DEPOSIT",
-        requestId: deposit.requestId,
-        orderGroupCode: deposit.orderGroupCode,
-        paymentMethod: deposit.paymentMethod || "MANUAL",
-        note: `Tiền cọc dư từ nhóm đơn ${deposit.orderGroupCode}`,
-        transaction,
-      });
-      if (saved) createdSurpluses.push(saved);
-    }
   }
 
-  return createdSurpluses;
+  if (surplusIds.length > 0) {
+    const totalToRevoke = round2(
+      surplusRecords.reduce((sum, s) => sum + Number(s.remainingAmount || 0), 0),
+    );
+    await CustomerSurplus.destroy({
+      where: { surplusId: { [Op.in]: surplusIds } },
+      transaction,
+    });
+    await applySurplusBalanceDelta({
+      lockedPayment,
+      delta: -totalToRevoke,
+      transaction,
+    });
+  }
 };

@@ -146,3 +146,27 @@ export const writeOffDebt = async (req: Request, res: Response, next: NextFuncti
     next(error);
   }
 };
+
+//=================================SURPLUS=======================================
+export const getCustomerSurpluses = async (req: Request, res: Response, next: NextFunction) => {
+  const { page, pageSize, customerId, status, sourceType } = req.query as {
+    page?: string;
+    pageSize?: string;
+    customerId?: string;
+    status?: string;
+    sourceType?: string;
+  };
+
+  try {
+    const response = await debtManagementService.getCustomerSurpluses({
+      page: page ? Number(page) : undefined,
+      pageSize: pageSize ? Number(pageSize) : undefined,
+      customerId: customerId || undefined,
+      status: status || undefined,
+      sourceType: sourceType || undefined,
+    });
+    return res.status(200).json(response);
+  } catch (error) {
+    next(error);
+  }
+};

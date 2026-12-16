@@ -17,7 +17,7 @@ import badgeRoutes from "./badgeRouter/badgeRoutes";
 import systemRoutes from "./systemRouter/systemRoutes";
 import meilisearchRoutes from "./meilisearchRouter/meilisearchRoutes";
 import notificationRoutes from "./notification/notificationRoutes";
-import debtManagementRoutes from "./userRouter/debtManagementRoutes";
+import debtManagementRoutes from "./userRouter/debtRoutes";
 
 export {
   customerRoutes,

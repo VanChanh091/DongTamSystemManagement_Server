@@ -536,8 +536,8 @@ export const debtManagementService = {
     status,
     sourceType,
   }: {
-    page: number;
-    pageSize: number;
+    page?: number;
+    pageSize?: number;
     customerId?: string;
     status?: string;
     sourceType?: string;
@@ -551,14 +551,24 @@ export const debtManagementService = {
         sourceType,
       });
 
-      const { rows, count } = await CustomerSurplus.findAndCountAll(queryOptions);
+      if (page && pageSize) {
+        const { rows, count } = await CustomerSurplus.findAndCountAll(queryOptions);
+
+        return {
+          message: "Lấy danh sách tiền dư khách hàng thành công",
+          data: rows,
+          totalRecords: count,
+          totalPages: Math.ceil(count / pageSize) || 1,
+          currentPage: page,
+        };
+      }
+
+      const rows = await CustomerSurplus.findAll(queryOptions);
 
       return {
         message: "Lấy danh sách tiền dư khách hàng thành công",
         data: rows,
-        totalRecords: count,
-        totalPages: Math.ceil(count / pageSize) || 1,
-        currentPage: page,
+        totalRecords: rows.length,
       };
     } catch (error) {
       console.error("Error in getCustomerSurpluses:", error);

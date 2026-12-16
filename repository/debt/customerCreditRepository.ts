@@ -1,8 +1,8 @@
+import { User } from "../../models/user/user";
 import { FindOptions, Op, Transaction } from "sequelize";
 import { Customer } from "../../models/customer/customer";
 import { CustomerPayment } from "../../models/customer/customerPayment";
 import { CustomerCreditRequest } from "../../models/debt/customerCreditRequest";
-import { User } from "../../models/user/user";
 
 export const customerCreditRepository = {
   buildCreditRequestOptions: ({

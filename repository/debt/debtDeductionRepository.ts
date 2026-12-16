@@ -1,6 +1,6 @@
+import { Customer } from "../../models/customer/customer";
 import { FindOptions, Includeable, Op, Transaction } from "sequelize";
 import { DebtDeductionRequest } from "../../models/debt/debtDeductionRequest";
-import { Customer } from "../../models/customer/customer";
 
 export const debtDeductionRepository = {
   buildDebtDeductionOptions: ({

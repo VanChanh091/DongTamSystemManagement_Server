@@ -4,6 +4,7 @@ import { authorizeAccess } from "../../middlewares/permissionMiddleware";
 import {
   exportDebtCustomer,
   getCustomerDebtSummary,
+  getCustomerSurpluses,
   handleClosingDebt,
   importAmountPayment,
   paymentDebtByCustomerId,
@@ -76,6 +77,14 @@ router.post(
   importAmountPayment,
 );
 router.put("/payment", authenticate, authorizeDebtAccess(), writeOffDebt);
+
+//=================================SURPLUS=======================================
+router.get(
+  "/surpluses",
+  authenticate,
+  authorizeAccess({ departments: ["Accountant", "Sale"], permissions: ["accountant", "sale"] }),
+  getCustomerSurpluses,
+);
 
 //=================================DEDUCTION REQUESTS===========================
 router.get(

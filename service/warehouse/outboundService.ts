@@ -34,13 +34,13 @@ import {
 import { inventoryLogService } from "../inventory/inventoryLogService";
 import {
   accumulateGroupAmount,
-  applyOrderDepositsToOutbound,
   buildSearchWhereCondition,
   calculateGrandTotal,
   calculateTotalPriceByDate,
   recalculateOutboundDeposits,
   syncDataOutbound,
 } from "../../utils/helper/modelHelper/warehouseHelper";
+import { applyCustomerSurplusToOutbound } from "../../utils/helper/modelHelper/surplusHelper";
 import { CrudHelper } from "../../repository/helper/crud.helper.repository";
 
 const devEnvironment = process.env.NODE_ENV !== "production";
@@ -457,12 +457,21 @@ export const outboundService = {
           transaction,
         });
 
-        // Tự động khấu trừ tiền cọc đã duyệt theo nhóm đơn
+        // Tự động bốc tiền dư KH (ưu tiên cọc ORDER_DEPOSIT đúng nhóm đơn -> tiền dư tự do / cọc đơn đã xong)
         if (customerId) {
-          await applyOrderDepositsToOutbound({
+          const pendingOutboundQtyByOrder = new Map<string, number>();
+          for (const detail of preparedDetails) {
+            pendingOutboundQtyByOrder.set(
+              detail.orderId,
+              (pendingOutboundQtyByOrder.get(detail.orderId) || 0) + detail.outboundQty,
+            );
+          }
+
+          await applyCustomerSurplusToOutbound({
             outbound,
-            groupAmountMap,
             customerId,
+            groupAmountMap,
+            pendingOutboundQtyByOrder,
             transaction,
           });
         }
