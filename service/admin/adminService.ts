@@ -161,6 +161,17 @@ export const adminService = {
             : new Map<string, number>(),
         ]);
 
+      const escalatedOrderIds = orders.filter((o) => o.isEscalated).map((o) => o.orderId);
+      const otpTtlMap = new Map<string, number>();
+      if (escalatedOrderIds.length && typeof safeRedis.ttl === "function") {
+        const ttls = await Promise.all(
+          escalatedOrderIds.map((id) => safeRedis.ttl(`order_otp_code:${id}`)),
+        );
+        escalatedOrderIds.forEach((id, idx) => {
+          otpTtlMap.set(id, ttls[idx] ?? 0);
+        });
+      }
+
       const data = orders.map((order) => {
         const prefix = extractOrderGroupPrefix(order.orderId);
         const groupInfo = groupTotalsMap.get(prefix);
@@ -183,6 +194,7 @@ export const adminService = {
           approvedDeposit: depositMap.get(prefix) ?? 0,
           minDepositRate,
           hasOverdueDebt: overdueCustomerSet.has(order.customerId),
+          otpRemainingSeconds: order.isEscalated ? (otpTtlMap.get(order.orderId) ?? 0) : 0,
         };
       });
 

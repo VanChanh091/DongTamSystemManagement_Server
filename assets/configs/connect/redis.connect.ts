@@ -163,6 +163,17 @@ export const safeRedis = {
       return 0;
     }
   },
+
+  async ttl(key: string): Promise<number> {
+    if (!isRedisCacheReady()) return 0;
+    try {
+      const remaining = await redisCache.ttl(key);
+      return remaining > 0 ? remaining : 0;
+    } catch (err) {
+      logSafeRedisWarning(`TTL ${key}`, err);
+      return 0;
+    }
+  },
 };
 
 /**
