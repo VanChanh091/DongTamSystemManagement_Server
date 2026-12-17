@@ -71,6 +71,9 @@ jest.mock("../models/admin/machine/machinePaper", () => ({ MachinePaper: { findO
 jest.mock("../models/warehouse/inventory/inventory_wip_sheets", () => ({
   InventoryWipSheets: { findOne: jest.fn(), create: jest.fn(), update: jest.fn() },
 }));
+jest.mock("../models/warehouse/inventory/inventoryTransfers", () => ({
+  InventoryTransfers: { sum: jest.fn(async () => 0) },
+}));
 jest.mock("../models/qualityControl/inspection/inspection_request", () => ({
   InspectionRequest: {
     findOne: jest.fn(),

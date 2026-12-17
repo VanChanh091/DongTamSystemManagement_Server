@@ -1,4 +1,4 @@
-import { Op } from "sequelize";
+import { Op, Sequelize } from "sequelize";
 import { Response } from "express";
 import { meiliService } from "../system/meiliService";
 import { AppError } from "../../utils/appError";
@@ -12,6 +12,7 @@ import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { PlanningPaper } from "../../models/planning/planningPaper";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { Inventory } from "../../models/warehouse/inventory/inventory";
+import { InventoryTransfers } from "../../models/warehouse/inventory/inventoryTransfers";
 import { inventoryLogService } from "../inventory/inventoryLogService";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { syntheticRepository } from "../../repository/synthetic/syntheticRepository";
@@ -236,8 +237,32 @@ export const syntheticOrderService = {
         const regularOrders = orders.filter((o: any) => o.Product?.typeProduct !== "Phí Khác");
         const regularOrderIds = regularOrders.map((o) => o.orderId);
 
+        const acceptOrderIds = regularOrders
+          .filter((o) => o.status === "accept" && Number(o.quantityManufacture) !== 0)
+          .map((o) => o.orderId);
+
+        const transferredMap = new Map<string, number>();
+        if (acceptOrderIds.length > 0) {
+          const transferTotals: any[] = await InventoryTransfers.findAll({
+            where: { targetId: { [Op.in]: acceptOrderIds } },
+            attributes: [
+              "targetId",
+              [Sequelize.fn("SUM", Sequelize.col("qtyTransfers")), "totalTransferred"],
+            ],
+            group: ["targetId"],
+            raw: true,
+            transaction,
+          });
+          for (const row of transferTotals) {
+            transferredMap.set(row.targetId, Number(row.totalTransferred || 0));
+          }
+        }
+
         const invalidOrder = regularOrders.find(
-          (o) => o.status === "accept" && Number(o.quantityManufacture) !== 0,
+          (o) =>
+            o.status === "accept" &&
+            Number(o.quantityManufacture) !== 0 &&
+            (transferredMap.get(o.orderId) || 0) < Number(o.quantityManufacture),
         );
         if (invalidOrder) {
           throw AppError.BadRequest(
@@ -256,6 +281,7 @@ export const syntheticOrderService = {
             attributes: [
               "planningId",
               "orderId",
+              "runningPlan",
               "qtyProduced",
               "status",
               "statusRequest",
@@ -267,7 +293,12 @@ export const syntheticOrderService = {
 
           if (papers.length > 0) {
             const hasInvalidQty = papers.some((p) => {
-              if (p.Order?.quantityManufacture === 0) return false;
+              if (
+                Number(p.runningPlan ?? 0) === 0 ||
+                Number(p.Order?.quantityManufacture ?? 0) === 0
+              ) {
+                return false;
+              }
               return p.qtyProduced === null || p.qtyProduced === 0;
             });
 

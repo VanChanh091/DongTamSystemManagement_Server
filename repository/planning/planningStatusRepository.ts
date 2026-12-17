@@ -5,6 +5,7 @@ import { Product } from "../../models/product/product";
 import { Customer } from "../../models/customer/customer";
 import { PlanningBoxTime } from "../../models/planning/planningBoxMachineTime";
 import { PlanningPaper, planningPaperStatus } from "../../models/planning/planningPaper";
+import { InventoryTransfers } from "../../models/warehouse/inventory/inventoryTransfers";
 import { CrudHelper } from "../helper/crud.helper.repository";
 
 export const planningStatusRepository = {
@@ -22,18 +23,11 @@ export const planningStatusRepository = {
       whereOrder["$PlanningPapers.planningId$"] = { [Op.is]: null };
       isPlanningRequired = false;
     } else if (type === "partial") {
-      whereOrder[Op.and] = [
-        { "$PlanningPapers.planningId$": { [Op.ne]: null } },
-        Sequelize.where(
-          Sequelize.col("quantityManufacture"),
-          Op.gt,
-          Sequelize.col("PlanningPapers.runningPlan"),
-        ),
-      ];
+      whereOrder[Op.and] = [{ "$PlanningPapers.planningId$": { [Op.ne]: null } }];
       isPlanningRequired = true;
     }
 
-    return await Order.findAll({
+    const orders = await Order.findAll({
       where: whereOrder,
       attributes: {
         exclude: [
@@ -68,6 +62,35 @@ export const planningStatusRepository = {
         ["dateRequestShipping", "ASC"],
       ],
       subQuery: false,
+    });
+
+    if (type !== "partial" || orders.length === 0) {
+      return orders;
+    }
+
+    const orderIds = orders.map((o) => o.orderId);
+    const transferTotals: any[] = await InventoryTransfers.findAll({
+      where: { targetId: { [Op.in]: orderIds } },
+      attributes: [
+        "targetId",
+        [Sequelize.fn("SUM", Sequelize.col("qtyTransfers")), "totalTransferred"],
+      ],
+      group: ["targetId"],
+      raw: true,
+    });
+
+    const transferredMap = new Map<string, number>();
+    for (const row of transferTotals) {
+      transferredMap.set(row.targetId, Number(row.totalTransferred || 0));
+    }
+
+    return orders.filter((order: any) => {
+      const totalRunningPlan = (order.PlanningPapers || []).reduce(
+        (sum: number, p: any) => sum + Number(p.runningPlan || 0),
+        0,
+      );
+      const totalTransferred = transferredMap.get(order.orderId) || 0;
+      return totalRunningPlan + totalTransferred < Number(order.quantityManufacture || 0);
     });
   },
 

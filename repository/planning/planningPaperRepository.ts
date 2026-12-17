@@ -206,12 +206,12 @@ export const planningPaperRepository = {
         statusRequest: { [Op.ne]: "delivered" },
         sortPlanning: { [Op.ne]: null },
 
-        //qtyProduced < quantityManufacture
+        //qtyProduced < runningPlan
         [Op.and]: [
           Sequelize.where(
             Sequelize.fn("COALESCE", Sequelize.col("qtyProduced"), 0),
             "<",
-            Sequelize.col("Order.quantityManufacture"),
+            Sequelize.col("PlanningPaper.runningPlan"),
           ),
         ],
       },

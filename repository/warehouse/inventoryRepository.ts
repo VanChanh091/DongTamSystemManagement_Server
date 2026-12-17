@@ -100,6 +100,7 @@ export const inventoryRepository = {
       where: { orderId: targetOrderId },
       attributes: [
         "orderId",
+        "orderSortValue",
         "flute",
         "status",
         "pricePaper",

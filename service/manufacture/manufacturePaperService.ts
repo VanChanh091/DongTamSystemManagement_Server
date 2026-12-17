@@ -29,6 +29,7 @@ import {
 } from "../../utils/helper/modelHelper/manufactureHelper";
 import { CrudHelper } from "../../repository/helper/crud.helper.repository";
 import { InventoryWipSheets } from "../../models/warehouse/inventory/inventory_wip_sheets";
+import { InventoryTransfers } from "../../models/warehouse/inventory/inventoryTransfers";
 import { reportRepository } from "../../repository/production/reportRepository";
 
 export const manuPaperService = {
@@ -237,13 +238,20 @@ export const manuPaperService = {
         }
 
         //check qty to change status order
-        const allPlans = await manufactureRepo.getPapersByOrderId(planning.orderId, transaction);
+        const [allPlans, totalTransferredRaw] = await Promise.all([
+          manufactureRepo.getPapersByOrderId(planning.orderId, transaction),
+          InventoryTransfers.sum("qtyTransfers", {
+            where: { targetId: planning.orderId },
+            transaction,
+          }),
+        ]);
 
         const totalQtyProduced = allPlans.reduce((sum, p) => sum + Number(p.qtyProduced || 0), 0);
+        const totalTransferred = Number(totalTransferredRaw || 0);
         const quantityManufacture = planning.Order?.quantityManufacture || 0;
 
         //update status if enough qty
-        if (totalQtyProduced >= quantityManufacture) {
+        if (totalQtyProduced + totalTransferred >= quantityManufacture) {
           await CrudHelper.updateData({
             model: Order,
             data: { status: "planning" },
@@ -558,12 +566,19 @@ export const manuPaperService = {
         }
 
         //check qty to change status order
-        const allPlans = await manufactureRepo.getPapersByOrderId(planning.orderId, transaction);
+        const [allPlans, totalTransferredRaw] = await Promise.all([
+          manufactureRepo.getPapersByOrderId(planning.orderId, transaction),
+          InventoryTransfers.sum("qtyTransfers", {
+            where: { targetId: planning.orderId },
+            transaction,
+          }),
+        ]);
 
         const totalOrderQty = allPlans.reduce((sum, p) => sum + Number(p.qtyProduced || 0), 0);
+        const totalTransferred = Number(totalTransferredRaw || 0);
         const quantityManufacture = planning.Order?.quantityManufacture || 0;
 
-        if (totalOrderQty >= quantityManufacture) {
+        if (totalOrderQty + totalTransferred >= quantityManufacture) {
           await CrudHelper.updateData({
             model: Order,
             data: { status: "planning" },

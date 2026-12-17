@@ -269,8 +269,8 @@ export const planningPaperService = {
       extraValidator: (papers) => {
         for (const p of papers) {
           if (forceComplete) {
-            const qtyManufacture = p.Order.quantityManufacture ?? 0;
-            if (qtyManufacture !== 0) {
+            const runningPlan = p.runningPlan ?? 0;
+            if (runningPlan !== 0) {
               throw AppError.BadRequest(
                 `Đơn ${p.orderId} còn số lượng chưa sản xuất`,
                 "PLANNING_NOT_PRODUCED",

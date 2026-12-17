@@ -3,6 +3,7 @@ import { CacheManager } from "../utils/helper/cache/cacheManager";
 import { Order } from "../models/order/order";
 import { PlanningPaper } from "../models/planning/planningPaper";
 import { Inventory } from "../models/warehouse/inventory/inventory";
+import { InventoryTransfers } from "../models/warehouse/inventory/inventoryTransfers";
 import { CriteriaPaperCheck } from "../models/admin/criteriaCheck/criteriaPaperCheck";
 import { syntheticRepository } from "../repository/synthetic/syntheticRepository";
 import { syntheticReportRepository } from "../repository/synthetic/synthetic.reportRepository";
@@ -55,6 +56,9 @@ jest.mock("../models/planning/planningPaper", () => ({
 }));
 jest.mock("../models/warehouse/inventory/inventory", () => ({
   Inventory: { findAll: jest.fn(), bulkCreate: jest.fn() },
+}));
+jest.mock("../models/warehouse/inventory/inventoryTransfers", () => ({
+  InventoryTransfers: { findAll: jest.fn(async () => []) },
 }));
 jest.mock("../models/admin/criteriaCheck/criteriaPaperCheck", () => ({
   CriteriaPaperCheck: { findAll: jest.fn() },
@@ -141,6 +145,7 @@ describe("syntheticOrderService & syntheticPlanningService", () => {
         Product: { typeProduct: "Thùng" },
       },
     ] as any);
+    jest.mocked(InventoryTransfers.findAll).mockResolvedValueOnce([] as any);
     await expect(syntheticOrderService.completeOrder(["DH1"])).rejects.toMatchObject({
       statusCode: 400,
       errorCode: "INVALID_ORDER_STATUS",
@@ -157,7 +162,7 @@ describe("syntheticOrderService & syntheticPlanningService", () => {
     jest
       .mocked(PlanningPaper.findAll)
       .mockResolvedValueOnce([
-        { planningId: 1, qtyProduced: 0, Order: { quantityManufacture: 100 } },
+        { planningId: 1, runningPlan: 100, qtyProduced: 0, Order: { quantityManufacture: 100 } },
       ] as any);
     await expect(syntheticOrderService.completeOrder(["DH1"])).rejects.toMatchObject({
       statusCode: 400,
@@ -172,6 +177,12 @@ describe("syntheticOrderService & syntheticPlanningService", () => {
         Product: { typeProduct: "Thùng" },
       },
       {
+        orderId: "DH_TRANSFERRED",
+        status: "accept",
+        quantityManufacture: 50,
+        Product: { typeProduct: "Thùng" },
+      },
+      {
         orderId: "DH_FEE",
         status: "accept",
         quantityManufacture: 1,
@@ -179,9 +190,13 @@ describe("syntheticOrderService & syntheticPlanningService", () => {
       },
     ] as any);
     jest
+      .mocked(InventoryTransfers.findAll)
+      .mockResolvedValueOnce([{ targetId: "DH_TRANSFERRED", totalTransferred: 50 }] as any);
+    jest
       .mocked(PlanningPaper.findAll)
       .mockResolvedValueOnce([
-        { planningId: 1, qtyProduced: 100, Order: { quantityManufacture: 100 } },
+        { planningId: 1, runningPlan: 100, qtyProduced: 100, Order: { quantityManufacture: 100 } },
+        { planningId: 2, runningPlan: 0, qtyProduced: 0, Order: { quantityManufacture: 50 } },
       ] as any);
     jest
       .mocked(Inventory.findAll)
@@ -189,7 +204,7 @@ describe("syntheticOrderService & syntheticPlanningService", () => {
         { inventoryId: 9, orderId: "DH1", qtyInventory: -5, qtyVariance: 0 },
       ] as any);
 
-    await syntheticOrderService.completeOrder(["DH1", "DH_FEE"]);
+    await syntheticOrderService.completeOrder(["DH1", "DH_TRANSFERRED", "DH_FEE"]);
     expect(Inventory.bulkCreate).toHaveBeenCalledWith(
       [expect.objectContaining({ inventoryId: 9, qtyInventory: 0, qtyVariance: -5 })],
       expect.any(Object),
