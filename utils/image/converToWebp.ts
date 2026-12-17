@@ -55,3 +55,19 @@ export const getCloudinaryPublicId = (url: string) => {
     return null;
   }
 };
+
+const CLOUDINARY_DELETE_BATCH_SIZE = 100;
+
+export const deleteCloudinaryResourcesInBatches = async (
+  publicIds: string[],
+): Promise<number> => {
+  const uniqueIds = [...new Set(publicIds.filter((id) => Boolean(id && id.trim())))];
+  if (uniqueIds.length === 0) return 0;
+
+  for (let i = 0; i < uniqueIds.length; i += CLOUDINARY_DELETE_BATCH_SIZE) {
+    const batch = uniqueIds.slice(i, i + CLOUDINARY_DELETE_BATCH_SIZE);
+    await cloudinary.api.delete_resources(batch);
+  }
+
+  return uniqueIds.length;
+};
