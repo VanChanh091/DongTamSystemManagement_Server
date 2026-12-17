@@ -30,7 +30,7 @@ exports.orderService = {
     getOrderAcceptted: async (ownOnly, user) => {
         const { userId, role } = user;
         try {
-            const keyRole = role === "admin" || role === "manager" ? "all" : `userId:${userId}`;
+            const keyRole = role === "admin" || role === "auditor" || role === "manager" ? "all" : `userId:${userId}`;
             const cacheKey = order.accept(keyRole, ownOnly); //orders:all:accept:page:1
             const { isChanged } = await cacheManager_1.CacheManager.check([{ model: order_1.Order, where: { status: ["accept"] } }], "orderAccept");
             if (isChanged) {
@@ -65,7 +65,7 @@ exports.orderService = {
     getOrderPendingAndReject: async (ownOnly, user) => {
         const { userId, role } = user;
         try {
-            const keyRole = role === "admin" || role === "manager" ? "all" : `userId:${userId}`;
+            const keyRole = role === "admin" || role === "auditor" || role === "manager" ? "all" : `userId:${userId}`;
             const cacheKey = order.pendingReject(keyRole, ownOnly);
             const { isChanged } = await cacheManager_1.CacheManager.check([{ model: order_1.Order, where: { status: ["pending", "reject"] } }], "orderPending");
             if (isChanged) {
@@ -104,7 +104,7 @@ exports.orderService = {
             const index = meilisearch_connect_1.meiliClient.index("orders");
             // Phân quyền và Trạng thái
             let filters = [`status IN ["accept"]`];
-            if (role !== "admin" && role !== "manager") {
+            if (role !== "admin" && role !== "auditor" && role !== "manager") {
                 filters.push(`userId = ${userId}`);
             }
             // Tìm kiếm trên Meilisearch để lấy orderId

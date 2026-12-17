@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.validateOrderGroupActiveForDeposit = exports.processDebtDeductionApproval = exports.sendApprovalNotification = exports.sendNotificationToManagers = void 0;
+exports.processOrderDepositApproval = exports.validateOrderGroupActiveForDeposit = exports.processDebtDeductionApproval = exports.sendApprovalNotification = exports.sendNotificationToManagers = void 0;
 const sequelize_1 = require("sequelize");
 const notification_1 = require("../../../models/notification/notification");
 const userNotifications_1 = require("../../../models/notification/userNotifications");
@@ -126,7 +126,7 @@ const processDebtDeductionApproval = async ({ request, transaction, }) => {
             sourceType: "DEBT_DEDUCTION",
             requestId: request.requestId,
             paymentMethod: request.paymentMethod,
-            note: request.note || `Tiền dư từ phiếu cấn trừ #${request.requestId}`,
+            note: request.note || "Tiền dư từ cấn trừ công nợ",
             transaction,
         });
     }
@@ -152,4 +152,20 @@ const validateOrderGroupActiveForDeposit = async (rawOrderGroupCode, transaction
     return groupPrefix;
 };
 exports.validateOrderGroupActiveForDeposit = validateOrderGroupActiveForDeposit;
+/** Duyệt phiếu cọc ORDER_DEPOSIT và đưa ngay toàn bộ số tiền cọc vào CustomerSurplus của khách hàng. */
+const processOrderDepositApproval = async ({ request, transaction, }) => {
+    const groupCode = await (0, exports.validateOrderGroupActiveForDeposit)(request.orderGroupCode, transaction);
+    await (0, surplusHelper_1.saveCustomerSurplus)({
+        customerId: request.customerId,
+        amount: request.amountRequested,
+        sourceType: "ORDER_DEPOSIT",
+        requestId: request.requestId,
+        orderGroupCode: groupCode,
+        paymentMethod: request.paymentMethod || "MANUAL",
+        note: request.note || `Tiền cọc đơn hàng #${groupCode}`,
+        transaction,
+    });
+    return groupCode;
+};
+exports.processOrderDepositApproval = processOrderDepositApproval;
 //# sourceMappingURL=debtDeductionHelper.js.map

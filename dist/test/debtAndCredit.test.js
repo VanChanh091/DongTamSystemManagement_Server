@@ -40,6 +40,8 @@ const redis_connect_1 = __importDefault(require("../assets/configs/connect/redis
 const order_1 = require("../models/order/order");
 const customer_1 = require("../models/customer/customer");
 const customerPayment_1 = require("../models/customer/customerPayment");
+const cloudinary_connect_1 = __importDefault(require("../assets/configs/connect/cloudinary.connect"));
+const customerCreditImage_1 = require("../models/debt/customerCreditImage");
 const customerCreditRequest_1 = require("../models/debt/customerCreditRequest");
 const paymentAllocation_1 = require("../models/warehouse/payment/paymentAllocation");
 const debtRepository_1 = require("../repository/debt/debtRepository");
@@ -92,15 +94,30 @@ globals_1.jest.mock("../models/customer/customerSurplus", () => ({
     CustomerSurplus: {
         count: globals_1.jest.fn(async () => 0),
         create: globals_1.jest.fn(),
-        findAll: globals_1.jest.fn(),
+        findAll: globals_1.jest.fn(async () => []),
         findAndCountAll: globals_1.jest.fn(),
+        destroy: globals_1.jest.fn(),
     },
 }));
 globals_1.jest.mock("../models/debt/debtDeductionRequest", () => ({
     DebtDeductionRequest: { create: globals_1.jest.fn(), findAll: globals_1.jest.fn() },
 }));
+globals_1.jest.mock("../assets/configs/connect/cloudinary.connect", () => ({
+    __esModule: true,
+    default: {
+        api: { delete_resources: globals_1.jest.fn(async () => ({ deleted: {} })) },
+        uploader: { destroy: globals_1.jest.fn() },
+    },
+}));
 globals_1.jest.mock("../models/debt/customerCreditRequest", () => ({
     CustomerCreditRequest: { findOne: globals_1.jest.fn(), findByPk: globals_1.jest.fn(), create: globals_1.jest.fn() },
+}));
+globals_1.jest.mock("../models/debt/customerCreditImage", () => ({
+    CustomerCreditImage: {
+        bulkCreate: globals_1.jest.fn(async (rows) => rows),
+        findAll: globals_1.jest.fn(async () => []),
+        destroy: globals_1.jest.fn(async () => 0),
+    },
 }));
 globals_1.jest.mock("../models/warehouse/outbound/outboundHistory", () => ({ OutboundHistory: {} }));
 globals_1.jest.mock("../models/warehouse/payment/paymentAllocation", () => ({
@@ -278,6 +295,7 @@ globals_1.jest.mock("../repository/helper/crud.helper.repository", () => ({
             .mockResolvedValueOnce({
             requestId: 5,
             requestType: "ORDER_DEPOSIT",
+            customerId: "KH1",
             status: "approved",
             userId: 9,
         });
@@ -336,6 +354,108 @@ globals_1.jest.mock("../repository/helper/crud.helper.repository", () => ({
             .mocked(paymentAllocationRepository_1.paymentAllocationRepository.getOutboundAllocationHistory)
             .mockResolvedValueOnce(null);
         await (0, globals_1.expect)(paymentAllocationService_1.paymentAllocationService.getPaymentAlocationHistory({ outboundId: 99 })).rejects.toMatchObject({ errorCode: "OUTBOUND_NOT_FOUND" });
+    });
+    (0, globals_1.it)("customerCreditService: hỗ trợ lưu nhiều ảnh khi tạo, cập nhật (thêm/xóa) và xóa request", async () => {
+        globals_1.jest
+            .mocked(customer_1.Customer.findByPk)
+            .mockResolvedValueOnce({ customerId: "KH1", customerName: "KH A", payment: {} });
+        globals_1.jest.mocked(customerCreditRequest_1.CustomerCreditRequest.findOne).mockResolvedValueOnce(null);
+        const createdReqObj = {
+            requestId: 12,
+            customerId: "KH1",
+            userId: 2,
+            setDataValue: globals_1.jest.fn(),
+        };
+        globals_1.jest.mocked(customerCreditRequest_1.CustomerCreditRequest.create).mockResolvedValueOnce(createdReqObj);
+        await customerCreditService_1.customerCreditService.createCreditRequest({
+            currentUser: { userId: 2, role: "user", fullName: "Sale", department: "Sale" },
+            customerId: "KH1",
+            debtLimit: 50_000_000,
+            paymentType: "daily",
+            paymentTermDays: 0,
+            reason: "Kèm chứng từ",
+            images: [
+                { imageUrl: "https://res.cloudinary.com/demo/image/upload/v1/customer_credits/a.jpg", publicId: "customer_credits/a" },
+                { imageUrl: "https://res.cloudinary.com/demo/image/upload/v1/customer_credits/b.jpg", publicId: "customer_credits/b" },
+            ],
+        });
+        (0, globals_1.expect)(customerCreditImage_1.CustomerCreditImage.bulkCreate).toHaveBeenCalledWith([
+            {
+                requestId: 12,
+                imageUrl: "https://res.cloudinary.com/demo/image/upload/v1/customer_credits/a.jpg",
+                publicId: "customer_credits/a",
+            },
+            {
+                requestId: 12,
+                imageUrl: "https://res.cloudinary.com/demo/image/upload/v1/customer_credits/b.jpg",
+                publicId: "customer_credits/b",
+            },
+        ], globals_1.expect.any(Object));
+        await (0, globals_1.expect)(customerCreditService_1.customerCreditService.createCreditRequest({
+            currentUser: { userId: 2, role: "user", fullName: "Sale", department: "Sale" },
+            customerId: "KH1",
+            debtLimit: 50_000_000,
+            paymentType: "daily",
+            paymentTermDays: 0,
+            reason: "Lỗi ảnh",
+            images: [{ imageUrl: "", publicId: "customer_credits/x" }],
+        })).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_IMAGES" });
+        const editReqObj = {
+            requestId: 12,
+            customerId: "KH1",
+            userId: 2,
+            status: "pending",
+            proposedDebtLimit: 50_000_000,
+            proposedPaymentType: "daily",
+            proposedClosingDays: [],
+            proposedPaymentTermDays: 0,
+            reason: "Cũ",
+            Customer: { customerName: "KH A" },
+            save: globals_1.jest.fn(),
+        };
+        globals_1.jest.mocked(customerCreditRepository_1.customerCreditRepository.findCreditRequestById).mockResolvedValueOnce(editReqObj);
+        globals_1.jest
+            .mocked(customerCreditImage_1.CustomerCreditImage.findAll)
+            .mockResolvedValueOnce([{ imageId: 1, publicId: "customer_credits/a" }]);
+        await customerCreditService_1.customerCreditService.updateCreditRequest({
+            currentUser: { userId: 2, role: "user", fullName: "Sale", department: "Sale" },
+            requestId: 12,
+            reason: "Cập nhật ảnh",
+            deleteImageIds: [1],
+            images: [
+                { imageUrl: "https://res.cloudinary.com/demo/image/upload/v1/customer_credits/c.jpg", publicId: "customer_credits/c" },
+            ],
+        });
+        (0, globals_1.expect)(customerCreditImage_1.CustomerCreditImage.destroy).toHaveBeenCalledWith(globals_1.expect.objectContaining({
+            where: { requestId: 12, imageId: globals_1.expect.anything() },
+        }));
+        (0, globals_1.expect)(customerCreditImage_1.CustomerCreditImage.bulkCreate).toHaveBeenLastCalledWith([
+            {
+                requestId: 12,
+                imageUrl: "https://res.cloudinary.com/demo/image/upload/v1/customer_credits/c.jpg",
+                publicId: "customer_credits/c",
+            },
+        ], globals_1.expect.any(Object));
+        (0, globals_1.expect)(cloudinary_connect_1.default.api.delete_resources).toHaveBeenCalledWith(["customer_credits/a"]);
+        const delReqObj = {
+            requestId: 12,
+            userId: 2,
+            status: "pending",
+            destroy: globals_1.jest.fn(),
+        };
+        globals_1.jest.mocked(customerCreditRepository_1.customerCreditRepository.findCreditRequestById).mockResolvedValueOnce(delReqObj);
+        globals_1.jest
+            .mocked(customerCreditImage_1.CustomerCreditImage.findAll)
+            .mockResolvedValueOnce([{ publicId: "customer_credits/b" }, { publicId: "customer_credits/c" }]);
+        await customerCreditService_1.customerCreditService.deleteCreditRequest({
+            currentUser: { userId: 2, role: "user", fullName: "Sale", department: "Sale" },
+            requestId: 12,
+        });
+        (0, globals_1.expect)(delReqObj.destroy).toHaveBeenCalled();
+        (0, globals_1.expect)(cloudinary_connect_1.default.api.delete_resources).toHaveBeenLastCalledWith([
+            "customer_credits/b",
+            "customer_credits/c",
+        ]);
     });
 });
 //# sourceMappingURL=debtAndCredit.test.js.map

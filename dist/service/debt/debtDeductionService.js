@@ -44,18 +44,15 @@ const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const crud_helper_repository_1 = require("../../repository/helper/crud.helper.repository");
 const telegramSendAlert_1 = require("../../utils/telegram/telegramSendAlert");
 const debtDeductionRequest_1 = require("../../models/debt/debtDeductionRequest");
-const paymentAllocation_1 = require("../../models/warehouse/payment/paymentAllocation");
 const debtDeductionRepository_1 = require("../../repository/debt/debtDeductionRepository");
 const requestType_1 = require("../notification/requestType");
 const excelExporter_1 = require("../../utils/helper/export/excelExporter");
 const reportDebtRowAndColumn_1 = require("../../utils/mapping/report/reportDebtRowAndColumn");
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
-const core_debt_helper_1 = require("../../utils/helper/core_debt_helper");
 const cacheKey_1 = require("../../utils/helper/cache/cacheKey");
 const orderHelpers_1 = require("../../utils/helper/modelHelper/order/orderHelpers");
 const paymentConfigValidator_1 = require("../../utils/helper/paymentConfigValidator");
 const customerSurplusRepository_1 = require("../../repository/debt/customerSurplusRepository");
-const customerSurplus_1 = require("../../models/customer/customerSurplus");
 const surplusHelper_1 = require("../../utils/helper/modelHelper/surplusHelper");
 const debtDeductionHelper_1 = require("../../utils/helper/modelHelper/debtDeductionHelper");
 const devEnvironment = process.env.NODE_ENV !== "production";
@@ -65,6 +62,7 @@ exports.debtDeductionService = {
         try {
             const dept = (currentUser.department ?? "").toLowerCase();
             const isAuthorizedManager = currentUser.role === "admin" ||
+                currentUser.role === "auditor" ||
                 (currentUser.role === "manager" && ["accountant", "sale"].includes(dept));
             const filterUserId = isAuthorizedManager ? targetUserId : currentUser.userId;
             const queryOptions = debtDeductionRepository_1.debtDeductionRepository.buildDebtDeductionOptions({
@@ -387,7 +385,10 @@ exports.debtDeductionService = {
                 }
                 // ================= CASE DUYỆT (APPROVED) =================
                 if (isDeposit) {
-                    const groupCode = await (0, debtDeductionHelper_1.validateOrderGroupActiveForDeposit)(request.orderGroupCode, transaction);
+                    const groupCode = await (0, debtDeductionHelper_1.processOrderDepositApproval)({
+                        request,
+                        transaction,
+                    });
                     request.status = "approved";
                     request.approvedBy = currentUser.fullName;
                     await request.save({ transaction });
@@ -533,7 +534,10 @@ exports.debtDeductionService = {
                     throw appError_1.AppError.BadRequest("Yêu cầu không hợp lệ hoặc đã được xử lý", "REQUEST_NOT_INVALID");
                 }
                 if (request.requestType === "ORDER_DEPOSIT") {
-                    const groupCode = await (0, debtDeductionHelper_1.validateOrderGroupActiveForDeposit)(request.orderGroupCode, transaction);
+                    const groupCode = await (0, debtDeductionHelper_1.processOrderDepositApproval)({
+                        request,
+                        transaction,
+                    });
                     request.status = "approved";
                     request.approvedBy = username;
                     await request.save({ transaction });
@@ -597,19 +601,11 @@ exports.debtDeductionService = {
                     if (!isAdminOrAccountant) {
                         throw appError_1.AppError.Forbidden("Phiếu cọc đã được duyệt, chỉ Kế toán hoặc Admin mới có quyền hủy!", "FORBIDDEN_ACTION");
                     }
-                    const [allocatedCount, releasedSurplusCount] = await Promise.all([
-                        paymentAllocation_1.PaymentAllocation.count({
-                            where: { requestId: request.requestId },
-                            transaction,
-                        }),
-                        customerSurplus_1.CustomerSurplus.count({
-                            where: { requestId: request.requestId, sourceType: "ORDER_DEPOSIT" },
-                            transaction,
-                        }),
-                    ]);
-                    if (allocatedCount > 0 || releasedSurplusCount > 0) {
-                        throw appError_1.AppError.BadRequest("Khoản cọc này đã được cấn trừ hoặc chuyển thành tiền dư khách hàng, không thể hủy!", "DEPOSIT_ALREADY_ALLOCATED");
-                    }
+                    await (0, surplusHelper_1.revokeApprovedOrderDepositSurplus)({
+                        requestId: request.requestId,
+                        customerId: request.customerId,
+                        transaction,
+                    });
                 }
                 request.status = "cancelled";
                 if (reason?.trim())
@@ -623,56 +619,6 @@ exports.debtDeductionService = {
         }
         catch (error) {
             console.error("Error in cancelDepositRequest:", error);
-            if (error instanceof appError_1.AppError)
-                throw error;
-            throw appError_1.AppError.ServerError(error);
-        }
-    },
-    releaseDepositSurplus: async ({ currentUser, requestId, }) => {
-        try {
-            const dept = (currentUser.department ?? "").toLowerCase();
-            const isAdminOrAccountant = currentUser.role === "admin" || dept === "accountant";
-            const isManagerSale = currentUser.role === "manager" && dept === "sale";
-            return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
-                const request = await debtDeductionRepository_1.debtDeductionRepository.getDebtDeductionById({
-                    requestId,
-                    options: { transaction, lock: transaction.LOCK.UPDATE },
-                });
-                if (!request) {
-                    throw appError_1.AppError.NotFound("Không tìm thấy yêu cầu", "REQUEST_NOT_FOUND");
-                }
-                if (request.requestType !== "ORDER_DEPOSIT") {
-                    throw appError_1.AppError.BadRequest("Chỉ hỗ trợ giải phóng cọc dư cho phiếu cọc tiền đơn hàng", "INVALID_REQUEST_TYPE");
-                }
-                if (request.status !== "approved") {
-                    throw appError_1.AppError.BadRequest("Chỉ có thể giải phóng cọc dư từ phiếu đã được duyệt", "INVALID_REQUEST_STATUS");
-                }
-                const isOwner = request.userId === currentUser.userId;
-                if (!isAdminOrAccountant && !isManagerSale && !isOwner) {
-                    throw appError_1.AppError.Forbidden("Bạn không có quyền giải phóng cọc dư cho phiếu này", "FORBIDDEN_ACTION");
-                }
-                if (!request.orderGroupCode) {
-                    throw appError_1.AppError.BadRequest("Phiếu cọc thiếu mã đơn hàng tổng", "MISSING_ORDER_ID");
-                }
-                const releasedSurpluses = await (0, surplusHelper_1.releaseOrderDepositSurplusForGroups)({
-                    requestIds: [request.requestId],
-                    force: true,
-                    transaction,
-                });
-                if (releasedSurpluses.length === 0) {
-                    throw appError_1.AppError.BadRequest("Khoản cọc này đã được sử dụng hết hoặc đã được giải phóng trước đó", "NO_SURPLUS_TO_RELEASE");
-                }
-                const releasedAmount = releasedSurpluses.reduce((sum, item) => (0, core_debt_helper_1.round2)(sum + Number(item.initialAmount || 0)), 0);
-                return {
-                    message: `Đã giải phóng ${releasedAmount.toLocaleString()}đ tiền cọc dư của phiếu #${requestId} sang số dư khách hàng`,
-                    requestId,
-                    releasedAmount,
-                    data: releasedSurpluses[0],
-                };
-            });
-        }
-        catch (error) {
-            console.error("Error in releaseDepositSurplus:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
             throw appError_1.AppError.ServerError(error);

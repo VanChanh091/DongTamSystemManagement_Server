@@ -52,7 +52,7 @@ const getCloudinarySignature = async (req, res) => {
             message: "Cloudinary configuration is missing in environment variables",
         });
     }
-    // orders | qcInspection
+    // orders | qcInspection | customer_credits
     if (!folder) {
         return res.status(400).json({
             message: "Folder is required",

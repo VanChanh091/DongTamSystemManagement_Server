@@ -5,6 +5,7 @@ const order_1 = require("../models/order/order");
 const planningPaper_1 = require("../models/planning/planningPaper");
 const inboundHistory_1 = require("../models/warehouse/inboundHistory");
 const inventory_1 = require("../models/warehouse/inventory/inventory");
+const inventoryTransfers_1 = require("../models/warehouse/inventory/inventoryTransfers");
 const inventory_wip_sheets_1 = require("../models/warehouse/inventory/inventory_wip_sheets");
 const inventoryLog_1 = require("../models/warehouse/inventory/inventoryLog");
 const outboundHistory_1 = require("../models/warehouse/outbound/outboundHistory");
@@ -46,7 +47,7 @@ globals_1.jest.mock("../models/order/order", () => ({ Order: { findAll: globals_
 globals_1.jest.mock("../models/product/product", () => ({ Product: {} }));
 globals_1.jest.mock("../models/customer/customer", () => ({ Customer: {} }));
 globals_1.jest.mock("../models/planning/planningPaper", () => ({
-    PlanningPaper: { update: globals_1.jest.fn(), findAll: globals_1.jest.fn() },
+    PlanningPaper: { update: globals_1.jest.fn(), findAll: globals_1.jest.fn(), sum: globals_1.jest.fn() },
 }));
 globals_1.jest.mock("../models/planning/planningBox", () => ({ PlanningBox: { findByPk: globals_1.jest.fn() } }));
 globals_1.jest.mock("../models/planning/planningBoxMachineTime", () => ({ PlanningBoxTime: {} }));
@@ -75,7 +76,7 @@ globals_1.jest.mock("../models/warehouse/inventory/inventoryLog", () => ({
     InventoryLog: { findOne: globals_1.jest.fn(), bulkCreate: globals_1.jest.fn() },
 }));
 globals_1.jest.mock("../models/warehouse/inventory/inventoryTransfers", () => ({
-    InventoryTransfers: { create: globals_1.jest.fn() },
+    InventoryTransfers: { create: globals_1.jest.fn(), sum: globals_1.jest.fn() },
 }));
 globals_1.jest.mock("../models/warehouse/inventory/liquidationInventory", () => ({
     LiquidationInventory: { findOne: globals_1.jest.fn(), create: globals_1.jest.fn(), increment: globals_1.jest.fn() },
@@ -356,9 +357,11 @@ globals_1.jest.mock("../utils/helper/modelHelper/surplusHelper", () => ({
         globals_1.jest
             .mocked(planningPaper_1.PlanningPaper.findAll)
             .mockResolvedValueOnce([producingPaper, planningPaper]);
+        globals_1.jest.mocked(planningPaper_1.PlanningPaper.sum).mockResolvedValueOnce(0);
+        globals_1.jest.mocked(inventoryTransfers_1.InventoryTransfers.sum).mockResolvedValueOnce(10);
         globals_1.jest.mocked(user_1.User.findOne).mockResolvedValueOnce({ fullName: "Kho" });
         const res = await inventoryService_1.inventoryService.transferOrderQty({ user: { userId: 1, fullName: "Kho" } }, { sourceOrderId: "A", targetOrderId: "B", qtyTransfer: 10 });
-        (0, globals_1.expect)(targetOrder.update).not.toHaveBeenCalled();
+        (0, globals_1.expect)(targetOrder.update).toHaveBeenCalledWith({ status: "planning" }, globals_1.expect.any(Object));
         (0, globals_1.expect)(planningPaper_1.PlanningPaper.findAll).toHaveBeenCalledWith(globals_1.expect.objectContaining({
             where: { orderId: "B", status: { [sequelize_1.Op.in]: ["planning", "producing"] } },
         }));

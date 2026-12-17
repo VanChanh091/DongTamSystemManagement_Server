@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getCloudinaryPublicId = exports.uploadImageToCloudinary = exports.convertToWebp = void 0;
+exports.deleteCloudinaryResourcesInBatches = exports.getCloudinaryPublicId = exports.uploadImageToCloudinary = exports.convertToWebp = void 0;
 const sharp_1 = __importDefault(require("sharp"));
 const streamifier_1 = __importDefault(require("streamifier"));
 const cloudinary_connect_1 = __importDefault(require("../../assets/configs/connect/cloudinary.connect"));
@@ -51,4 +51,16 @@ const getCloudinaryPublicId = (url) => {
     }
 };
 exports.getCloudinaryPublicId = getCloudinaryPublicId;
+const CLOUDINARY_DELETE_BATCH_SIZE = 100;
+const deleteCloudinaryResourcesInBatches = async (publicIds) => {
+    const uniqueIds = [...new Set(publicIds.filter((id) => Boolean(id && id.trim())))];
+    if (uniqueIds.length === 0)
+        return 0;
+    for (let i = 0; i < uniqueIds.length; i += CLOUDINARY_DELETE_BATCH_SIZE) {
+        const batch = uniqueIds.slice(i, i + CLOUDINARY_DELETE_BATCH_SIZE);
+        await cloudinary_connect_1.default.api.delete_resources(batch);
+    }
+    return uniqueIds.length;
+};
+exports.deleteCloudinaryResourcesInBatches = deleteCloudinaryResourcesInBatches;
 //# sourceMappingURL=converToWebp.js.map

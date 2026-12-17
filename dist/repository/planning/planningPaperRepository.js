@@ -178,9 +178,9 @@ exports.planningPaperRepository = {
                 status: { [sequelize_1.Op.notIn]: ["complete", "stop", "cancel"] },
                 statusRequest: { [sequelize_1.Op.ne]: "delivered" },
                 sortPlanning: { [sequelize_1.Op.ne]: null },
-                //qtyProduced < quantityManufacture
+                //qtyProduced < runningPlan
                 [sequelize_1.Op.and]: [
-                    sequelize_1.Sequelize.where(sequelize_1.Sequelize.fn("COALESCE", sequelize_1.Sequelize.col("qtyProduced"), 0), "<", sequelize_1.Sequelize.col("Order.quantityManufacture")),
+                    sequelize_1.Sequelize.where(sequelize_1.Sequelize.fn("COALESCE", sequelize_1.Sequelize.col("qtyProduced"), 0), "<", sequelize_1.Sequelize.col("PlanningPaper.runningPlan")),
                 ],
             },
             attributes: [

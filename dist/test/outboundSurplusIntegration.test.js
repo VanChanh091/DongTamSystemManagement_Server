@@ -122,7 +122,6 @@ globals_1.jest.mock("../repository/debt/customerSurplusRepository", () => ({
     customerSurplusRepo: {
         getAvailableByCustomer: globals_1.jest.fn(async () => []),
         getSurplusByIds: globals_1.jest.fn(async () => []),
-        sumReleasedByRequestIds: globals_1.jest.fn(async () => new Map()),
         getSurplusBalancesByCustomers: globals_1.jest.fn(async () => new Map()),
         buldSurplusOptions: globals_1.jest.fn(),
     },
@@ -133,7 +132,7 @@ globals_1.jest.mock("../repository/helper/crud.helper.repository", () => ({
 globals_1.jest.mock("../utils/helper/modelHelper/surplusHelper", () => ({
     applyCustomerSurplusToOutbound: globals_1.jest.fn(async () => 0),
     restoreSurplusAllocations: globals_1.jest.fn(async () => undefined),
-    releaseOrderDepositSurplusForGroups: globals_1.jest.fn(async () => []),
+    revokeApprovedOrderDepositSurplus: globals_1.jest.fn(async () => undefined),
     saveCustomerSurplus: globals_1.jest.fn(),
 }));
 const inventory_1 = require("../models/warehouse/inventory/inventory");
@@ -141,23 +140,19 @@ const order_1 = require("../models/order/order");
 const outboundHistory_1 = require("../models/warehouse/outbound/outboundHistory");
 const planningPaper_1 = require("../models/planning/planningPaper");
 const crud_helper_repository_1 = require("../repository/helper/crud.helper.repository");
-const debtDeductionRepository_1 = require("../repository/debt/debtDeductionRepository");
-const paymentAllocationRepository_1 = require("../repository/debt/paymentAllocationRepository");
 const warehouseRepository_1 = require("../repository/warehouse/warehouseRepository");
 const outboundService_1 = require("../service/warehouse/outboundService");
 const synthetic_orderService_1 = require("../service/synthetic/synthetic.orderService");
 const deliveryEstimateService_1 = require("../service/delivery/deliveryEstimateService");
 const debtManagementService_1 = require("../service/debt/debtManagementService");
-const debtDeductionService_1 = require("../service/debt/debtDeductionService");
 const debtManagementController_1 = require("../controller/user/warehouse/debt/debtManagementController");
-const debtDeductionController_1 = require("../controller/user/warehouse/debt/debtDeductionController");
 const surplusHelper_1 = require("../utils/helper/modelHelper/surplusHelper");
 const mockTx = { LOCK: { UPDATE: "UPDATE" } };
 (0, globals_1.describe)("Steps 10-14 Integration: outbound, order completion & surplus controllers", () => {
     (0, globals_1.beforeEach)(() => {
         globals_1.jest.clearAllMocks();
     });
-    (0, globals_1.it)("createOutbound áp dụng ORDER_DEPOSIT trước rồi gọi applyCustomerSurplusToOutbound khi vẫn còn phải thu", async () => {
+    (0, globals_1.it)("createOutbound gọi applyCustomerSurplusToOutbound với groupAmountMap và pendingOutboundQtyByOrder", async () => {
         globals_1.jest.mocked(inventory_1.Inventory.findAll).mockResolvedValueOnce([
             { orderId: "100/26/12/D001", inventoryId: 1, qtyInventory: 100, totalQtyOutbound: 0 },
         ]);
@@ -187,65 +182,19 @@ const mockTx = { LOCK: { UPDATE: "UPDATE" } };
             return outboundMock;
         });
         globals_1.jest.mocked(crud_helper_repository_1.CrudHelper.createData).mockResolvedValueOnce(outboundMock);
-        // Có cọc 2tr -> sau Tầng 1 PXK còn phải thu 6tr >= 1 -> gọi Tầng 2 (CustomerSurplus)
-        globals_1.jest.mocked(debtDeductionRepository_1.debtDeductionRepository.getDebtDeductionByOrderGroup).mockResolvedValueOnce([
-            { requestId: 50, orderGroupCode: "100/26/12/D", amountRequested: 2_000_000 },
-        ]);
-        globals_1.jest.mocked(paymentAllocationRepository_1.paymentAllocationRepository.getPaymentAllocationById).mockResolvedValueOnce([]);
         await outboundService_1.outboundService.createOutbound({
             outboundBy: "Kho",
             outboundDetails: [{ orderId: "100/26/12/D001", outboundQty: 80 }],
         });
-        (0, globals_1.expect)(outboundMock.paidAmount).toBe(2_000_000);
-        (0, globals_1.expect)(outboundMock.remainingAmount).toBe(6_000_000);
         (0, globals_1.expect)(surplusHelper_1.applyCustomerSurplusToOutbound).toHaveBeenCalledWith({
             outbound: outboundMock,
             customerId: "KH01",
+            groupAmountMap: new Map([["100/26/12/D", 8_000_000]]),
+            pendingOutboundQtyByOrder: new Map([["100/26/12/D001", 80]]),
             transaction: mockTx,
         });
     });
-    (0, globals_1.it)("createOutbound bỏ qua applyCustomerSurplusToOutbound khi cọc đã thanh toán hết 100% PXK", async () => {
-        globals_1.jest.mocked(inventory_1.Inventory.findAll).mockResolvedValueOnce([
-            { orderId: "100/26/12/D001", inventoryId: 1, qtyInventory: 100, totalQtyOutbound: 0 },
-        ]);
-        globals_1.jest
-            .mocked(order_1.Order.findAll)
-            .mockResolvedValueOnce([
-            {
-                orderId: "100/26/12/D001",
-                customerId: "KH01",
-                pricePaper: 100_000,
-                vat: 0,
-                Product: { typeProduct: "Thùng" },
-            },
-        ])
-            .mockResolvedValueOnce([]);
-        globals_1.jest.mocked(outboundHistory_1.OutboundHistory.findOne).mockResolvedValueOnce(null);
-        const outboundMock = {
-            outboundId: 502,
-            customerId: "KH01",
-            totalPricePayment: 5_000_000,
-            paidAmount: 0,
-            remainingAmount: 5_000_000,
-            status: "unpaid",
-        };
-        outboundMock.update = globals_1.jest.fn(async (vals) => {
-            Object.assign(outboundMock, vals);
-            return outboundMock;
-        });
-        globals_1.jest.mocked(crud_helper_repository_1.CrudHelper.createData).mockResolvedValueOnce(outboundMock);
-        globals_1.jest.mocked(debtDeductionRepository_1.debtDeductionRepository.getDebtDeductionByOrderGroup).mockResolvedValueOnce([
-            { requestId: 51, orderGroupCode: "100/26/12/D", amountRequested: 5_000_000 },
-        ]);
-        globals_1.jest.mocked(paymentAllocationRepository_1.paymentAllocationRepository.getPaymentAllocationById).mockResolvedValueOnce([]);
-        await outboundService_1.outboundService.createOutbound({
-            outboundBy: "Kho",
-            outboundDetails: [{ orderId: "100/26/12/D001", outboundQty: 50 }],
-        });
-        (0, globals_1.expect)(outboundMock.remainingAmount).toBe(0);
-        (0, globals_1.expect)(surplusHelper_1.applyCustomerSurplusToOutbound).not.toHaveBeenCalled();
-    });
-    (0, globals_1.it)("syntheticOrderService.completeOrder gọi releaseOrderDepositSurplusForGroups (force=false) sau khi hoàn thành đơn", async () => {
+    (0, globals_1.it)("syntheticOrderService.completeOrder hoàn tất đơn sang completed", async () => {
         globals_1.jest.mocked(order_1.Order.findAll).mockResolvedValueOnce([
             {
                 orderId: "100/26/11/D001",
@@ -261,13 +210,8 @@ const mockTx = { LOCK: { UPDATE: "UPDATE" } };
         globals_1.jest.mocked(inventory_1.Inventory.findAll).mockResolvedValueOnce([]);
         await synthetic_orderService_1.syntheticOrderService.completeOrder(["100/26/11/D001"]);
         (0, globals_1.expect)(order_1.Order.update).toHaveBeenCalledWith({ status: "completed" }, { where: { orderId: globals_1.expect.anything() }, transaction: mockTx });
-        (0, globals_1.expect)(surplusHelper_1.releaseOrderDepositSurplusForGroups).toHaveBeenCalledWith({
-            orderIds: ["100/26/11/D001"],
-            force: false,
-            transaction: mockTx,
-        });
     });
-    (0, globals_1.it)("deliveryEstimateService.closePlanning gọi releaseOrderDepositSurplusForGroups (force=false) sau khi đóng đơn", async () => {
+    (0, globals_1.it)("deliveryEstimateService.closePlanning hoàn tất đơn sang completed", async () => {
         globals_1.jest.mocked(planningPaper_1.PlanningPaper.findAll).mockResolvedValueOnce([
             { planningId: 20, orderId: "200/26/11/D001", qtyProduced: 300 },
         ]);
@@ -276,44 +220,22 @@ const mockTx = { LOCK: { UPDATE: "UPDATE" } };
             .mockResolvedValueOnce([{ planningId: 20, totalInbound: 300 }]);
         await deliveryEstimateService_1.deliveryEstimateService.closePlanning({ planningIds: [20], isPaper: true });
         (0, globals_1.expect)(order_1.Order.update).toHaveBeenCalledWith({ status: "completed" }, { where: { orderId: ["200/26/11/D001"] }, transaction: mockTx });
-        (0, globals_1.expect)(surplusHelper_1.releaseOrderDepositSurplusForGroups).toHaveBeenCalledWith({
-            orderIds: ["200/26/11/D001"],
-            force: false,
-            transaction: mockTx,
-        });
     });
-    (0, globals_1.it)("debtManagementController.getCustomerSurpluses & debtDeductionController.releaseOrderDepositSurplus", async () => {
+    (0, globals_1.it)("debtManagementController.getCustomerSurpluses đọc query params chuẩn", async () => {
         const res1 = { status: globals_1.jest.fn().mockReturnThis(), json: globals_1.jest.fn() };
         const next1 = globals_1.jest.fn();
         const spyGet = globals_1.jest
             .spyOn(debtManagementService_1.debtManagementService, "getCustomerSurpluses")
             .mockResolvedValueOnce({ message: "ok", data: [], totalRecords: 0, totalPages: 1, currentPage: 1 });
-        await (0, debtManagementController_1.getCustomerSurpluses)({ query: { page: "2", pageSize: "10", customerId: "KH01", status: "available" } }, res1, next1);
+        await (0, debtManagementController_1.getCustomerSurpluses)({ query: { customerId: "KH01", status: "available" } }, res1, next1);
         (0, globals_1.expect)(spyGet).toHaveBeenCalledWith({
-            page: 2,
-            pageSize: 10,
+            page: undefined,
+            pageSize: undefined,
             customerId: "KH01",
             status: "available",
             sourceType: undefined,
         });
         (0, globals_1.expect)(res1.status).toHaveBeenCalledWith(200);
-        // Invalid requestId -> next(INVALID_REQUEST_ID)
-        const res2 = { status: globals_1.jest.fn().mockReturnThis(), json: globals_1.jest.fn() };
-        const next2 = globals_1.jest.fn();
-        await (0, debtDeductionController_1.releaseOrderDepositSurplus)({ body: {}, query: { requestId: "abc" }, user: { userId: 1 } }, res2, next2);
-        (0, globals_1.expect)(next2).toHaveBeenCalledWith(globals_1.expect.objectContaining({ statusCode: 400, errorCode: "INVALID_REQUEST_ID" }));
-        // Valid requestId -> 200
-        const res3 = { status: globals_1.jest.fn().mockReturnThis(), json: globals_1.jest.fn() };
-        const next3 = globals_1.jest.fn();
-        const spyRelease = globals_1.jest
-            .spyOn(debtDeductionService_1.debtDeductionService, "releaseDepositSurplus")
-            .mockResolvedValueOnce({ message: "ok", requestId: 205, releasedAmount: 2_000_000, data: {} });
-        await (0, debtDeductionController_1.releaseOrderDepositSurplus)({ body: { requestId: 205 }, query: {}, user: { userId: 1, role: "admin", fullName: "Admin" } }, res3, next3);
-        (0, globals_1.expect)(spyRelease).toHaveBeenCalledWith({
-            currentUser: { userId: 1, role: "admin", fullName: "Admin" },
-            requestId: 205,
-        });
-        (0, globals_1.expect)(res3.status).toHaveBeenCalledWith(200);
     });
 });
 //# sourceMappingURL=outboundSurplusIntegration.test.js.map

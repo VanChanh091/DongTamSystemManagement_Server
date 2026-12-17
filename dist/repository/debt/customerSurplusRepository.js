@@ -25,14 +25,14 @@ exports.customerSurplusRepo = {
                     attributes: ["requestId", "requestType", "amountRequested", "requestedBy", "approvedBy"],
                 },
             ],
+            order: [
+                ["createdAt", "ASC"],
+                ["surplusId", "ASC"],
+            ],
         };
         if (page && pageSize) {
             queryOptions.offset = (page - 1) * pageSize;
             queryOptions.limit = pageSize;
-            queryOptions.order = [
-                ["createdAt", "DESC"],
-                ["surplusId", "DESC"],
-            ];
         }
         return queryOptions;
     },
@@ -60,35 +60,6 @@ exports.customerSurplusRepo = {
             transaction,
             lock,
         });
-    },
-    /**
-     * Tổng số tiền cọc ORDER_DEPOSIT đã từng được giải phóng sang CustomerSurplus theo requestId.
-     * Dùng initialAmount (không đổi khi đã tiêu) để chống giải phóng trùng hoặc chi trùng cọc cũ.
-     */
-    sumReleasedByRequestIds: async ({ requestIds, transaction, }) => {
-        const map = new Map();
-        if (requestIds.length === 0)
-            return map;
-        const rows = await customerSurplus_1.CustomerSurplus.findAll({
-            where: {
-                requestId: { [sequelize_1.Op.in]: requestIds },
-                sourceType: "ORDER_DEPOSIT",
-            },
-            attributes: [
-                "requestId",
-                [sequelize_1.Sequelize.fn("SUM", sequelize_1.Sequelize.col("initialAmount")), "totalReleased"],
-            ],
-            group: ["requestId"],
-            raw: true,
-            transaction,
-        });
-        // Convert the result to a Map for easier access
-        for (const row of rows) {
-            if (row.requestId) {
-                map.set(Number(row.requestId), Number(row.totalReleased || 0));
-            }
-        }
-        return map;
     },
     getSurplusBalancesByCustomers: async ({ customerIds, transaction, }) => {
         const map = new Map();

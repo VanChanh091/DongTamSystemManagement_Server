@@ -35,9 +35,6 @@ globals_1.jest.mock("../utils/helper/cache/cacheManager", () => ({
 globals_1.jest.mock("../service/system/meiliService", () => ({
     meiliService: { syncOrUpdateMeiliData: globals_1.jest.fn(), deleteMeiliData: globals_1.jest.fn() },
 }));
-globals_1.jest.mock("../utils/helper/modelHelper/surplusHelper", () => ({
-    releaseOrderDepositSurplusForGroups: globals_1.jest.fn(async () => []),
-}));
 globals_1.jest.mock("../utils/helper/modelHelper/orderHelpers", () => ({
     calculateVolume: globals_1.jest.fn(async () => 1.25),
 }));

@@ -15,6 +15,9 @@ const qcSessionService_1 = require("../service/qualityControl/qcSessionService")
 const qcSampleService_1 = require("../service/qualityControl/qcSampleService");
 const orchestratorService_1 = require("../service/qualityControl/orchestratorService");
 const qcInspectionCheckService_1 = require("../service/qualityControl/qcInspectionCheckService");
+const excelExporter_1 = require("../utils/helper/export/excelExporter");
+const inspectionBoxRowAndColumn_1 = require("../utils/mapping/report/inspectionBoxRowAndColumn");
+const inspectionPaperRowAndColumn_1 = require("../utils/mapping/report/inspectionPaperRowAndColumn");
 const globals_1 = require("@jest/globals");
 globals_1.jest.mock("../assets/configs/connect/redis.connect", () => ({
     __esModule: true,
@@ -29,6 +32,9 @@ globals_1.jest.mock("../utils/helper/transactionHelper", () => ({
 }));
 globals_1.jest.mock("../utils/helper/cache/cacheManager", () => ({
     CacheManager: { check: globals_1.jest.fn(), clear: globals_1.jest.fn() },
+}));
+globals_1.jest.mock("../utils/helper/export/excelExporter", () => ({
+    exportExcelStreamResponse: globals_1.jest.fn(),
 }));
 globals_1.jest.mock("../service/warehouse/inboundService", () => ({
     inboundService: { inboundQtyPaper: globals_1.jest.fn(), inboundQtyBox: globals_1.jest.fn() },
@@ -230,6 +236,86 @@ globals_1.jest.mock("../repository/helper/crud.helper.repository", () => ({
             otherData: { planningBoxId: 1, machine: "Máy In" },
         });
         (0, globals_1.expect)(planningBoxMachineTime_1.PlanningBoxTime.update).toHaveBeenCalledWith({ statusCheck: "passed" }, globals_1.expect.any(Object));
+    });
+    (0, globals_1.it)("qcInspectionService export Excel kiểm tra validate khoảng ngày, mapping và gọi stream", async () => {
+        await (0, globals_1.expect)(qcInspectionCheckService_1.qcInspectionService.exportExcelInspectionPaper({
+            res: {},
+            fromDate: "",
+            toDate: "2026-12-10",
+            userName: "Admin",
+        })).rejects.toMatchObject({ statusCode: 400, errorCode: "MISSING_DATE_RANGE" });
+        await (0, globals_1.expect)(qcInspectionCheckService_1.qcInspectionService.exportExcelInspectionBox({
+            res: {},
+            fromDate: "2026-12-15",
+            toDate: "2026-12-10",
+            userName: "Admin",
+        })).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_DATE_RANGE" });
+        await qcInspectionCheckService_1.qcInspectionService.exportExcelInspectionPaper({
+            res: {},
+            fromDate: "2026-12-01",
+            toDate: "2026-12-10",
+            userName: "Admin",
+            machine: "Máy 1350",
+        });
+        (0, globals_1.expect)(excelExporter_1.exportExcelStreamResponse).toHaveBeenCalledWith(globals_1.expect.anything(), globals_1.expect.objectContaining({
+            fileName: "inspection_paper_may-1350",
+            model: qcInspectionPaper_1.QcInspectionPaper,
+        }));
+        await qcInspectionCheckService_1.qcInspectionService.exportExcelInspectionBox({
+            res: {},
+            fromDate: "2026-12-01",
+            toDate: "2026-12-10",
+            userName: "Admin",
+        });
+        (0, globals_1.expect)(excelExporter_1.exportExcelStreamResponse).toHaveBeenCalledWith(globals_1.expect.anything(), globals_1.expect.objectContaining({
+            fileName: "inspection_box_all_machines",
+            model: qcInspectionBox_1.QcInspectionBox,
+        }));
+        (0, globals_1.expect)((0, inspectionBoxRowAndColumn_1.getInspectionBoxColumns)("Máy In").some((c) => c.key === "colorCount")).toBe(true);
+        (0, globals_1.expect)((0, inspectionBoxRowAndColumn_1.getInspectionBoxColumns)("Máy In").some((c) => c.key === "stitchCount")).toBe(false);
+        (0, globals_1.expect)((0, inspectionBoxRowAndColumn_1.getInspectionBoxColumns)().some((c) => c.key === "stitchCount")).toBe(true);
+        const paperRow = (0, inspectionPaperRowAndColumn_1.mapInspectionPaperRow)({
+            timeInspection: new Date("2026-12-10T08:30:00Z"),
+            checkedBy: "QC A",
+            result: false,
+            patValue: 1,
+            checkList: JSON.stringify({ BLISHTER: false, WRONG_WIDTH: true }),
+            PlanningPaper: {
+                orderId: "ORD01",
+                chooseMachine: "Máy 1350",
+                dayReplace: "1N",
+                sizePaperPLaning: 120,
+                lengthPaperPlanning: 200,
+                runningPlan: 500,
+                Order: { flute: "3E", isFSC: true, Customer: { customerName: "KH A" } },
+            },
+        }, 0);
+        (0, globals_1.expect)(paperRow.blishter).toBe("Lỗi");
+        (0, globals_1.expect)(paperRow.wrongWidth).toBe("");
+        (0, globals_1.expect)(paperRow.result).toBe("Không đạt");
+        (0, globals_1.expect)(paperRow.patValue).toBe("Đạt");
+        (0, globals_1.expect)(paperRow.isFSC).toBe("Có");
+        const boxRow = (0, inspectionBoxRowAndColumn_1.mapInspectionBoxRow)({
+            timeInspection: new Date("2026-12-10T08:30:00Z"),
+            checkedBy: "QC B",
+            result: true,
+            checkList: { BOX_DIMENSIONS: false, COLOR_COUNT: true },
+            PlanningBoxTime: {
+                machine: "Máy In",
+                runningPlan: 300,
+                PlanningBox: {
+                    orderId: "ORD02",
+                    day: "1N",
+                    size: 50,
+                    length: 80,
+                    Order: { QC_box: "30x40", Customer: { customerName: "KH B" } },
+                },
+            },
+        }, 0);
+        (0, globals_1.expect)(boxRow.boxDimension).toBe("Lỗi");
+        (0, globals_1.expect)(boxRow.colorCount).toBe("");
+        (0, globals_1.expect)(boxRow.result).toBe("Đạt");
+        (0, globals_1.expect)(boxRow.machine).toBe("Máy In");
     });
 });
 //# sourceMappingURL=qualityControl.test.js.map

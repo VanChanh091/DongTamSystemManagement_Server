@@ -8,6 +8,7 @@ const product_1 = require("../../models/product/product");
 const customer_1 = require("../../models/customer/customer");
 const planningBoxMachineTime_1 = require("../../models/planning/planningBoxMachineTime");
 const planningPaper_1 = require("../../models/planning/planningPaper");
+const inventoryTransfers_1 = require("../../models/warehouse/inventory/inventoryTransfers");
 const crud_helper_repository_1 = require("../helper/crud.helper.repository");
 exports.planningStatusRepository = {
     //====================================PLANNING ORDER========================================
@@ -24,13 +25,10 @@ exports.planningStatusRepository = {
             isPlanningRequired = false;
         }
         else if (type === "partial") {
-            whereOrder[sequelize_1.Op.and] = [
-                { "$PlanningPapers.planningId$": { [sequelize_1.Op.ne]: null } },
-                sequelize_1.Sequelize.where(sequelize_1.Sequelize.col("quantityManufacture"), sequelize_1.Op.gt, sequelize_1.Sequelize.col("PlanningPapers.runningPlan")),
-            ];
+            whereOrder[sequelize_1.Op.and] = [{ "$PlanningPapers.planningId$": { [sequelize_1.Op.ne]: null } }];
             isPlanningRequired = true;
         }
-        return await order_1.Order.findAll({
+        const orders = await order_1.Order.findAll({
             where: whereOrder,
             attributes: {
                 exclude: [
@@ -65,6 +63,28 @@ exports.planningStatusRepository = {
                 ["dateRequestShipping", "ASC"],
             ],
             subQuery: false,
+        });
+        if (type !== "partial" || orders.length === 0) {
+            return orders;
+        }
+        const orderIds = orders.map((o) => o.orderId);
+        const transferTotals = await inventoryTransfers_1.InventoryTransfers.findAll({
+            where: { targetId: { [sequelize_1.Op.in]: orderIds } },
+            attributes: [
+                "targetId",
+                [sequelize_1.Sequelize.fn("SUM", sequelize_1.Sequelize.col("qtyTransfers")), "totalTransferred"],
+            ],
+            group: ["targetId"],
+            raw: true,
+        });
+        const transferredMap = new Map();
+        for (const row of transferTotals) {
+            transferredMap.set(row.targetId, Number(row.totalTransferred || 0));
+        }
+        return orders.filter((order) => {
+            const totalRunningPlan = (order.PlanningPapers || []).reduce((sum, p) => sum + Number(p.runningPlan || 0), 0);
+            const totalTransferred = transferredMap.get(order.orderId) || 0;
+            return totalRunningPlan + totalTransferred < Number(order.quantityManufacture || 0);
         });
     },
     findOrderById: async (orderId, transaction) => {

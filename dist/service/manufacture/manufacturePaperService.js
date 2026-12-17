@@ -29,6 +29,7 @@ const inspection_request_1 = require("../../models/qualityControl/inspection/ins
 const manufactureHelper_1 = require("../../utils/helper/modelHelper/manufactureHelper");
 const crud_helper_repository_1 = require("../../repository/helper/crud.helper.repository");
 const inventory_wip_sheets_1 = require("../../models/warehouse/inventory/inventory_wip_sheets");
+const inventoryTransfers_1 = require("../../models/warehouse/inventory/inventoryTransfers");
 const reportRepository_1 = require("../../repository/production/reportRepository");
 exports.manuPaperService = {
     getPlanningPaper: async ({ machine, filterType = "all", }) => {
@@ -177,11 +178,18 @@ exports.manuPaperService = {
                     await planningBox.update({ qtyPaper: newQtyProduced }, { transaction });
                 }
                 //check qty to change status order
-                const allPlans = await manufactureRepository_1.manufactureRepo.getPapersByOrderId(planning.orderId, transaction);
+                const [allPlans, totalTransferredRaw] = await Promise.all([
+                    manufactureRepository_1.manufactureRepo.getPapersByOrderId(planning.orderId, transaction),
+                    inventoryTransfers_1.InventoryTransfers.sum("qtyTransfers", {
+                        where: { targetId: planning.orderId },
+                        transaction,
+                    }),
+                ]);
                 const totalQtyProduced = allPlans.reduce((sum, p) => sum + Number(p.qtyProduced || 0), 0);
+                const totalTransferred = Number(totalTransferredRaw || 0);
                 const quantityManufacture = planning.Order?.quantityManufacture || 0;
                 //update status if enough qty
-                if (totalQtyProduced >= quantityManufacture) {
+                if (totalQtyProduced + totalTransferred >= quantityManufacture) {
                     await crud_helper_repository_1.CrudHelper.updateData({
                         model: order_1.Order,
                         data: { status: "planning" },
@@ -411,10 +419,17 @@ exports.manuPaperService = {
                     }
                 }
                 //check qty to change status order
-                const allPlans = await manufactureRepository_1.manufactureRepo.getPapersByOrderId(planning.orderId, transaction);
+                const [allPlans, totalTransferredRaw] = await Promise.all([
+                    manufactureRepository_1.manufactureRepo.getPapersByOrderId(planning.orderId, transaction),
+                    inventoryTransfers_1.InventoryTransfers.sum("qtyTransfers", {
+                        where: { targetId: planning.orderId },
+                        transaction,
+                    }),
+                ]);
                 const totalOrderQty = allPlans.reduce((sum, p) => sum + Number(p.qtyProduced || 0), 0);
+                const totalTransferred = Number(totalTransferredRaw || 0);
                 const quantityManufacture = planning.Order?.quantityManufacture || 0;
-                if (totalOrderQty >= quantityManufacture) {
+                if (totalOrderQty + totalTransferred >= quantityManufacture) {
                     await crud_helper_repository_1.CrudHelper.updateData({
                         model: order_1.Order,
                         data: { status: "planning" },

@@ -45,7 +45,7 @@ exports.createEmptyYear = createEmptyYear;
 const reportEffectiveUserId = (currentUser, targetUserId, all) => {
     const role = currentUser.role?.toLowerCase();
     const dept = (currentUser.department ?? "").toLowerCase();
-    const isSaleManager = role === "admin" || (role === "manager" && dept === "sale");
+    const isSaleManager = role === "admin" || role === "auditor" || (role === "manager" && dept === "sale");
     const isSales = currentUser.permissions?.includes("sale") ?? false;
     if (isSaleManager) {
         // Nếu admin/manager chọn 1 user cụ thể thì lấy theo user đó

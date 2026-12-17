@@ -12,6 +12,7 @@ const http_1 = __importDefault(require("http"));
 const path_1 = __importDefault(require("path"));
 const database_connect_1 = require("./assets/configs/connect/database.connect");
 const authMiddleware_1 = __importDefault(require("./middlewares/authMiddleware"));
+const permissionMiddleware_1 = require("./middlewares/permissionMiddleware");
 //routes
 const index_1 = require("./routes/index");
 require("./models/index");
@@ -51,6 +52,7 @@ app.use("/updates", express_1.default.static(path_1.default.join(process.cwd(), 
 app.use("/auth", index_1.authRoutes);
 //sau khi đi qua authenticate thì mới vào được các route dưới đây
 app.use(authMiddleware_1.default);
+app.use(permissionMiddleware_1.blockReadOnlyRole);
 app.use("/api/admin", index_1.adminRoutes);
 app.use("/api/synthetic", index_1.syntheticRoutes);
 app.use("/api/customer", index_1.customerRoutes);

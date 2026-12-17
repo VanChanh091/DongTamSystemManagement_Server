@@ -22,7 +22,7 @@ const getCustomerCreditRequests = async (req, res, next) => {
 };
 exports.getCustomerCreditRequests = getCustomerCreditRequests;
 const createCustomerCreditRequest = async (req, res, next) => {
-    const { customerId, debtLimit, paymentType, closingDays, paymentTermDays, reason } = req.body;
+    const { customerId, debtLimit, paymentType, closingDays, paymentTermDays, reason, images } = req.body;
     try {
         const result = await customerCreditService_1.customerCreditService.createCreditRequest({
             currentUser: req.user,
@@ -32,6 +32,7 @@ const createCustomerCreditRequest = async (req, res, next) => {
             closingDays,
             paymentTermDays: Number(paymentTermDays ?? 0),
             reason,
+            images,
         });
         return res.status(201).json(result);
     }
@@ -42,7 +43,7 @@ const createCustomerCreditRequest = async (req, res, next) => {
 exports.createCustomerCreditRequest = createCustomerCreditRequest;
 const updateCustomerCreditRequest = async (req, res, next) => {
     const { requestId } = req.query;
-    const { debtLimit, paymentType, closingDays, paymentTermDays, reason } = req.body;
+    const { debtLimit, paymentType, closingDays, paymentTermDays, reason, images, deleteImageIds } = req.body;
     try {
         const result = await customerCreditService_1.customerCreditService.updateCreditRequest({
             currentUser: req.user,
@@ -52,6 +53,8 @@ const updateCustomerCreditRequest = async (req, res, next) => {
             closingDays,
             paymentTermDays: paymentTermDays !== undefined ? Number(paymentTermDays) : undefined,
             reason,
+            images,
+            deleteImageIds,
         });
         return res.status(200).json(result);
     }

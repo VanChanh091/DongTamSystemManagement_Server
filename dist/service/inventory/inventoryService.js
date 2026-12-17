@@ -249,6 +249,31 @@ exports.inventoryService = {
                     transferBy: userName?.fullName,
                     inventoryId: sourceInv.inventoryId,
                 }, { transaction });
+                // Cập nhật trạng thái đơn hàng sang "planning" nếu tổng SX + tổng chuyển tồn đã đủ SL cần SX
+                if (order.status === "accept") {
+                    const [totalQtyProducedRaw, totalTransferredRaw] = await Promise.all([
+                        planningPaper_1.PlanningPaper.sum("qtyProduced", {
+                            where: { orderId: targetOrderId },
+                            transaction,
+                        }),
+                        inventoryTransfers_1.InventoryTransfers.sum("qtyTransfers", {
+                            where: { targetId: targetOrderId },
+                            transaction,
+                        }),
+                    ]);
+                    const totalFulfilled = Number(totalQtyProducedRaw || 0) + Number(totalTransferredRaw || 0);
+                    if (totalFulfilled >= Number(order.quantityManufacture || 0)) {
+                        await order.update({ status: "planning" }, { transaction });
+                        if (order.orderSortValue) {
+                            await meiliService_1.meiliService.syncOrUpdateMeiliData({
+                                indexKey: labelFields_1.MEILI_INDEX.ORDERS,
+                                data: { orderSortValue: order.orderSortValue, status: "planning" },
+                                transaction,
+                                isUpdate: true,
+                            });
+                        }
+                    }
+                }
                 //inventory logs
                 await inventoryLogService_1.inventoryLogService.followInventoryChange({
                     items: [

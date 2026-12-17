@@ -58,6 +58,7 @@ const qcShift_1 = require("./qualityControl/qcShift");
 const inspection_request_1 = require("./qualityControl/inspection/inspection_request");
 const debtDeductionRequest_1 = require("./debt/debtDeductionRequest");
 const customerCreditRequest_1 = require("./debt/customerCreditRequest");
+const customerCreditImage_1 = require("./debt/customerCreditImage");
 const inventory_wip_sheets_1 = require("./warehouse/inventory/inventory_wip_sheets");
 const actionPlanTarget_1 = require("./admin/actionPlan/actionPlanTarget");
 const actionPlanDebtSnapshot_1 = require("./admin/actionPlan/actionPlanDebtSnapshot");
@@ -138,6 +139,7 @@ const UserNotifications = (0, userNotifications_1.initUserNotificationsModel)(da
 //debt
 const DebtDeductionRequest = (0, debtDeductionRequest_1.initdebtDeductionRequestModel)(database_connect_1.sequelize);
 const CustomerCreditRequest = (0, customerCreditRequest_1.initCustomerCreditRequestModel)(database_connect_1.sequelize);
+const CustomerCreditImage = (0, customerCreditImage_1.initCustomerCreditImageModel)(database_connect_1.sequelize);
 //action plan
 const ActionPlanTarget = (0, actionPlanTarget_1.initActionPlanTargetModel)(database_connect_1.sequelize);
 const ActionPlanDebtSnapshot = (0, actionPlanDebtSnapshot_1.initActionPlanDebtSnapshotModel)(database_connect_1.sequelize);
@@ -217,6 +219,7 @@ const models = {
     //debt
     DebtDeductionRequest,
     CustomerCreditRequest,
+    CustomerCreditImage,
     CustomerSurplus,
     //action plan
     ActionPlanTarget,

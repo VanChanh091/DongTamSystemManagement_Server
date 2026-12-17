@@ -183,7 +183,7 @@ const cachedStatus = async (parsed, prop1, prop2, userId, role) => {
         return null;
     }
     let data;
-    if (role === "admin" || role === "manager") {
+    if (role === "admin" || role === "auditor" || role === "manager") {
         data = ordersArray.filter((order) => [prop1, prop2].includes(order.status));
     }
     else {
@@ -216,7 +216,7 @@ function formatterStructureOrder(cell) {
 const getOrderByStatus = async ({ statusList, userId, role, ownOnly, }) => {
     let whereCondition = { status: { [sequelize_1.Op.in]: statusList } };
     // whereCondition["$PlanningPapers.planningId$"] = { [Op.is]: null };
-    if ((role !== "admin" && role !== "manager") || ownOnly === "true") {
+    if ((role !== "admin" && role !== "auditor" && role !== "manager") || ownOnly === "true") {
         whereCondition.userId = userId;
     }
     const queryOptions = orderRepository_1.orderRepository.buildOrdersOptions({ whereCondition });

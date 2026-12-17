@@ -312,5 +312,31 @@ const mockRes = () => {
             crossPermissions: ["view_sale"],
         })).toEqual({ scope: "CROSS_VIEW", isReadOnly: true });
     });
+    (0, globals_1.it)("blockReadOnlyRole & authorizeAccess cho role auditor (chỉ xem)", () => {
+        const next = globals_1.jest.fn();
+        // GET bình thường -> được phép
+        (0, permissionMiddleware_1.blockReadOnlyRole)({ user: { role: "auditor" }, method: "GET", originalUrl: "/api/order/accept" }, mockRes(), next);
+        (0, globals_1.expect)(next).toHaveBeenCalledTimes(1);
+        // POST / export -> bị chặn 403 READ_ONLY_ROLE
+        const resPost = mockRes();
+        (0, permissionMiddleware_1.blockReadOnlyRole)({ user: { role: "auditor" }, method: "POST", originalUrl: "/api/report/export-paper" }, resPost, next);
+        (0, globals_1.expect)(resPost.status).toHaveBeenCalledWith(403);
+        (0, globals_1.expect)(resPost.json).toHaveBeenCalledWith(globals_1.expect.objectContaining({ errorCode: "READ_ONLY_ROLE" }));
+        // GET side-effect (meilisearch / test-push / test-crash) -> bị chặn 403
+        const resMeili = mockRes();
+        (0, permissionMiddleware_1.blockReadOnlyRole)({
+            user: { role: "auditor" },
+            method: "GET",
+            originalUrl: "/api/meilisearch/orders?isDeleteAll=true",
+        }, resMeili, next);
+        (0, globals_1.expect)(resMeili.status).toHaveBeenCalledWith(403);
+        // authorizeAccess cho phép auditor trên GET kể cả route admin
+        (0, permissionMiddleware_1.authorizeAccess)({})({ user: { role: "auditor", department: "none", permissions: [] }, method: "GET" }, mockRes(), next);
+        (0, globals_1.expect)(next).toHaveBeenCalledTimes(2);
+        // authorizeAccess chặn auditor trên PUT/DELETE
+        const resPut = mockRes();
+        (0, permissionMiddleware_1.authorizeAccess)({})({ user: { role: "auditor", department: "none", permissions: [] }, method: "PUT" }, resPut, next);
+        (0, globals_1.expect)(resPut.status).toHaveBeenCalledWith(403);
+    });
 });
 //# sourceMappingURL=authAndMiddleware.test.js.map

@@ -69,7 +69,7 @@ exports.qcRepository = {
         });
     },
     //========================INSPECTION PAPER============================
-    buildInspectionPaperOptions: ({ page, pageSize, machine, whereCondition, transaction, }) => {
+    buildInspectionPaperOptions: ({ page, pageSize, machine, whereCondition, transaction, isExport = false, }) => {
         const queryOptions = {
             where: whereCondition,
             attributes: { exclude: ["createdAt", "updatedAt"] },
@@ -116,6 +116,14 @@ exports.qcRepository = {
             queryOptions.limit = pageSize;
             queryOptions.order = [["inspecPaperId", "DESC"]];
         }
+        if (isExport) {
+            queryOptions.order = [
+                ["timeInspection", "DESC"],
+                ["inspecPaperId", "DESC"],
+            ];
+            queryOptions.raw = true;
+            queryOptions.nest = true;
+        }
         return queryOptions;
     },
     syncInspecPaperForMeili: async (inspecPaperId, transaction) => {
@@ -141,7 +149,7 @@ exports.qcRepository = {
         });
     },
     //=========================INSPECTION BOX============================
-    buildInspectionBoxOptions: ({ page, pageSize, machine, whereCondition, transaction, }) => {
+    buildInspectionBoxOptions: ({ page, pageSize, machine, whereCondition, transaction, isExport = false, }) => {
         const queryOptions = {
             where: whereCondition,
             attributes: { exclude: ["createdAt", "updatedAt"] },
@@ -190,6 +198,14 @@ exports.qcRepository = {
             queryOptions.offset = (page - 1) * pageSize;
             queryOptions.limit = pageSize;
             queryOptions.order = [["inspecBoxId", "DESC"]];
+        }
+        if (isExport) {
+            queryOptions.order = [
+                ["timeInspection", "DESC"],
+                ["inspecBoxId", "DESC"],
+            ];
+            queryOptions.raw = true;
+            queryOptions.nest = true;
         }
         return queryOptions;
     },

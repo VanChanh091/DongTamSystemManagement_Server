@@ -37,6 +37,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 const globals_1 = require("@jest/globals");
+const sequelize_1 = require("sequelize");
 const xlsx = __importStar(require("xlsx"));
 globals_1.jest.mock("../assets/configs/connect/redis.connect", () => {
     const client = { get: globals_1.jest.fn(), set: globals_1.jest.fn(), del: globals_1.jest.fn() };
@@ -73,12 +74,16 @@ globals_1.jest.mock("../models/customer/customerPayment", () => ({
         findOne: globals_1.jest.fn(),
     },
 }));
+globals_1.jest.mock("../models/warehouse/inventory/inventory", () => ({
+    Inventory: { findAll: globals_1.jest.fn(async () => []) },
+}));
 globals_1.jest.mock("../models/customer/customerSurplus", () => ({
     CustomerSurplus: {
         create: globals_1.jest.fn(),
         findAll: globals_1.jest.fn(),
         findAndCountAll: globals_1.jest.fn(),
         count: globals_1.jest.fn(),
+        destroy: globals_1.jest.fn(),
     },
 }));
 globals_1.jest.mock("../models/debt/debtDeductionRequest", () => ({
@@ -126,7 +131,6 @@ globals_1.jest.mock("../repository/debt/customerSurplusRepository", () => ({
     customerSurplusRepo: {
         getAvailableByCustomer: globals_1.jest.fn(),
         getSurplusByIds: globals_1.jest.fn(),
-        sumReleasedByRequestIds: globals_1.jest.fn(),
         getSurplusBalancesByCustomers: globals_1.jest.fn(),
         buldSurplusOptions: globals_1.jest.fn(),
     },
@@ -134,13 +138,12 @@ globals_1.jest.mock("../repository/debt/customerSurplusRepository", () => ({
 const redis_connect_1 = __importDefault(require("../assets/configs/connect/redis.connect"));
 const customerPayment_1 = require("../models/customer/customerPayment");
 const customerSurplus_1 = require("../models/customer/customerSurplus");
-const debtDeductionRequest_1 = require("../models/debt/debtDeductionRequest");
+const inventory_1 = require("../models/warehouse/inventory/inventory");
 const order_1 = require("../models/order/order");
 const paymentAllocation_1 = require("../models/warehouse/payment/paymentAllocation");
 const customerSurplusRepository_1 = require("../repository/debt/customerSurplusRepository");
 const debtDeductionRepository_1 = require("../repository/debt/debtDeductionRepository");
 const debtRepository_1 = require("../repository/debt/debtRepository");
-const paymentAllocationRepository_1 = require("../repository/debt/paymentAllocationRepository");
 const debtDeductionService_1 = require("../service/debt/debtDeductionService");
 const debtManagementService_1 = require("../service/debt/debtManagementService");
 const surplusHelper_1 = require("../utils/helper/modelHelper/surplusHelper");
@@ -304,80 +307,86 @@ const makeOutboundRow = (overrides = {}) => {
         (0, globals_1.expect)(s1.status).toBe("available");
         (0, globals_1.expect)(payment.surplusBalance).toBe(3_000_000);
     });
-    (0, globals_1.it)("releaseOrderDepositSurplusForGroups (force=false) không xả khi còn đơn active và xả phần thừa khi nhóm đã completed", async () => {
-        const deposit = {
-            requestId: 205,
-            customerId: "KH01",
-            orderGroupCode: "100/26/11/D",
-            amountRequested: 10_000_000,
-            paymentMethod: "MANUAL",
-        };
-        globals_1.jest.mocked(debtDeductionRequest_1.DebtDeductionRequest.findAll).mockResolvedValueOnce([deposit]);
-        globals_1.jest.mocked(order_1.Order.findAll).mockResolvedValueOnce([
-            { orderId: "100/26/11/D001", status: "completed" },
-            { orderId: "100/26/11/D002", status: "planning" },
-            { orderId: "100/26/11/DB001", status: "completed" },
-        ]);
-        const skipped = await (0, surplusHelper_1.releaseOrderDepositSurplusForGroups)({
-            orderIds: ["100/26/11/D001"],
-            force: false,
-            transaction: mockTx,
-        });
-        (0, globals_1.expect)(skipped).toEqual([]);
-        (0, globals_1.expect)(customerSurplus_1.CustomerSurplus.create).not.toHaveBeenCalled();
-        globals_1.jest.mocked(debtDeductionRequest_1.DebtDeductionRequest.findAll).mockResolvedValueOnce([deposit]);
-        globals_1.jest.mocked(order_1.Order.findAll).mockResolvedValueOnce([
-            { orderId: "100/26/11/D001", status: "completed" },
-            { orderId: "100/26/11/D002", status: "completed" },
-            { orderId: "100/26/11/DB001", status: "planning" },
-        ]);
-        globals_1.jest
-            .mocked(paymentAllocationRepository_1.paymentAllocationRepository.getPaymentAllocationById)
-            .mockResolvedValueOnce([{ requestId: 205, totalAllocated: 8_000_000 }]);
-        globals_1.jest.mocked(customerSurplusRepository_1.customerSurplusRepo.sumReleasedByRequestIds).mockResolvedValueOnce(new Map());
-        const payment = makePaymentRow(0);
-        globals_1.jest.mocked(customerPayment_1.CustomerPayment.findOrCreate).mockResolvedValueOnce([payment, false]);
-        globals_1.jest.mocked(customerPayment_1.CustomerPayment.findOne).mockResolvedValueOnce(payment);
-        globals_1.jest
-            .mocked(customerSurplus_1.CustomerSurplus.create)
-            .mockResolvedValueOnce({ surplusId: 99, initialAmount: 2_000_000 });
-        const released = await (0, surplusHelper_1.releaseOrderDepositSurplusForGroups)({
-            orderIds: ["100/26/11/D002"],
-            force: false,
-            transaction: mockTx,
-        });
-        (0, globals_1.expect)(released).toHaveLength(1);
-        (0, globals_1.expect)(customerSurplus_1.CustomerSurplus.create).toHaveBeenCalledWith(globals_1.expect.objectContaining({
-            customerId: "KH01",
+    (0, globals_1.it)("Cách A: cọc đơn A chưa xong KHÔNG trừ cho đơn B; khi đơn A đã xong và còn dư sẽ tự trừ cho B", async () => {
+        // Case 1: Đơn A (100/26/11/D) cọc 10tr nhưng chưa xuất đủ SL (đã xuất 0 / 100) -> PXK đơn B KHÔNG được lấy cọc A
+        const payment1 = makePaymentRow(10_000_000);
+        const depositA = makeSurplusRow({
+            surplusId: 10,
             sourceType: "ORDER_DEPOSIT",
             requestId: 205,
             orderGroupCode: "100/26/11/D",
-            initialAmount: 2_000_000,
-        }), { transaction: mockTx });
-        (0, globals_1.expect)(payment.surplusBalance).toBe(2_000_000);
-    });
-    (0, globals_1.it)("releaseOrderDepositSurplusForGroups (force=true) chống giải phóng trùng (idempotent)", async () => {
-        const deposit = {
-            requestId: 205,
+            initialAmount: 10_000_000,
+            remainingAmount: 10_000_000,
+        });
+        const outboundB1 = makeOutboundRow({ outboundId: 601, remainingAmount: 8_000_000, paidAmount: 0 });
+        globals_1.jest.mocked(customerPayment_1.CustomerPayment.findOne).mockResolvedValueOnce(payment1);
+        globals_1.jest.mocked(customerSurplusRepository_1.customerSurplusRepo.getAvailableByCustomer).mockResolvedValueOnce([depositA]);
+        globals_1.jest.mocked(order_1.Order.findAll).mockResolvedValueOnce([
+            { orderId: "100/26/11/D001", status: "planning", quantityCustomer: 100 },
+        ]);
+        globals_1.jest.mocked(inventory_1.Inventory.findAll).mockResolvedValueOnce([
+            { orderId: "100/26/11/D001", totalQtyOutbound: 0 },
+        ]);
+        const usedB1 = await (0, surplusHelper_1.applyCustomerSurplusToOutbound)({
+            outbound: outboundB1,
             customerId: "KH01",
-            orderGroupCode: "100/26/11/D",
-            amountRequested: 10_000_000,
-            paymentMethod: "MANUAL",
-        };
-        globals_1.jest.mocked(debtDeductionRequest_1.DebtDeductionRequest.findAll).mockResolvedValueOnce([deposit]);
-        globals_1.jest
-            .mocked(paymentAllocationRepository_1.paymentAllocationRepository.getPaymentAllocationById)
-            .mockResolvedValueOnce([{ requestId: 205, totalAllocated: 8_000_000 }]);
-        globals_1.jest
-            .mocked(customerSurplusRepository_1.customerSurplusRepo.sumReleasedByRequestIds)
-            .mockResolvedValueOnce(new Map([[205, 2_000_000]]));
-        const released = await (0, surplusHelper_1.releaseOrderDepositSurplusForGroups)({
-            requestIds: [205],
-            force: true,
+            groupAmountMap: new Map([["200/26/11/D", 8_000_000]]),
             transaction: mockTx,
         });
-        (0, globals_1.expect)(released).toEqual([]);
-        (0, globals_1.expect)(customerSurplus_1.CustomerSurplus.create).not.toHaveBeenCalled();
+        (0, globals_1.expect)(usedB1).toBe(0);
+        (0, globals_1.expect)(paymentAllocation_1.PaymentAllocation.bulkCreate).not.toHaveBeenCalled();
+        (0, globals_1.expect)(depositA.remainingAmount).toBe(10_000_000);
+        (0, globals_1.expect)(payment1.surplusBalance).toBe(10_000_000);
+        // Case 2: Xuất PXK gộp 6tr đơn A (hoàn tất 100/100 của A) + 5tr đơn B -> Lượt 1 trừ 6tr cho A, Lượt 2 thấy A đã xong -> bốc nốt 4tr dư cho B
+        const payment2 = makePaymentRow(10_000_000);
+        const depositA2 = makeSurplusRow({
+            surplusId: 10,
+            sourceType: "ORDER_DEPOSIT",
+            requestId: 205,
+            orderGroupCode: "100/26/11/D",
+            initialAmount: 10_000_000,
+            remainingAmount: 10_000_000,
+        });
+        const outboundMixed = makeOutboundRow({ outboundId: 602, remainingAmount: 11_000_000, paidAmount: 0 });
+        globals_1.jest.mocked(customerPayment_1.CustomerPayment.findOne).mockResolvedValueOnce(payment2);
+        globals_1.jest.mocked(customerSurplusRepository_1.customerSurplusRepo.getAvailableByCustomer).mockResolvedValueOnce([depositA2]);
+        globals_1.jest.mocked(order_1.Order.findAll).mockResolvedValueOnce([
+            { orderId: "100/26/11/D001", status: "planning", quantityCustomer: 100 },
+        ]);
+        globals_1.jest.mocked(inventory_1.Inventory.findAll).mockResolvedValueOnce([
+            { orderId: "100/26/11/D001", totalQtyOutbound: 0 },
+        ]);
+        const usedMixed = await (0, surplusHelper_1.applyCustomerSurplusToOutbound)({
+            outbound: outboundMixed,
+            customerId: "KH01",
+            groupAmountMap: new Map([
+                ["100/26/11/D", 6_000_000],
+                ["200/26/11/D", 5_000_000],
+            ]),
+            pendingOutboundQtyByOrder: new Map([["100/26/11/D001", 100]]),
+            transaction: mockTx,
+        });
+        (0, globals_1.expect)(usedMixed).toBe(10_000_000);
+        (0, globals_1.expect)(depositA2.status).toBe("exhausted");
+        (0, globals_1.expect)(depositA2.remainingAmount).toBe(0);
+        (0, globals_1.expect)(outboundMixed.paidAmount).toBe(10_000_000);
+        (0, globals_1.expect)(outboundMixed.remainingAmount).toBe(1_000_000);
+        (0, globals_1.expect)(outboundMixed.status).toBe("partial");
+        (0, globals_1.expect)(payment2.surplusBalance).toBe(0);
+    });
+    (0, globals_1.it)("revokeApprovedOrderDepositSurplus hoàn tác tiền dư khi hủy cọc chưa sử dụng và chặn khi đã dùng", async () => {
+        const payment = makePaymentRow(10_000_000);
+        globals_1.jest.mocked(customerPayment_1.CustomerPayment.findOne).mockResolvedValueOnce(payment);
+        globals_1.jest.mocked(customerSurplus_1.CustomerSurplus.findAll).mockResolvedValueOnce([
+            { surplusId: 55, initialAmount: 10_000_000, usedAmount: 0, remainingAmount: 10_000_000, status: "available" },
+        ]);
+        globals_1.jest.mocked(paymentAllocation_1.PaymentAllocation.count).mockResolvedValue(0);
+        await (0, surplusHelper_1.revokeApprovedOrderDepositSurplus)({ requestId: 205, customerId: "KH01", transaction: mockTx });
+        (0, globals_1.expect)(customerSurplus_1.CustomerSurplus.destroy).toHaveBeenCalledWith({
+            where: { surplusId: { [sequelize_1.Op.in]: [55] } },
+            transaction: mockTx,
+        });
+        (0, globals_1.expect)(payment.surplusBalance).toBe(0);
     });
 });
 (0, globals_1.describe)("debtDeductionService & debtManagementService surplus flows", () => {
@@ -493,64 +502,86 @@ const makeOutboundRow = (overrides = {}) => {
         (0, globals_1.expect)(res.excessAmount).toBe(4_000_000);
         (0, globals_1.expect)(payment.surplusBalance).toBe(4_000_000);
     });
-    (0, globals_1.it)("releaseDepositSurplus: kiểm tra quyền/lỗi và giải phóng thủ công cọc dư thành công", async () => {
+    (0, globals_1.it)("DUYỆT ORDER_DEPOSIT: đưa ngay toàn bộ tiền cọc vào CustomerSurplus & CustomerPayment.surplusBalance", async () => {
         const depReq = {
             requestId: 205,
             requestType: "ORDER_DEPOSIT",
-            status: "approved",
+            status: "pending",
             userId: 9,
             customerId: "KH01",
             orderGroupCode: "100/26/11/D",
             amountRequested: 10_000_000,
-            paymentMethod: "MANUAL",
+            paymentMethod: "bank_transfer",
+            Customer: { customerName: "Công ty A" },
+            save: globals_1.jest.fn(),
         };
-        globals_1.jest.mocked(debtDeductionRepository_1.debtDeductionRepository.getDebtDeductionById).mockResolvedValueOnce(depReq);
-        await (0, globals_1.expect)(debtDeductionService_1.debtDeductionService.releaseDepositSurplus({
-            currentUser: { userId: 88, role: "user", fullName: "Sale B", department: "Sale" },
-            requestId: 205,
-        })).rejects.toMatchObject({ statusCode: 403, errorCode: "FORBIDDEN_ACTION" });
-        globals_1.jest.mocked(debtDeductionRepository_1.debtDeductionRepository.getDebtDeductionById).mockResolvedValueOnce(depReq);
-        globals_1.jest.mocked(debtDeductionRequest_1.DebtDeductionRequest.findAll).mockResolvedValueOnce([depReq]);
-        globals_1.jest
-            .mocked(paymentAllocationRepository_1.paymentAllocationRepository.getPaymentAllocationById)
-            .mockResolvedValueOnce([{ requestId: 205, totalAllocated: 10_000_000 }]);
-        globals_1.jest.mocked(customerSurplusRepository_1.customerSurplusRepo.sumReleasedByRequestIds).mockResolvedValueOnce(new Map());
-        await (0, globals_1.expect)(debtDeductionService_1.debtDeductionService.releaseDepositSurplus({
-            currentUser: { userId: 1, role: "admin", fullName: "Admin" },
-            requestId: 205,
-        })).rejects.toMatchObject({ errorCode: "NO_SURPLUS_TO_RELEASE" });
-        globals_1.jest.mocked(debtDeductionRepository_1.debtDeductionRepository.getDebtDeductionById).mockResolvedValueOnce(depReq);
-        globals_1.jest.mocked(debtDeductionRequest_1.DebtDeductionRequest.findAll).mockResolvedValueOnce([depReq]);
-        globals_1.jest
-            .mocked(paymentAllocationRepository_1.paymentAllocationRepository.getPaymentAllocationById)
-            .mockResolvedValueOnce([{ requestId: 205, totalAllocated: 7_000_000 }]);
-        globals_1.jest.mocked(customerSurplusRepository_1.customerSurplusRepo.sumReleasedByRequestIds).mockResolvedValueOnce(new Map());
         const payment = makePaymentRow(0);
+        globals_1.jest.mocked(debtDeductionRepository_1.debtDeductionRepository.getDebtDeductionById).mockResolvedValueOnce(depReq);
+        globals_1.jest.mocked(order_1.Order.findAll).mockResolvedValueOnce([
+            { orderId: "100/26/11/D001", status: "accept" },
+        ]);
         globals_1.jest.mocked(customerPayment_1.CustomerPayment.findOrCreate).mockResolvedValueOnce([payment, false]);
         globals_1.jest.mocked(customerPayment_1.CustomerPayment.findOne).mockResolvedValueOnce(payment);
         globals_1.jest
             .mocked(customerSurplus_1.CustomerSurplus.create)
-            .mockResolvedValueOnce({ surplusId: 55, initialAmount: 3_000_000 });
-        const ok = await debtDeductionService_1.debtDeductionService.releaseDepositSurplus({
-            currentUser: { userId: 1, role: "admin", fullName: "Admin" },
+            .mockResolvedValueOnce({ surplusId: 55, initialAmount: 10_000_000 });
+        const res = await debtDeductionService_1.debtDeductionService.updateRequestStatus({
+            currentUser: { userId: 1, role: "manager", fullName: "Kế toán", department: "Accountant" },
             requestId: 205,
+            newStatus: "approved",
         });
-        (0, globals_1.expect)(ok.releasedAmount).toBe(3_000_000);
-        (0, globals_1.expect)(payment.surplusBalance).toBe(3_000_000);
+        (0, globals_1.expect)(depReq.status).toBe("approved");
+        (0, globals_1.expect)(customerSurplus_1.CustomerSurplus.create).toHaveBeenCalledWith(globals_1.expect.objectContaining({
+            customerId: "KH01",
+            sourceType: "ORDER_DEPOSIT",
+            requestId: 205,
+            orderGroupCode: "100/26/11/D",
+            initialAmount: 10_000_000,
+        }), { transaction: mockTx });
+        (0, globals_1.expect)(payment.surplusBalance).toBe(10_000_000);
+        (0, globals_1.expect)(res.orderGroupCode).toBe("100/26/11/D");
     });
-    (0, globals_1.it)("cancelDepositRequest chặn hủy khi cọc đã giải phóng sang CustomerSurplus", async () => {
+    (0, globals_1.it)("cancelDepositRequest chặn hủy khi cọc đã bị trừ vào PXK và cho hủy hoàn tác khi chưa sử dụng", async () => {
         globals_1.jest.mocked(debtDeductionRepository_1.debtDeductionRepository.getDebtDeductionById).mockResolvedValueOnce({
             requestId: 205,
             requestType: "ORDER_DEPOSIT",
+            customerId: "KH01",
             status: "approved",
             userId: 9,
         });
-        globals_1.jest.mocked(paymentAllocation_1.PaymentAllocation.count).mockResolvedValueOnce(0);
-        globals_1.jest.mocked(customerSurplus_1.CustomerSurplus.count).mockResolvedValueOnce(1);
+        globals_1.jest.mocked(customerPayment_1.CustomerPayment.findOne).mockResolvedValueOnce(makePaymentRow(10_000_000));
+        globals_1.jest.mocked(customerSurplus_1.CustomerSurplus.findAll).mockResolvedValueOnce([
+            { surplusId: 55, initialAmount: 10_000_000, usedAmount: 4_000_000, remainingAmount: 6_000_000, status: "available" },
+        ]);
+        globals_1.jest.mocked(paymentAllocation_1.PaymentAllocation.count).mockResolvedValueOnce(1).mockResolvedValueOnce(1);
         await (0, globals_1.expect)(debtDeductionService_1.debtDeductionService.cancelDepositRequest({
             currentUser: { userId: 1, role: "admin", fullName: "Admin" },
             requestId: 205,
         })).rejects.toMatchObject({ errorCode: "DEPOSIT_ALREADY_ALLOCATED" });
+        // Chưa dùng -> cho phép hủy và hoàn tác surplusBalance
+        const depReq2 = {
+            requestId: 206,
+            requestType: "ORDER_DEPOSIT",
+            customerId: "KH01",
+            status: "approved",
+            userId: 9,
+            save: globals_1.jest.fn(),
+        };
+        const payment2 = makePaymentRow(10_000_000);
+        globals_1.jest.mocked(debtDeductionRepository_1.debtDeductionRepository.getDebtDeductionById).mockResolvedValueOnce(depReq2);
+        globals_1.jest.mocked(customerPayment_1.CustomerPayment.findOne).mockResolvedValueOnce(payment2);
+        globals_1.jest.mocked(customerSurplus_1.CustomerSurplus.findAll).mockResolvedValueOnce([
+            { surplusId: 56, initialAmount: 10_000_000, usedAmount: 0, remainingAmount: 10_000_000, status: "available" },
+        ]);
+        globals_1.jest.mocked(paymentAllocation_1.PaymentAllocation.count).mockResolvedValue(0);
+        const cancelRes = await debtDeductionService_1.debtDeductionService.cancelDepositRequest({
+            currentUser: { userId: 1, role: "admin", fullName: "Admin" },
+            requestId: 206,
+            reason: "Khách hủy cọc",
+        });
+        (0, globals_1.expect)(depReq2.status).toBe("cancelled");
+        (0, globals_1.expect)(payment2.surplusBalance).toBe(0);
+        (0, globals_1.expect)(cancelRes.message).toContain("#206");
     });
     (0, globals_1.it)("debtManagementService: paymentDebtByCustomerId, importAmountPaymentFromExcel & getCustomerSurpluses", async () => {
         globals_1.jest.mocked(debtRepository_1.debtRepository.findOutboundUnpaid).mockResolvedValueOnce([
@@ -599,6 +630,14 @@ const makeOutboundRow = (overrides = {}) => {
         });
         (0, globals_1.expect)(listRes.totalRecords).toBe(1);
         (0, globals_1.expect)(listRes.data).toHaveLength(1);
+        // Không truyền page/pageSize -> dùng findAll trả toàn bộ
+        globals_1.jest
+            .mocked(customerSurplusRepository_1.customerSurplusRepo.buldSurplusOptions)
+            .mockReturnValueOnce({ where: { status: "available" } });
+        globals_1.jest.mocked(customerSurplus_1.CustomerSurplus.findAll).mockResolvedValueOnce([{ surplusId: 70 }, { surplusId: 71 }]);
+        const allRes = await debtManagementService_1.debtManagementService.getCustomerSurpluses({ status: "available" });
+        (0, globals_1.expect)(allRes.totalRecords).toBe(2);
+        (0, globals_1.expect)(allRes.data).toHaveLength(2);
     });
 });
 //# sourceMappingURL=customerSurplus.test.js.map

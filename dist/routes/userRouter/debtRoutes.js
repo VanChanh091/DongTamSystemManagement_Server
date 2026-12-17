@@ -42,8 +42,6 @@ router.post("/deduction-requests/otp", authMiddleware_1.default, (0, orderRoutes
 router.put("/deduction-requests/status", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Accountant"], permissions: [], requireDept: true }), debtDeductionController_1.updateDebtDeductionStatus);
 // cancel deposit request (Sale cancels pending; Accountant/Admin cancels approved if unallocated)
 router.put("/deduction-requests/cancel", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Accountant", "Sale"], permissions: ["accountant", "sale"] }), debtDeductionController_1.cancelOrderDepositRequest);
-// Giải phóng thủ công phần tiền cọc ORDER_DEPOSIT còn thừa sang tiền dư khách hàng
-router.post("/deduction-requests/release-surplus", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Accountant"], permissions: ["accountant"], requireDept: true }), debtDeductionController_1.releaseOrderDepositSurplus);
 router.post("/deduction-requests/export", authMiddleware_1.default, debtDeductionController_1.exportExcelReportDebt);
 //=================================CREDIT REQUESTS=======================================
 router.get("/credit-requests", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Sale"], permissions: ["sale"] }), customerCreditController_1.getCustomerCreditRequests);

@@ -457,13 +457,21 @@ exports.debtManagementService = {
                 status,
                 sourceType,
             });
-            const { rows, count } = await customerSurplus_1.CustomerSurplus.findAndCountAll(queryOptions);
+            if (page && pageSize) {
+                const { rows, count } = await customerSurplus_1.CustomerSurplus.findAndCountAll(queryOptions);
+                return {
+                    message: "Lấy danh sách tiền dư khách hàng thành công",
+                    data: rows,
+                    totalRecords: count,
+                    totalPages: Math.ceil(count / pageSize) || 1,
+                    currentPage: page,
+                };
+            }
+            const rows = await customerSurplus_1.CustomerSurplus.findAll(queryOptions);
             return {
                 message: "Lấy danh sách tiền dư khách hàng thành công",
                 data: rows,
-                totalRecords: count,
-                totalPages: Math.ceil(count / pageSize) || 1,
-                currentPage: page,
+                totalRecords: rows.length,
             };
         }
         catch (error) {

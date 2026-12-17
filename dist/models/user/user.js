@@ -12,7 +12,7 @@ function initUserModel(sequelize) {
         fullName: { type: sequelize_1.DataTypes.STRING, allowNull: false },
         email: { type: sequelize_1.DataTypes.STRING, allowNull: false, unique: true },
         password: { type: sequelize_1.DataTypes.STRING, allowNull: false },
-        role: { type: sequelize_1.DataTypes.ENUM("admin", "user", "manager"), defaultValue: "user" },
+        role: { type: sequelize_1.DataTypes.ENUM("admin", "user", "manager", "auditor"), defaultValue: "user" },
         permissions: {
             type: sequelize_1.DataTypes.TEXT,
             get() {

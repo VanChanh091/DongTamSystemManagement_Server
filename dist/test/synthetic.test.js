@@ -5,6 +5,7 @@ const cacheManager_1 = require("../utils/helper/cache/cacheManager");
 const order_1 = require("../models/order/order");
 const planningPaper_1 = require("../models/planning/planningPaper");
 const inventory_1 = require("../models/warehouse/inventory/inventory");
+const inventoryTransfers_1 = require("../models/warehouse/inventory/inventoryTransfers");
 const criteriaPaperCheck_1 = require("../models/admin/criteriaCheck/criteriaPaperCheck");
 const syntheticRepository_1 = require("../repository/synthetic/syntheticRepository");
 const synthetic_reportRepository_1 = require("../repository/synthetic/synthetic.reportRepository");
@@ -38,9 +39,6 @@ globals_1.jest.mock("../service/system/meiliService", () => ({
 globals_1.jest.mock("../service/inventory/inventoryLogService", () => ({
     inventoryLogService: { followInventoryChange: globals_1.jest.fn() },
 }));
-globals_1.jest.mock("../utils/helper/modelHelper/surplusHelper", () => ({
-    releaseOrderDepositSurplusForGroups: globals_1.jest.fn(async () => []),
-}));
 globals_1.jest.mock("../models/order/order", () => ({ Order: { findAll: globals_1.jest.fn(), update: globals_1.jest.fn() } }));
 globals_1.jest.mock("../models/product/product", () => ({ Product: {} }));
 globals_1.jest.mock("../models/planning/planningPaper", () => ({
@@ -48,6 +46,9 @@ globals_1.jest.mock("../models/planning/planningPaper", () => ({
 }));
 globals_1.jest.mock("../models/warehouse/inventory/inventory", () => ({
     Inventory: { findAll: globals_1.jest.fn(), bulkCreate: globals_1.jest.fn() },
+}));
+globals_1.jest.mock("../models/warehouse/inventory/inventoryTransfers", () => ({
+    InventoryTransfers: { findAll: globals_1.jest.fn(async () => []) },
 }));
 globals_1.jest.mock("../models/admin/criteriaCheck/criteriaPaperCheck", () => ({
     CriteriaPaperCheck: { findAll: globals_1.jest.fn() },
@@ -128,6 +129,7 @@ globals_1.jest.mock("../repository/planning/planningPaperRepository", () => ({
                 Product: { typeProduct: "Thùng" },
             },
         ]);
+        globals_1.jest.mocked(inventoryTransfers_1.InventoryTransfers.findAll).mockResolvedValueOnce([]);
         await (0, globals_1.expect)(synthetic_orderService_1.syntheticOrderService.completeOrder(["DH1"])).rejects.toMatchObject({
             statusCode: 400,
             errorCode: "INVALID_ORDER_STATUS",
@@ -143,7 +145,7 @@ globals_1.jest.mock("../repository/planning/planningPaperRepository", () => ({
         globals_1.jest
             .mocked(planningPaper_1.PlanningPaper.findAll)
             .mockResolvedValueOnce([
-            { planningId: 1, qtyProduced: 0, Order: { quantityManufacture: 100 } },
+            { planningId: 1, runningPlan: 100, qtyProduced: 0, Order: { quantityManufacture: 100 } },
         ]);
         await (0, globals_1.expect)(synthetic_orderService_1.syntheticOrderService.completeOrder(["DH1"])).rejects.toMatchObject({
             statusCode: 400,
@@ -157,6 +159,12 @@ globals_1.jest.mock("../repository/planning/planningPaperRepository", () => ({
                 Product: { typeProduct: "Thùng" },
             },
             {
+                orderId: "DH_TRANSFERRED",
+                status: "accept",
+                quantityManufacture: 50,
+                Product: { typeProduct: "Thùng" },
+            },
+            {
                 orderId: "DH_FEE",
                 status: "accept",
                 quantityManufacture: 1,
@@ -164,16 +172,20 @@ globals_1.jest.mock("../repository/planning/planningPaperRepository", () => ({
             },
         ]);
         globals_1.jest
+            .mocked(inventoryTransfers_1.InventoryTransfers.findAll)
+            .mockResolvedValueOnce([{ targetId: "DH_TRANSFERRED", totalTransferred: 50 }]);
+        globals_1.jest
             .mocked(planningPaper_1.PlanningPaper.findAll)
             .mockResolvedValueOnce([
-            { planningId: 1, qtyProduced: 100, Order: { quantityManufacture: 100 } },
+            { planningId: 1, runningPlan: 100, qtyProduced: 100, Order: { quantityManufacture: 100 } },
+            { planningId: 2, runningPlan: 0, qtyProduced: 0, Order: { quantityManufacture: 50 } },
         ]);
         globals_1.jest
             .mocked(inventory_1.Inventory.findAll)
             .mockResolvedValueOnce([
             { inventoryId: 9, orderId: "DH1", qtyInventory: -5, qtyVariance: 0 },
         ]);
-        await synthetic_orderService_1.syntheticOrderService.completeOrder(["DH1", "DH_FEE"]);
+        await synthetic_orderService_1.syntheticOrderService.completeOrder(["DH1", "DH_TRANSFERRED", "DH_FEE"]);
         (0, globals_1.expect)(inventory_1.Inventory.bulkCreate).toHaveBeenCalledWith([globals_1.expect.objectContaining({ inventoryId: 9, qtyInventory: 0, qtyVariance: -5 })], globals_1.expect.any(Object));
         (0, globals_1.expect)(inventoryLogService_1.inventoryLogService.followInventoryChange).toHaveBeenCalledWith(globals_1.expect.objectContaining({ type: "ADJUSTMENT_OUTBOUND" }));
     });

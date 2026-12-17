@@ -515,7 +515,7 @@ exports.adminService = {
     updateUserRole: async (userId, newRole) => {
         try {
             return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
-                const validRoles = ["admin", "manager", "user"];
+                const validRoles = ["admin", "manager", "user", "auditor"];
                 if (!validRoles.includes(newRole)) {
                     throw appError_1.AppError.BadRequest("Invalid role provided", "INVALID_ROLE");
                 }

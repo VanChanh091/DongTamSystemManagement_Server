@@ -14,6 +14,8 @@ router.get("/box", authMiddleware_1.default, reportPlanningController_1.getRepor
 //==================INSPECTION====================
 router.get("/inspection", authMiddleware_1.default, qcInspectionController_1.getQcInspection);
 router.get("/inspection/summary", authMiddleware_1.default, reportPlanningController_1.getReportQcInspectionSummary);
+router.post("/inspection/export-paper", authMiddleware_1.default, qcInspectionController_1.exportExcelInspectionPaper);
+router.post("/inspection/export-box", authMiddleware_1.default, qcInspectionController_1.exportExcelInspectionBox);
 //==================EXPORT EXCEL=====================
 router.post("/export-paper", authMiddleware_1.default, reportPlanningController_1.exportExcelReportPaper);
 router.post("/export-box", authMiddleware_1.default, reportPlanningController_1.exportExcelReportBox);

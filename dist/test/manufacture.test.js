@@ -68,6 +68,9 @@ globals_1.jest.mock("../models/admin/machine/machinePaper", () => ({ MachinePape
 globals_1.jest.mock("../models/warehouse/inventory/inventory_wip_sheets", () => ({
     InventoryWipSheets: { findOne: globals_1.jest.fn(), create: globals_1.jest.fn(), update: globals_1.jest.fn() },
 }));
+globals_1.jest.mock("../models/warehouse/inventory/inventoryTransfers", () => ({
+    InventoryTransfers: { sum: globals_1.jest.fn(async () => 0) },
+}));
 globals_1.jest.mock("../models/qualityControl/inspection/inspection_request", () => ({
     InspectionRequest: {
         findOne: globals_1.jest.fn(),

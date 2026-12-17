@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.checkingInspection = exports.getQcInspectionErr = exports.getQcInspection = void 0;
+exports.exportExcelInspectionBox = exports.exportExcelInspectionPaper = exports.checkingInspection = exports.getQcInspectionErr = exports.getQcInspection = void 0;
 const qcInspectionCheckService_1 = require("../../../service/qualityControl/qcInspectionCheckService");
 //====================================INSPECTION PAPER========================================
 const getQcInspection = async (req, res, next) => {
@@ -98,4 +98,37 @@ const checkingInspection = async (req, res, next) => {
     }
 };
 exports.checkingInspection = checkingInspection;
+//export excel
+const exportExcelInspectionPaper = async (req, res, next) => {
+    const { fromDate, toDate, machine } = req.body;
+    try {
+        await qcInspectionCheckService_1.qcInspectionService.exportExcelInspectionPaper({
+            res,
+            fromDate,
+            toDate,
+            userName: req.user.email,
+            machine,
+        });
+    }
+    catch (error) {
+        next(error);
+    }
+};
+exports.exportExcelInspectionPaper = exportExcelInspectionPaper;
+const exportExcelInspectionBox = async (req, res, next) => {
+    const { fromDate, toDate, machine } = req.body;
+    try {
+        await qcInspectionCheckService_1.qcInspectionService.exportExcelInspectionBox({
+            res,
+            fromDate,
+            toDate,
+            userName: req.user.email,
+            machine,
+        });
+    }
+    catch (error) {
+        next(error);
+    }
+};
+exports.exportExcelInspectionBox = exportExcelInspectionBox;
 //# sourceMappingURL=qcInspectionController.js.map

@@ -11,7 +11,7 @@ exports.paymentAllocationRepository = {
     getOutboundAllocationHistory: async (outboundId) => {
         return await paymentAllocation_1.PaymentAllocation.findAll({
             where: { outboundId },
-            attributes: ["allocationId", "amountAllocation", "paymentMethod", "createdAt"],
+            attributes: ["allocationId", "surplusId", "amountAllocation", "paymentMethod", "createdAt"],
             raw: true,
             order: [["createdAt", "ASC"]],
         });

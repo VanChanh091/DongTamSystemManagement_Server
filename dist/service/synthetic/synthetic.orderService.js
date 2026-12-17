@@ -14,13 +14,13 @@ const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const planningPaper_1 = require("../../models/planning/planningPaper");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const inventory_1 = require("../../models/warehouse/inventory/inventory");
+const inventoryTransfers_1 = require("../../models/warehouse/inventory/inventoryTransfers");
 const inventoryLogService_1 = require("../inventory/inventoryLogService");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const syntheticRepository_1 = require("../../repository/synthetic/syntheticRepository");
 const excelExporter_1 = require("../../utils/helper/export/excelExporter");
 const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
 const orderRowAndColumn_1 = require("../../utils/mapping/orderRowAndColumn");
-const surplusHelper_1 = require("../../utils/helper/modelHelper/surplusHelper");
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { order } = cacheKey_1.CacheKey.synthetic;
 exports.syntheticOrderService = {
@@ -182,7 +182,28 @@ exports.syntheticOrderService = {
                 // phân loại đơn hàng
                 const regularOrders = orders.filter((o) => o.Product?.typeProduct !== "Phí Khác");
                 const regularOrderIds = regularOrders.map((o) => o.orderId);
-                const invalidOrder = regularOrders.find((o) => o.status === "accept" && Number(o.quantityManufacture) !== 0);
+                const acceptOrderIds = regularOrders
+                    .filter((o) => o.status === "accept" && Number(o.quantityManufacture) !== 0)
+                    .map((o) => o.orderId);
+                const transferredMap = new Map();
+                if (acceptOrderIds.length > 0) {
+                    const transferTotals = await inventoryTransfers_1.InventoryTransfers.findAll({
+                        where: { targetId: { [sequelize_1.Op.in]: acceptOrderIds } },
+                        attributes: [
+                            "targetId",
+                            [sequelize_1.Sequelize.fn("SUM", sequelize_1.Sequelize.col("qtyTransfers")), "totalTransferred"],
+                        ],
+                        group: ["targetId"],
+                        raw: true,
+                        transaction,
+                    });
+                    for (const row of transferTotals) {
+                        transferredMap.set(row.targetId, Number(row.totalTransferred || 0));
+                    }
+                }
+                const invalidOrder = regularOrders.find((o) => o.status === "accept" &&
+                    Number(o.quantityManufacture) !== 0 &&
+                    (transferredMap.get(o.orderId) || 0) < Number(o.quantityManufacture));
                 if (invalidOrder) {
                     throw appError_1.AppError.BadRequest(`Đơn hàng ${invalidOrder.orderId} chưa được xếp kế hoạch`, "INVALID_ORDER_STATUS");
                 }
@@ -195,6 +216,7 @@ exports.syntheticOrderService = {
                         attributes: [
                             "planningId",
                             "orderId",
+                            "runningPlan",
                             "qtyProduced",
                             "status",
                             "statusRequest",
@@ -205,8 +227,10 @@ exports.syntheticOrderService = {
                     });
                     if (papers.length > 0) {
                         const hasInvalidQty = papers.some((p) => {
-                            if (p.Order?.quantityManufacture === 0)
+                            if (Number(p.runningPlan ?? 0) === 0 ||
+                                Number(p.Order?.quantityManufacture ?? 0) === 0) {
                                 return false;
+                            }
                             return p.qtyProduced === null || p.qtyProduced === 0;
                         });
                         if (hasInvalidQty) {
@@ -247,11 +271,6 @@ exports.syntheticOrderService = {
                     }
                 }
                 await order_1.Order.update({ status: "completed" }, { where: { orderId: { [sequelize_1.Op.in]: distinctOrderIds } }, transaction });
-                await (0, surplusHelper_1.releaseOrderDepositSurplusForGroups)({
-                    orderIds: distinctOrderIds,
-                    force: false,
-                    transaction,
-                });
                 if (distinctPaperIds.length > 0) {
                     await planningPaper_1.PlanningPaper.update({
                         status: "complete",

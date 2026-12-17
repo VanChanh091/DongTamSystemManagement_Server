@@ -340,21 +340,19 @@ exports.outboundService = {
                     },
                     transaction,
                 });
-                // Tự động khấu trừ tiền cọc đã duyệt theo nhóm đơn -> sau đó khấu trừ tiếp tiền dư của khách hàng
+                // Tự động bốc tiền dư KH (ưu tiên cọc ORDER_DEPOSIT đúng nhóm đơn -> tiền dư tự do / cọc đơn đã xong)
                 if (customerId) {
-                    await (0, warehouseHelper_1.applyOrderDepositsToOutbound)({
+                    const pendingOutboundQtyByOrder = new Map();
+                    for (const detail of preparedDetails) {
+                        pendingOutboundQtyByOrder.set(detail.orderId, (pendingOutboundQtyByOrder.get(detail.orderId) || 0) + detail.outboundQty);
+                    }
+                    await (0, surplusHelper_1.applyCustomerSurplusToOutbound)({
                         outbound,
-                        groupAmountMap,
                         customerId,
+                        groupAmountMap,
+                        pendingOutboundQtyByOrder,
                         transaction,
                     });
-                    if (Number(outbound.remainingAmount || 0) >= 1) {
-                        await (0, surplusHelper_1.applyCustomerSurplusToOutbound)({
-                            outbound,
-                            customerId,
-                            transaction,
-                        });
-                    }
                 }
                 // Tạo outbound detail
                 for (const item of preparedDetails) {

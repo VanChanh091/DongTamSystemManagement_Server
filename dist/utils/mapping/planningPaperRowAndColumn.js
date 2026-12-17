@@ -30,7 +30,7 @@ exports.planningPaperColumns = [
 ];
 const mapPlanningPaperRow = (item, index) => {
     const orderCell = item.Order || {};
-    const leftQty = (item.runningPlan ?? 0) - (item.qtyProduced ?? 0);
+    const leftQty = Math.max(0, (item.runningPlan ?? 0) - (item.qtyProduced ?? 0));
     return {
         index: index + 1,
         orderId: orderCell.orderId,

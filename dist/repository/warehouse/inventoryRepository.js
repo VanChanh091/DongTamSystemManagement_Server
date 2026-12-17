@@ -84,6 +84,7 @@ exports.inventoryRepository = {
             where: { orderId: targetOrderId },
             attributes: [
                 "orderId",
+                "orderSortValue",
                 "flute",
                 "status",
                 "pricePaper",

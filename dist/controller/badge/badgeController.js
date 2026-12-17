@@ -108,7 +108,7 @@ const countCreditRequest = async (req, res, next) => {
         const { type } = req.query;
         const role = req.user?.role;
         const dept = (req.user?.department ?? "").toLowerCase();
-        const isAdmin = role === "admin";
+        const isAdmin = role === "admin" || role === "auditor";
         const isSaleManager = role === "manager" && dept === "sale";
         let response = 0;
         if (type === "admin") {

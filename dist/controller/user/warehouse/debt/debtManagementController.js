@@ -117,8 +117,8 @@ const getCustomerSurpluses = async (req, res, next) => {
     const { page, pageSize, customerId, status, sourceType } = req.query;
     try {
         const response = await debtManagementService_1.debtManagementService.getCustomerSurpluses({
-            page: Number(page) || 1,
-            pageSize: Number(pageSize) || 35,
+            page: page ? Number(page) : undefined,
+            pageSize: pageSize ? Number(pageSize) : undefined,
             customerId: customerId || undefined,
             status: status || undefined,
             sourceType: sourceType || undefined,

@@ -6,6 +6,7 @@ const sequelize_1 = require("sequelize");
 const customer_1 = require("../../models/customer/customer");
 const customerPayment_1 = require("../../models/customer/customerPayment");
 const customerCreditRequest_1 = require("../../models/debt/customerCreditRequest");
+const customerCreditImage_1 = require("../../models/debt/customerCreditImage");
 exports.customerCreditRepository = {
     buildCreditRequestOptions: ({ page, pageSize, status, filterUserId, customerId, }) => {
         const whereCondition = {};
@@ -40,6 +41,11 @@ exports.customerCreditRepository = {
                     model: user_1.User,
                     attributes: ["userId", "fullName", "department"],
                 },
+                {
+                    model: customerCreditImage_1.CustomerCreditImage,
+                    as: "images",
+                    attributes: ["imageId", "imageUrl", "publicId"],
+                },
             ],
             order: [["createdAt", "DESC"]],
         };
@@ -49,11 +55,20 @@ exports.customerCreditRepository = {
         }
         return queryOptions;
     },
-    findCreditRequestById: async ({ requestId, transaction, lock, includeCustomer = false, }) => {
+    findCreditRequestById: async ({ requestId, transaction, lock, includeCustomer = false, includeImages = false, }) => {
+        const include = [];
+        if (includeCustomer) {
+            include.push({ model: customer_1.Customer, attributes: ["customerId", "customerName", "companyName"] });
+        }
+        if (includeImages) {
+            include.push({
+                model: customerCreditImage_1.CustomerCreditImage,
+                as: "images",
+                attributes: ["imageId", "imageUrl", "publicId"],
+            });
+        }
         return await customerCreditRequest_1.CustomerCreditRequest.findByPk(requestId, {
-            include: includeCustomer
-                ? [{ model: customer_1.Customer, attributes: ["customerId", "customerName", "companyName"] }]
-                : undefined,
+            include: include.length > 0 ? include : undefined,
             transaction,
             lock,
         });
