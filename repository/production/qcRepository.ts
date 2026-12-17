@@ -83,12 +83,14 @@ export const qcRepository = {
     machine,
     whereCondition,
     transaction,
+    isExport = false,
   }: {
     page?: number;
     pageSize?: number;
     machine?: string | null;
     whereCondition?: any;
     transaction?: Transaction;
+    isExport?: boolean;
   }): FindOptions => {
     const queryOptions: FindOptions = {
       where: whereCondition,
@@ -138,6 +140,15 @@ export const qcRepository = {
       queryOptions.order = [["inspecPaperId", "DESC"]];
     }
 
+    if (isExport) {
+      queryOptions.order = [
+        ["timeInspection", "DESC"],
+        ["inspecPaperId", "DESC"],
+      ];
+      queryOptions.raw = true;
+      queryOptions.nest = true;
+    }
+
     return queryOptions;
   },
 
@@ -181,12 +192,14 @@ export const qcRepository = {
     machine,
     whereCondition,
     transaction,
+    isExport = false,
   }: {
     page?: number;
     pageSize?: number;
     machine?: string | null;
     whereCondition?: any;
     transaction?: Transaction;
+    isExport?: boolean;
   }): FindOptions => {
     const queryOptions: FindOptions = {
       where: whereCondition,
@@ -237,6 +250,15 @@ export const qcRepository = {
       queryOptions.offset = (page - 1) * pageSize;
       queryOptions.limit = pageSize;
       queryOptions.order = [["inspecBoxId", "DESC"]];
+    }
+
+    if (isExport) {
+      queryOptions.order = [
+        ["timeInspection", "DESC"],
+        ["inspecBoxId", "DESC"],
+      ];
+      queryOptions.raw = true;
+      queryOptions.nest = true;
     }
 
     return queryOptions;

@@ -22,9 +22,53 @@ import { Op } from "sequelize";
 import { searchFieldAtribute } from "../../interface/types";
 import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
 import { qcRepository } from "../../repository/production/qcRepository";
+import { Response } from "express";
+import { exportExcelStreamResponse } from "../../utils/helper/export/excelExporter";
+import { normalizeVN } from "../../utils/helper/normalizeVN";
+import {
+  inspectionPaperColumns,
+  mapInspectionPaperRow,
+} from "../../utils/mapping/report/inspectionPaperRowAndColumn";
+import {
+  getInspectionBoxColumns,
+  mapInspectionBoxRow,
+} from "../../utils/mapping/report/inspectionBoxRowAndColumn";
 
 const { paper, box } = CacheKey.qcInspection;
 const devEnvironment = process.env.NODE_ENV !== "production";
+
+const buildInspectionExportContext = ({
+  fromDate,
+  toDate,
+  machine,
+}: {
+  fromDate?: string | Date;
+  toDate?: string | Date;
+  machine?: string;
+}) => {
+  if (!fromDate || !toDate) {
+    throw AppError.BadRequest("fromDate and toDate are required", "MISSING_DATE_RANGE");
+  }
+
+  const start = dayjsUtc.tz(fromDate, VN_TZ).startOf("day");
+  const end = dayjsUtc.tz(toDate, VN_TZ).endOf("day");
+  if (!start.isValid() || !end.isValid() || end.isBefore(start)) {
+    throw AppError.BadRequest("Invalid date range", "INVALID_DATE_RANGE");
+  }
+
+  const normalizedMachine = typeof machine === "string" ? machine.trim() : "";
+  const safeMachineName = normalizedMachine
+    ? normalizeVN(normalizedMachine.replace(/\s+/g, "-"))
+    : "all_machines";
+
+  return {
+    normalizedMachine: normalizedMachine || undefined,
+    safeMachineName,
+    whereCondition: {
+      timeInspection: { [Op.between]: [start.toDate(), end.toDate()] },
+    },
+  };
+};
 
 export const qcInspectionService = {
   //===============================INSPECTION PAPER===================================
@@ -595,6 +639,91 @@ export const qcInspectionService = {
       });
     } catch (error) {
       console.error("Error checking inspection box:", error);
+      if (error instanceof AppError) throw error;
+      throw AppError.ServerError(error);
+    }
+  },
+
+  //===============================EXPORT EXCEL===================================
+  exportExcelInspectionPaper: async ({
+    res,
+    fromDate,
+    toDate,
+    userName,
+    machine,
+  }: {
+    res: Response;
+    fromDate?: string | Date;
+    toDate?: string | Date;
+    userName: string;
+    machine?: string;
+  }) => {
+    try {
+      const { normalizedMachine, safeMachineName, whereCondition } = buildInspectionExportContext({
+        fromDate,
+        toDate,
+        machine,
+      });
+
+      const baseQuery = qcRepository.buildInspectionPaperOptions({
+        machine: normalizedMachine,
+        whereCondition,
+        isExport: true,
+      });
+
+      await exportExcelStreamResponse(res, {
+        baseQuery,
+        model: QcInspectionPaper,
+        sheetName: "Lịch sử kiểm hàng giấy tấm",
+        fileName: `inspection_paper_${safeMachineName}`,
+        columns: inspectionPaperColumns,
+        rows: mapInspectionPaperRow,
+        userName,
+      });
+    } catch (error) {
+      console.error("Export Excel inspection paper error:", error);
+      if (error instanceof AppError) throw error;
+      throw AppError.ServerError(error);
+    }
+  },
+
+  exportExcelInspectionBox: async ({
+    res,
+    fromDate,
+    toDate,
+    userName,
+    machine,
+  }: {
+    res: Response;
+    fromDate?: string | Date;
+    toDate?: string | Date;
+    userName: string;
+    machine?: string;
+  }) => {
+    try {
+      const { normalizedMachine, safeMachineName, whereCondition } = buildInspectionExportContext({
+        fromDate,
+        toDate,
+        machine,
+      });
+
+      const baseQuery = qcRepository.buildInspectionBoxOptions({
+        machine: normalizedMachine,
+        whereCondition,
+        isExport: true,
+      });
+
+      await exportExcelStreamResponse(res, {
+        baseQuery,
+        model: QcInspectionBox,
+        sheetName: "Lịch sử kiểm hàng công đoạn 2",
+        fileName: `inspection_box_${safeMachineName}`,
+        columns: getInspectionBoxColumns(normalizedMachine),
+        rows: mapInspectionBoxRow,
+        userName,
+      });
+    } catch (error) {
+      console.error("Export Excel inspection box error:", error);
       if (error instanceof AppError) throw error;
       throw AppError.ServerError(error);
     }

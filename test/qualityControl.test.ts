@@ -13,6 +13,12 @@ import { qcSessionService } from "../service/qualityControl/qcSessionService";
 import { qcSampleService } from "../service/qualityControl/qcSampleService";
 import { qcSubmitService } from "../service/qualityControl/orchestratorService";
 import { qcInspectionService } from "../service/qualityControl/qcInspectionCheckService";
+import { exportExcelStreamResponse } from "../utils/helper/export/excelExporter";
+import {
+  getInspectionBoxColumns,
+  mapInspectionBoxRow,
+} from "../utils/mapping/report/inspectionBoxRowAndColumn";
+import { mapInspectionPaperRow } from "../utils/mapping/report/inspectionPaperRowAndColumn";
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 
 jest.mock("../assets/configs/connect/redis.connect", () => ({
@@ -28,6 +34,9 @@ jest.mock("../utils/helper/transactionHelper", () => ({
 }));
 jest.mock("../utils/helper/cache/cacheManager", () => ({
   CacheManager: { check: jest.fn(), clear: jest.fn() },
+}));
+jest.mock("../utils/helper/export/excelExporter", () => ({
+  exportExcelStreamResponse: jest.fn(),
 }));
 jest.mock("../service/warehouse/inboundService", () => ({
   inboundService: { inboundQtyPaper: jest.fn(), inboundQtyBox: jest.fn() },
@@ -277,5 +286,108 @@ describe("qcSubmitService & qcInspectionService", () => {
       { statusCheck: "passed" },
       expect.any(Object),
     );
+  });
+
+  it("qcInspectionService export Excel kiểm tra validate khoảng ngày, mapping và gọi stream", async () => {
+    await expect(
+      qcInspectionService.exportExcelInspectionPaper({
+        res: {} as any,
+        fromDate: "",
+        toDate: "2026-12-10",
+        userName: "Admin",
+      }),
+    ).rejects.toMatchObject({ statusCode: 400, errorCode: "MISSING_DATE_RANGE" });
+
+    await expect(
+      qcInspectionService.exportExcelInspectionBox({
+        res: {} as any,
+        fromDate: "2026-12-15",
+        toDate: "2026-12-10",
+        userName: "Admin",
+      }),
+    ).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_DATE_RANGE" });
+
+    await qcInspectionService.exportExcelInspectionPaper({
+      res: {} as any,
+      fromDate: "2026-12-01",
+      toDate: "2026-12-10",
+      userName: "Admin",
+      machine: "Máy 1350",
+    });
+    expect(exportExcelStreamResponse).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        fileName: "inspection_paper_may-1350",
+        model: QcInspectionPaper,
+      }),
+    );
+
+    await qcInspectionService.exportExcelInspectionBox({
+      res: {} as any,
+      fromDate: "2026-12-01",
+      toDate: "2026-12-10",
+      userName: "Admin",
+    });
+    expect(exportExcelStreamResponse).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        fileName: "inspection_box_all_machines",
+        model: QcInspectionBox,
+      }),
+    );
+
+    expect(getInspectionBoxColumns("Máy In").some((c) => c.key === "colorCount")).toBe(true);
+    expect(getInspectionBoxColumns("Máy In").some((c) => c.key === "stitchCount")).toBe(false);
+    expect(getInspectionBoxColumns().some((c) => c.key === "stitchCount")).toBe(true);
+
+    const paperRow = mapInspectionPaperRow(
+      {
+        timeInspection: new Date("2026-12-10T08:30:00Z"),
+        checkedBy: "QC A",
+        result: false,
+        patValue: 1,
+        checkList: JSON.stringify({ BLISHTER: false, WRONG_WIDTH: true }) as any,
+        PlanningPaper: {
+          orderId: "ORD01",
+          chooseMachine: "Máy 1350",
+          dayReplace: "1N",
+          sizePaperPLaning: 120,
+          lengthPaperPlanning: 200,
+          runningPlan: 500,
+          Order: { flute: "3E", isFSC: true, Customer: { customerName: "KH A" } },
+        },
+      } as any,
+      0,
+    );
+    expect(paperRow.blishter).toBe("Lỗi");
+    expect(paperRow.wrongWidth).toBe("");
+    expect(paperRow.result).toBe("Không đạt");
+    expect(paperRow.patValue).toBe("Đạt");
+    expect(paperRow.isFSC).toBe("Có");
+
+    const boxRow = mapInspectionBoxRow(
+      {
+        timeInspection: new Date("2026-12-10T08:30:00Z"),
+        checkedBy: "QC B",
+        result: true,
+        checkList: { BOX_DIMENSIONS: false, COLOR_COUNT: true },
+        PlanningBoxTime: {
+          machine: "Máy In",
+          runningPlan: 300,
+          PlanningBox: {
+            orderId: "ORD02",
+            day: "1N",
+            size: 50,
+            length: 80,
+            Order: { QC_box: "30x40", Customer: { customerName: "KH B" } },
+          },
+        },
+      } as any,
+      0,
+    );
+    expect(boxRow.boxDimension).toBe("Lỗi");
+    expect(boxRow.colorCount).toBe("");
+    expect(boxRow.result).toBe("Đạt");
+    expect(boxRow.machine).toBe("Máy In");
   });
 });

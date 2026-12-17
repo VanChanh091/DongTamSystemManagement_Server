@@ -7,7 +7,11 @@ import {
   getReportQcInspectionSummary,
   getReportPapers,
 } from "../../controller/user/report/reportPlanningController";
-import { getQcInspection } from "../../controller/user/QC/qcInspectionController";
+import {
+  exportExcelInspectionBox,
+  exportExcelInspectionPaper,
+  getQcInspection,
+} from "../../controller/user/QC/qcInspectionController";
 
 const router = Router();
 
@@ -18,6 +22,8 @@ router.get("/box", authenticate, getReportBoxes);
 //==================INSPECTION====================
 router.get("/inspection", authenticate, getQcInspection);
 router.get("/inspection/summary", authenticate, getReportQcInspectionSummary);
+router.post("/inspection/export-paper", authenticate, exportExcelInspectionPaper);
+router.post("/inspection/export-box", authenticate, exportExcelInspectionBox);
 
 //==================EXPORT EXCEL=====================
 router.post("/export-paper", authenticate, exportExcelReportPaper);

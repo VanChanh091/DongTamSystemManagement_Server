@@ -125,3 +125,52 @@ export const checkingInspection = async (req: Request, res: Response, next: Next
     next(error);
   }
 };
+
+//export excel
+export const exportExcelInspectionPaper = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  const { fromDate, toDate, machine } = req.body as {
+    fromDate?: string | Date;
+    toDate?: string | Date;
+    machine?: string;
+  };
+
+  try {
+    await qcInspectionService.exportExcelInspectionPaper({
+      res,
+      fromDate,
+      toDate,
+      userName: req.user.email,
+      machine,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const exportExcelInspectionBox = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  const { fromDate, toDate, machine } = req.body as {
+    fromDate?: string | Date;
+    toDate?: string | Date;
+    machine?: string;
+  };
+
+  try {
+    await qcInspectionService.exportExcelInspectionBox({
+      res,
+      fromDate,
+      toDate,
+      userName: req.user.email,
+      machine,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
