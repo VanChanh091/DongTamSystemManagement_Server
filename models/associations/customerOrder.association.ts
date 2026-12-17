@@ -12,6 +12,7 @@ export default function customerOrderAssociations(models: any) {
     PaymentAllocation,
     DebtDeductionRequest,
     CustomerCreditRequest,
+    CustomerCreditImage,
     CustomerSurplus,
   } = models;
 
@@ -104,6 +105,13 @@ export default function customerOrderAssociations(models: any) {
     onDelete: "CASCADE",
   });
   CustomerCreditRequest.belongsTo(User, { foreignKey: "userId" });
+
+  CustomerCreditRequest.hasMany(CustomerCreditImage, {
+    foreignKey: "requestId",
+    as: "images",
+    onDelete: "CASCADE",
+  });
+  CustomerCreditImage.belongsTo(CustomerCreditRequest, { foreignKey: "requestId" });
 
   // CUSTOMER SURPLUS
   Customer.hasMany(CustomerSurplus, {

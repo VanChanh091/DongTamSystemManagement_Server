@@ -1,6 +1,7 @@
 import { Op, Transaction, UniqueConstraintError } from "sequelize";
 import { Customer } from "../../models/customer/customer";
 import { CustomerPayment } from "../../models/customer/customerPayment";
+import { CustomerCreditImage } from "../../models/debt/customerCreditImage";
 import { CustomerCreditRequest } from "../../models/debt/customerCreditRequest";
 import { NotificationModel } from "../../models/notification/notification";
 import { UserNotifications } from "../../models/notification/userNotifications";
@@ -15,6 +16,7 @@ import {
   validateAndNormalizePaymentConfig,
 } from "../../utils/helper/paymentConfigValidator";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
+import { deleteCloudinaryResourcesInBatches } from "../../utils/image/converToWebp";
 import { getIO } from "../../utils/socket/socket";
 import { customerService } from "../customerService";
 import { REQUEST_CONFIG, RequestAction, RequestType } from "../notification/requestType";
@@ -26,8 +28,56 @@ interface CreditActorUser {
   department?: string;
 }
 
+interface CreditRequestImageInput {
+  imageUrl: string;
+  publicId: string;
+}
+
 const isSaleManagerUser = (user: CreditActorUser): boolean =>
   user.role === "manager" && (user.department ?? "").toLowerCase() === "sale";
+
+const normalizeCreditRequestImages = (images: unknown): CreditRequestImageInput[] => {
+  if (images === undefined || images === null) return [];
+  if (!Array.isArray(images)) {
+    throw AppError.BadRequest("Danh sách hình ảnh không hợp lệ", "INVALID_IMAGES");
+  }
+
+  return images.map((item) => {
+    const imageUrl = typeof item?.imageUrl === "string" ? item.imageUrl.trim() : "";
+    const publicId = typeof item?.publicId === "string" ? item.publicId.trim() : "";
+
+    if (!imageUrl || !publicId) {
+      throw AppError.BadRequest(
+        "Mỗi hình ảnh phải có đầy đủ imageUrl và publicId",
+        "INVALID_IMAGES",
+      );
+    }
+
+    return { imageUrl, publicId };
+  });
+};
+
+const normalizeDeleteImageIds = (deleteImageIds: unknown): number[] => {
+  if (deleteImageIds === undefined || deleteImageIds === null) return [];
+  if (!Array.isArray(deleteImageIds)) {
+    throw AppError.BadRequest("Danh sách mã ảnh cần xóa không hợp lệ", "INVALID_IMAGES");
+  }
+
+  const normalized = deleteImageIds.map((id) => Number(id));
+  if (normalized.some((id) => !Number.isInteger(id) || id <= 0)) {
+    throw AppError.BadRequest("Mã ảnh cần xóa phải là số nguyên dương", "INVALID_IMAGES");
+  }
+
+  return [...new Set(normalized)];
+};
+
+const deleteCloudinaryResources = async (publicIds: string[]): Promise<void> => {
+  try {
+    await deleteCloudinaryResourcesInBatches(publicIds);
+  } catch (error) {
+    console.error("Failed to delete credit request images from Cloudinary:", error);
+  }
+};
 
 export const customerCreditService = {
   getCreditRequests: async ({
@@ -57,7 +107,10 @@ export const customerCreditService = {
         customerId,
       });
 
-      const { rows, count } = await CustomerCreditRequest.findAndCountAll(queryOptions);
+      const { rows, count } = await CustomerCreditRequest.findAndCountAll({
+        ...queryOptions,
+        distinct: true,
+      });
       const totalPages = Math.ceil(count / pageSize) || 1;
 
       return {
@@ -84,6 +137,7 @@ export const customerCreditService = {
     closingDays,
     paymentTermDays,
     reason,
+    images,
   }: {
     currentUser: CreditActorUser;
     customerId: string;
@@ -92,6 +146,7 @@ export const customerCreditService = {
     closingDays?: number[];
     paymentTermDays: number;
     reason: string;
+    images?: CreditRequestImageInput[];
   }) => {
     try {
       if (!customerId || !customerId.trim()) {
@@ -103,6 +158,8 @@ export const customerCreditService = {
           "REASON_REQUIRED",
         );
       }
+
+      const normalizedImages = normalizeCreditRequestImages(images);
 
       const normalized = validateAndNormalizePaymentConfig({
         debtLimit,
@@ -138,7 +195,7 @@ export const customerCreditService = {
 
         const oldPayment = customer.payment;
 
-        return await CustomerCreditRequest.create(
+        const request = await CustomerCreditRequest.create(
           {
             customerId,
             userId: currentUser.userId,
@@ -156,6 +213,20 @@ export const customerCreditService = {
           },
           { transaction },
         );
+
+        if (normalizedImages.length > 0) {
+          const createdImages = await CustomerCreditImage.bulkCreate(
+            normalizedImages.map((img) => ({
+              requestId: request.requestId,
+              imageUrl: img.imageUrl,
+              publicId: img.publicId,
+            })),
+            { transaction },
+          );
+          request.setDataValue?.("images" as any, createdImages);
+        }
+
+        return request;
       });
 
       const isSaleManager = isSaleManagerUser(currentUser);
@@ -198,6 +269,8 @@ export const customerCreditService = {
     closingDays,
     paymentTermDays,
     reason,
+    images,
+    deleteImageIds,
   }: {
     currentUser: CreditActorUser;
     requestId: number;
@@ -206,10 +279,16 @@ export const customerCreditService = {
     closingDays?: number[];
     paymentTermDays?: number;
     reason?: string;
+    images?: CreditRequestImageInput[];
+    deleteImageIds?: number[];
   }) => {
     try {
+      const normalizedImages = normalizeCreditRequestImages(images);
+      const normalizedDeleteIds = normalizeDeleteImageIds(deleteImageIds);
+
       let wasRejected = false;
       let customerName = "";
+      let publicIdsToDelete: string[] = [];
 
       const updatedRequest = await runInTransaction(async (transaction: Transaction) => {
         const request = await customerCreditRepository.findCreditRequestById({
@@ -284,10 +363,46 @@ export const customerCreditService = {
         request.reason = nextReason;
 
         await request.save({ transaction });
+
+        if (normalizedDeleteIds.length > 0) {
+          const imagesToRemove = await CustomerCreditImage.findAll({
+            where: {
+              requestId,
+              imageId: { [Op.in]: normalizedDeleteIds },
+            },
+            attributes: ["imageId", "publicId"],
+            transaction,
+          });
+
+          if (imagesToRemove.length > 0) {
+            publicIdsToDelete = imagesToRemove.map((img) => img.publicId);
+            await CustomerCreditImage.destroy({
+              where: {
+                requestId,
+                imageId: { [Op.in]: imagesToRemove.map((img) => img.imageId) },
+              },
+              transaction,
+            });
+          }
+        }
+
+        if (normalizedImages.length > 0) {
+          await CustomerCreditImage.bulkCreate(
+            normalizedImages.map((img) => ({
+              requestId,
+              imageUrl: img.imageUrl,
+              publicId: img.publicId,
+            })),
+            { transaction },
+          );
+        }
+
         customerName = request.Customer?.customerName || "";
 
         return request;
       });
+
+      await deleteCloudinaryResources(publicIdsToDelete);
 
       if (wasRejected) {
         notifyCreditApprovers({
@@ -327,7 +442,9 @@ export const customerCreditService = {
     requestId: number;
   }) => {
     try {
-      return await runInTransaction(async (transaction: Transaction) => {
+      let publicIdsToDelete: string[] = [];
+
+      const result = await runInTransaction(async (transaction: Transaction) => {
         const request = await customerCreditRepository.findCreditRequestById({
           requestId,
           transaction,
@@ -353,9 +470,20 @@ export const customerCreditService = {
           );
         }
 
+        const images = await CustomerCreditImage.findAll({
+          where: { requestId },
+          attributes: ["publicId"],
+          transaction,
+        });
+        publicIdsToDelete = images.map((img) => img.publicId);
+
         await request.destroy({ transaction });
         return { message: "Xóa yêu cầu duyệt công nợ thành công" };
       });
+
+      await deleteCloudinaryResources(publicIdsToDelete);
+
+      return result;
     } catch (error) {
       console.error("Error in deleteCreditRequest:", error);
       if (error instanceof AppError) throw error;

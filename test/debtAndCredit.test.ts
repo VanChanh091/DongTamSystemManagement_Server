@@ -2,6 +2,8 @@ import redisCache from "../assets/configs/connect/redis.connect";
 import { Order } from "../models/order/order";
 import { Customer } from "../models/customer/customer";
 import { CustomerPayment } from "../models/customer/customerPayment";
+import cloudinary from "../assets/configs/connect/cloudinary.connect";
+import { CustomerCreditImage } from "../models/debt/customerCreditImage";
 import { CustomerCreditRequest } from "../models/debt/customerCreditRequest";
 import { PaymentAllocation } from "../models/warehouse/payment/paymentAllocation";
 import { debtRepository } from "../repository/debt/debtRepository";
@@ -70,8 +72,22 @@ jest.mock("../models/customer/customerSurplus", () => ({
 jest.mock("../models/debt/debtDeductionRequest", () => ({
   DebtDeductionRequest: { create: jest.fn(), findAll: jest.fn() },
 }));
+jest.mock("../assets/configs/connect/cloudinary.connect", () => ({
+  __esModule: true,
+  default: {
+    api: { delete_resources: jest.fn(async () => ({ deleted: {} })) },
+    uploader: { destroy: jest.fn() },
+  },
+}));
 jest.mock("../models/debt/customerCreditRequest", () => ({
   CustomerCreditRequest: { findOne: jest.fn(), findByPk: jest.fn(), create: jest.fn() },
+}));
+jest.mock("../models/debt/customerCreditImage", () => ({
+  CustomerCreditImage: {
+    bulkCreate: jest.fn(async (rows: any[]) => rows),
+    findAll: jest.fn(async () => []),
+    destroy: jest.fn(async () => 0),
+  },
 }));
 jest.mock("../models/warehouse/outbound/outboundHistory", () => ({ OutboundHistory: {} }));
 jest.mock("../models/warehouse/payment/paymentAllocation", () => ({
@@ -355,5 +371,128 @@ describe("debtManagementService, debtDeductionService, customerCreditService & p
     await expect(
       paymentAllocationService.getPaymentAlocationHistory({ outboundId: 99 }),
     ).rejects.toMatchObject({ errorCode: "OUTBOUND_NOT_FOUND" });
+  });
+
+  it("customerCreditService: hỗ trợ lưu nhiều ảnh khi tạo, cập nhật (thêm/xóa) và xóa request", async () => {
+    jest
+      .mocked(Customer.findByPk)
+      .mockResolvedValueOnce({ customerId: "KH1", customerName: "KH A", payment: {} } as any);
+    jest.mocked(CustomerCreditRequest.findOne).mockResolvedValueOnce(null);
+
+    const createdReqObj: any = {
+      requestId: 12,
+      customerId: "KH1",
+      userId: 2,
+      setDataValue: jest.fn(),
+    };
+    jest.mocked(CustomerCreditRequest.create).mockResolvedValueOnce(createdReqObj);
+
+    await customerCreditService.createCreditRequest({
+      currentUser: { userId: 2, role: "user", fullName: "Sale", department: "Sale" },
+      customerId: "KH1",
+      debtLimit: 50_000_000,
+      paymentType: "daily",
+      paymentTermDays: 0,
+      reason: "Kèm chứng từ",
+      images: [
+        { imageUrl: "https://res.cloudinary.com/demo/image/upload/v1/customer_credits/a.jpg", publicId: "customer_credits/a" },
+        { imageUrl: "https://res.cloudinary.com/demo/image/upload/v1/customer_credits/b.jpg", publicId: "customer_credits/b" },
+      ],
+    });
+
+    expect(CustomerCreditImage.bulkCreate).toHaveBeenCalledWith(
+      [
+        {
+          requestId: 12,
+          imageUrl: "https://res.cloudinary.com/demo/image/upload/v1/customer_credits/a.jpg",
+          publicId: "customer_credits/a",
+        },
+        {
+          requestId: 12,
+          imageUrl: "https://res.cloudinary.com/demo/image/upload/v1/customer_credits/b.jpg",
+          publicId: "customer_credits/b",
+        },
+      ],
+      expect.any(Object),
+    );
+
+    await expect(
+      customerCreditService.createCreditRequest({
+        currentUser: { userId: 2, role: "user", fullName: "Sale", department: "Sale" },
+        customerId: "KH1",
+        debtLimit: 50_000_000,
+        paymentType: "daily",
+        paymentTermDays: 0,
+        reason: "Lỗi ảnh",
+        images: [{ imageUrl: "", publicId: "customer_credits/x" }],
+      }),
+    ).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_IMAGES" });
+
+    const editReqObj: any = {
+      requestId: 12,
+      customerId: "KH1",
+      userId: 2,
+      status: "pending",
+      proposedDebtLimit: 50_000_000,
+      proposedPaymentType: "daily",
+      proposedClosingDays: [],
+      proposedPaymentTermDays: 0,
+      reason: "Cũ",
+      Customer: { customerName: "KH A" },
+      save: jest.fn(),
+    };
+    jest.mocked(customerCreditRepository.findCreditRequestById).mockResolvedValueOnce(editReqObj);
+    jest
+      .mocked(CustomerCreditImage.findAll)
+      .mockResolvedValueOnce([{ imageId: 1, publicId: "customer_credits/a" }] as any);
+
+    await customerCreditService.updateCreditRequest({
+      currentUser: { userId: 2, role: "user", fullName: "Sale", department: "Sale" },
+      requestId: 12,
+      reason: "Cập nhật ảnh",
+      deleteImageIds: [1],
+      images: [
+        { imageUrl: "https://res.cloudinary.com/demo/image/upload/v1/customer_credits/c.jpg", publicId: "customer_credits/c" },
+      ],
+    });
+
+    expect(CustomerCreditImage.destroy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { requestId: 12, imageId: expect.anything() },
+      }),
+    );
+    expect(CustomerCreditImage.bulkCreate).toHaveBeenLastCalledWith(
+      [
+        {
+          requestId: 12,
+          imageUrl: "https://res.cloudinary.com/demo/image/upload/v1/customer_credits/c.jpg",
+          publicId: "customer_credits/c",
+        },
+      ],
+      expect.any(Object),
+    );
+    expect(cloudinary.api.delete_resources).toHaveBeenCalledWith(["customer_credits/a"]);
+
+    const delReqObj: any = {
+      requestId: 12,
+      userId: 2,
+      status: "pending",
+      destroy: jest.fn(),
+    };
+    jest.mocked(customerCreditRepository.findCreditRequestById).mockResolvedValueOnce(delReqObj);
+    jest
+      .mocked(CustomerCreditImage.findAll)
+      .mockResolvedValueOnce([{ publicId: "customer_credits/b" }, { publicId: "customer_credits/c" }] as any);
+
+    await customerCreditService.deleteCreditRequest({
+      currentUser: { userId: 2, role: "user", fullName: "Sale", department: "Sale" },
+      requestId: 12,
+    });
+
+    expect(delReqObj.destroy).toHaveBeenCalled();
+    expect(cloudinary.api.delete_resources).toHaveBeenLastCalledWith([
+      "customer_credits/b",
+      "customer_credits/c",
+    ]);
   });
 });

@@ -3,6 +3,7 @@ import { FindOptions, Op, Transaction } from "sequelize";
 import { Customer } from "../../models/customer/customer";
 import { CustomerPayment } from "../../models/customer/customerPayment";
 import { CustomerCreditRequest } from "../../models/debt/customerCreditRequest";
+import { CustomerCreditImage } from "../../models/debt/customerCreditImage";
 
 export const customerCreditRepository = {
   buildCreditRequestOptions: ({
@@ -50,6 +51,11 @@ export const customerCreditRepository = {
           model: User,
           attributes: ["userId", "fullName", "department"],
         },
+        {
+          model: CustomerCreditImage,
+          as: "images",
+          attributes: ["imageId", "imageUrl", "publicId"],
+        },
       ],
       order: [["createdAt", "DESC"]],
     };
@@ -67,16 +73,28 @@ export const customerCreditRepository = {
     transaction,
     lock,
     includeCustomer = false,
+    includeImages = false,
   }: {
     requestId: number;
     transaction?: Transaction;
     lock?: FindOptions["lock"];
     includeCustomer?: boolean;
+    includeImages?: boolean;
   }) => {
+    const include: any[] = [];
+    if (includeCustomer) {
+      include.push({ model: Customer, attributes: ["customerId", "customerName", "companyName"] });
+    }
+    if (includeImages) {
+      include.push({
+        model: CustomerCreditImage,
+        as: "images",
+        attributes: ["imageId", "imageUrl", "publicId"],
+      });
+    }
+
     return await CustomerCreditRequest.findByPk(requestId, {
-      include: includeCustomer
-        ? [{ model: Customer, attributes: ["customerId", "customerName", "companyName"] }]
-        : undefined,
+      include: include.length > 0 ? include : undefined,
       transaction,
       lock,
     });

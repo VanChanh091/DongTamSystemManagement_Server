@@ -2,6 +2,7 @@ import { DataTypes, Model, Optional, Sequelize } from "sequelize";
 import { Customer } from "../customer/customer";
 import { PaymentType } from "../customer/customerPayment";
 import { User } from "../user/user";
+import { CustomerCreditImage } from "./customerCreditImage";
 
 export type CreditRequestStatus = "pending" | "pending_admin" | "approved" | "rejected";
 
@@ -87,6 +88,8 @@ export class CustomerCreditRequest
 
   declare userId: number;
   declare User?: User;
+
+  declare images?: CustomerCreditImage[];
 
   declare readonly createdAt?: Date;
   declare readonly updatedAt?: Date;

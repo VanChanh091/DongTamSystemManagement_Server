@@ -37,14 +37,16 @@ export const createCustomerCreditRequest = async (
   res: Response,
   next: NextFunction,
 ) => {
-  const { customerId, debtLimit, paymentType, closingDays, paymentTermDays, reason } = req.body as {
-    customerId: string;
-    debtLimit: number;
-    paymentType: string;
-    closingDays?: number[];
-    paymentTermDays: number;
-    reason: string;
-  };
+  const { customerId, debtLimit, paymentType, closingDays, paymentTermDays, reason, images } =
+    req.body as {
+      customerId: string;
+      debtLimit: number;
+      paymentType: string;
+      closingDays?: number[];
+      paymentTermDays: number;
+      reason: string;
+      images?: { imageUrl: string; publicId: string }[];
+    };
 
   try {
     const result = await customerCreditService.createCreditRequest({
@@ -55,6 +57,7 @@ export const createCustomerCreditRequest = async (
       closingDays,
       paymentTermDays: Number(paymentTermDays ?? 0),
       reason,
+      images,
     });
 
     return res.status(201).json(result);
@@ -69,13 +72,16 @@ export const updateCustomerCreditRequest = async (
   next: NextFunction,
 ) => {
   const { requestId } = req.query as { requestId: string };
-  const { debtLimit, paymentType, closingDays, paymentTermDays, reason } = req.body as {
-    debtLimit?: number;
-    paymentType?: string;
-    closingDays?: number[];
-    paymentTermDays?: number;
-    reason?: string;
-  };
+  const { debtLimit, paymentType, closingDays, paymentTermDays, reason, images, deleteImageIds } =
+    req.body as {
+      debtLimit?: number;
+      paymentType?: string;
+      closingDays?: number[];
+      paymentTermDays?: number;
+      reason?: string;
+      images?: { imageUrl: string; publicId: string }[];
+      deleteImageIds?: number[];
+    };
 
   try {
     const result = await customerCreditService.updateCreditRequest({
@@ -86,6 +92,8 @@ export const updateCustomerCreditRequest = async (
       closingDays,
       paymentTermDays: paymentTermDays !== undefined ? Number(paymentTermDays) : undefined,
       reason,
+      images,
+      deleteImageIds,
     });
 
     return res.status(200).json(result);
