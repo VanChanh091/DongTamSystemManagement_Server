@@ -3,9 +3,12 @@
     <channel>
         <title>DongTam Updates</title>
         <item>
-            <title>Version 5.0.2</title>
-            <sparkle:version>5.0.2</sparkle:version> 
+            <title>Version 5.0.3</title>
+            <sparkle:version>5.0.3</sparkle:version> 
             <description>
+                Cho phép thêm nhiều ảnh vào form xin cấp hạn mức
+                Thêm chức năng xuất excel số lượng kiểm tra sản xuất
+                Điều chỉnh logic tính toán ở kế hoạch và điều chuyển số lượng
             </description>
             <pubDate>Wed, 16 December 2026</pubDate>
             <enclosure url="dongtam.exe" 
