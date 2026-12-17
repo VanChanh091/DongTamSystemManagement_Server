@@ -582,7 +582,7 @@ export const adminService = {
   updateUserRole: async (userId: number, newRole: userRole) => {
     try {
       return await runInTransaction(async (transaction) => {
-        const validRoles = ["admin", "manager", "user"];
+        const validRoles: userRole[] = ["admin", "manager", "user", "auditor"];
         if (!validRoles.includes(newRole)) {
           throw AppError.BadRequest("Invalid role provided", "INVALID_ROLE");
         }
@@ -592,7 +592,7 @@ export const adminService = {
           throw AppError.NotFound("User not found", "USER_NOT_FOUND");
         }
 
-        user.role = newRole as "admin" | "manager" | "user";
+        user.role = newRole;
 
         if (newRole === "admin") {
           user.permissions = ["all"];

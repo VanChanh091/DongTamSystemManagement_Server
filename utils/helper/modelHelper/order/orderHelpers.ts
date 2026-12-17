@@ -234,7 +234,7 @@ export const cachedStatus = async (
   }
 
   let data;
-  if (role === "admin" || role === "manager") {
+  if (role === "admin" || role === "auditor" || role === "manager") {
     data = ordersArray.filter((order) => [prop1, prop2].includes(order.status));
   } else {
     data = ordersArray.filter(
@@ -283,7 +283,7 @@ export const getOrderByStatus = async ({
   let whereCondition: any = { status: { [Op.in]: statusList } };
   // whereCondition["$PlanningPapers.planningId$"] = { [Op.is]: null };
 
-  if ((role !== "admin" && role !== "manager") || ownOnly === "true") {
+  if ((role !== "admin" && role !== "auditor" && role !== "manager") || ownOnly === "true") {
     whereCondition.userId = userId;
   }
 

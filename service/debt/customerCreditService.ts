@@ -96,7 +96,10 @@ export const customerCreditService = {
     customerId?: string;
   }) => {
     try {
-      const canViewAll = currentUser.role === "admin" || isSaleManagerUser(currentUser);
+      const canViewAll =
+        currentUser.role === "admin" ||
+        currentUser.role === "auditor" ||
+        isSaleManagerUser(currentUser);
       const filterUserId = canViewAll ? targetUserId : currentUser.userId;
 
       const queryOptions = customerCreditRepository.buildCreditRequestOptions({

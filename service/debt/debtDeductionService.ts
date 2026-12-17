@@ -56,6 +56,7 @@ export const debtDeductionService = {
       const dept = (currentUser.department ?? "").toLowerCase();
       const isAuthorizedManager =
         currentUser.role === "admin" ||
+        currentUser.role === "auditor" ||
         (currentUser.role === "manager" && ["accountant", "sale"].includes(dept));
 
       const filterUserId = isAuthorizedManager ? targetUserId : currentUser.userId;

@@ -1,5 +1,46 @@
 import { Request, Response, NextFunction } from "express";
 
+const READ_ONLY_HTTP_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+// Các route GET có side-effect (đồng bộ/xóa index, bắn socket test, test crash)
+const BLOCKED_READ_ONLY_GET_PREFIXES = [
+  "/api/meilisearch",
+  "/api/notification/test-push",
+  "/api/warehouse/test-crash",
+];
+
+export const isReadOnlyRole = (role?: string): boolean =>
+  (role ?? "").toLowerCase() === "auditor";
+
+/**
+ * Chặn tuyệt đối mọi thao tác ghi/xuất/in và các route GET có side-effect đối với role chỉ xem (auditor).
+ */
+export const blockReadOnlyRole = (req: Request, res: Response, next: NextFunction) => {
+  if (!isReadOnlyRole(req.user?.role)) {
+    return next();
+  }
+
+  const method = req.method.toUpperCase();
+  const path = (req.originalUrl || req.path || "").split("?")[0].toLowerCase();
+
+  if (!READ_ONLY_HTTP_METHODS.has(method)) {
+    return res.status(403).json({
+      message:
+        "Access denied: Tài khoản kiểm tra chỉ có quyền xem dữ liệu, không được thực hiện thao tác này",
+      errorCode: "READ_ONLY_ROLE",
+    });
+  }
+
+  if (BLOCKED_READ_ONLY_GET_PREFIXES.some((prefix) => path.startsWith(prefix))) {
+    return res.status(403).json({
+      message: "Access denied: Tài khoản kiểm tra không được phép kích hoạt chức năng hệ thống này",
+      errorCode: "READ_ONLY_ROLE",
+    });
+  }
+
+  return next();
+};
+
 export const authorizeRole = (requiredRoles: string[] = []) => {
   return (req: Request, res: Response, next: NextFunction) => {
     if (!requiredRoles.includes(req.user?.role ?? "")) {
@@ -36,6 +77,17 @@ export const authorizeAccess = ({
 
     // Admin luôn có toàn quyền
     if (role === "admin") return next();
+
+    // Auditor: chỉ được xem dữ liệu (GET/HEAD/OPTIONS), chặn mọi thao tác ghi/xuất
+    if (isReadOnlyRole(role)) {
+      if (READ_ONLY_HTTP_METHODS.has(req.method.toUpperCase())) {
+        return next();
+      }
+      return res.status(403).json({
+        message: "Access denied: Tài khoản kiểm tra chỉ có quyền xem dữ liệu",
+        errorCode: "READ_ONLY_ROLE",
+      });
+    }
 
     // Chặn theo Role nếu route có yêu cầu danh sách role cụ thể
     if (roles.length > 0 && !roles.includes(role)) {
@@ -88,6 +140,17 @@ export const authorizeAnyPermission = (permissions: string[] = []) => {
     // 1. Admin luôn có toàn quyền
     if (role === "admin") {
       return next();
+    }
+
+    // 1b. Auditor: chỉ được xem dữ liệu (GET/HEAD/OPTIONS)
+    if (isReadOnlyRole(role)) {
+      if (READ_ONLY_HTTP_METHODS.has(req.method.toUpperCase())) {
+        return next();
+      }
+      return res.status(403).json({
+        message: "Access denied: Tài khoản kiểm tra chỉ có quyền xem dữ liệu",
+        errorCode: "READ_ONLY_ROLE",
+      });
     }
 
     // 2. Nếu trong permissions có chỉ định role (ví dụ: ["admin", "manager"])

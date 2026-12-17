@@ -39,7 +39,8 @@ export const orderService = {
     const { userId, role } = user;
 
     try {
-      const keyRole = role === "admin" || role === "manager" ? "all" : `userId:${userId}`;
+      const keyRole =
+        role === "admin" || role === "auditor" || role === "manager" ? "all" : `userId:${userId}`;
       const cacheKey = order.accept(keyRole, ownOnly); //orders:all:accept:page:1
 
       const { isChanged } = await CacheManager.check(
@@ -80,7 +81,8 @@ export const orderService = {
     const { userId, role } = user;
 
     try {
-      const keyRole = role === "admin" || role === "manager" ? "all" : `userId:${userId}`;
+      const keyRole =
+        role === "admin" || role === "auditor" || role === "manager" ? "all" : `userId:${userId}`;
       const cacheKey = order.pendingReject(keyRole, ownOnly);
 
       const { isChanged } = await CacheManager.check(
@@ -129,7 +131,7 @@ export const orderService = {
 
       // Phân quyền và Trạng thái
       let filters = [`status IN ["accept"]`];
-      if (role !== "admin" && role !== "manager") {
+      if (role !== "admin" && role !== "auditor" && role !== "manager") {
         filters.push(`userId = ${userId}`);
       }
 

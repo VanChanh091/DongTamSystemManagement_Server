@@ -106,7 +106,7 @@ export const countCreditRequest = async (req: Request, res: Response, next: Next
     const { type } = req.query as { type?: "admin" | "manager" };
     const role = req.user?.role;
     const dept = (req.user?.department ?? "").toLowerCase();
-    const isAdmin = role === "admin";
+    const isAdmin = role === "admin" || role === "auditor";
     const isSaleManager = role === "manager" && dept === "sale";
 
     let response = 0;

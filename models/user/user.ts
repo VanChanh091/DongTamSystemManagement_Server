@@ -1,7 +1,7 @@
 import { DataTypes, Model, Optional, Sequelize } from "sequelize";
 import { Customer } from "../customer/customer";
 
-export type userRole = "admin" | "user" | "manager";
+export type userRole = "admin" | "user" | "manager" | "auditor";
 
 interface UserAttributes {
   userId: number;
@@ -47,7 +47,7 @@ export function initUserModel(sequelize: Sequelize): typeof User {
       fullName: { type: DataTypes.STRING, allowNull: false },
       email: { type: DataTypes.STRING, allowNull: false, unique: true },
       password: { type: DataTypes.STRING, allowNull: false },
-      role: { type: DataTypes.ENUM("admin", "user", "manager"), defaultValue: "user" },
+      role: { type: DataTypes.ENUM("admin", "user", "manager", "auditor"), defaultValue: "user" },
       permissions: {
         type: DataTypes.TEXT,
         get() {

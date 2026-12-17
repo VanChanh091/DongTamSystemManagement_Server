@@ -67,7 +67,8 @@ export const reportEffectiveUserId = (
   const role = currentUser.role?.toLowerCase();
 
   const dept = (currentUser.department ?? "").toLowerCase();
-  const isSaleManager = role === "admin" || (role === "manager" && dept === "sale");
+  const isSaleManager =
+    role === "admin" || role === "auditor" || (role === "manager" && dept === "sale");
   const isSales = currentUser.permissions?.includes("sale") ?? false;
 
   if (isSaleManager) {

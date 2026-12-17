@@ -9,6 +9,7 @@ import path from "path";
 
 import { connectDB, sequelize } from "./assets/configs/connect/database.connect";
 import authenticate from "./middlewares/authMiddleware";
+import { blockReadOnlyRole } from "./middlewares/permissionMiddleware";
 
 //routes
 import {
@@ -88,6 +89,7 @@ app.use("/auth", authRoutes);
 
 //sau khi đi qua authenticate thì mới vào được các route dưới đây
 app.use(authenticate);
+app.use(blockReadOnlyRole);
 app.use("/api/admin", adminRoutes);
 app.use("/api/synthetic", syntheticRoutes);
 app.use("/api/customer", customerRoutes);

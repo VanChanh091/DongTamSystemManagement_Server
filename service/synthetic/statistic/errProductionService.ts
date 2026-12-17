@@ -50,7 +50,9 @@ export const statisticErrProductionService = {
       const role = currentUser?.role?.toLowerCase();
       const dept = (currentUser?.department ?? "").toLowerCase();
       const isProductionOrQcManager =
-        role === "admin" || (role === "manager" && ["production", "qc"].includes(dept));
+        role === "admin" ||
+        role === "auditor" ||
+        (role === "manager" && ["production", "qc"].includes(dept));
 
       // lấy thông tin nhân viên cần lọc
       let targetEmployeeName: string | null = null;
@@ -237,7 +239,9 @@ export const statisticErrProductionService = {
     const role = currentUser?.role?.toLowerCase();
     const dept = (currentUser?.department ?? "").toLowerCase();
     const isProductionOrQcManager =
-      role === "admin" || (role === "manager" && ["production", "qc"].includes(dept));
+      role === "admin" ||
+      role === "auditor" ||
+      (role === "manager" && ["production", "qc"].includes(dept));
     const effectiveEmployeeId = isProductionOrQcManager ? employeeId : undefined;
 
     // 1. Phân định cache key theo điều kiện filter

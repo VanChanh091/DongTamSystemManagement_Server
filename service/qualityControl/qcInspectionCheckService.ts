@@ -344,7 +344,8 @@ export const qcInspectionService = {
         });
       }
 
-      const isAdminOrManager = role && ["admin", "manager"].includes(role.toLowerCase());
+      const isAdminOrManager =
+        role && ["admin", "auditor", "manager"].includes(role.toLowerCase());
       if (userId && !isAdminOrManager) {
         whereConditions.push({ userId });
       }

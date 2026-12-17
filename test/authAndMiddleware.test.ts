@@ -14,6 +14,7 @@ import {
   authorizeRole,
   authorizeAccess,
   authorizeAnyPermission,
+  blockReadOnlyRole,
 } from "../middlewares/permissionMiddleware";
 import { getEffectiveScope } from "../utils/helper/authScopeHelper";
 import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
@@ -347,5 +348,59 @@ describe("jwtHelper, authMiddleware, permissionMiddleware & authScopeHelper", ()
         crossPermissions: ["view_sale"],
       }),
     ).toEqual({ scope: "CROSS_VIEW", isReadOnly: true });
+  });
+
+  it("blockReadOnlyRole & authorizeAccess cho role auditor (chỉ xem)", () => {
+    const next = jest.fn();
+
+    // GET bình thường -> được phép
+    blockReadOnlyRole(
+      { user: { role: "auditor" }, method: "GET", originalUrl: "/api/order/accept" } as any,
+      mockRes(),
+      next,
+    );
+    expect(next).toHaveBeenCalledTimes(1);
+
+    // POST / export -> bị chặn 403 READ_ONLY_ROLE
+    const resPost = mockRes();
+    blockReadOnlyRole(
+      { user: { role: "auditor" }, method: "POST", originalUrl: "/api/report/export-paper" } as any,
+      resPost,
+      next,
+    );
+    expect(resPost.status).toHaveBeenCalledWith(403);
+    expect(resPost.json).toHaveBeenCalledWith(
+      expect.objectContaining({ errorCode: "READ_ONLY_ROLE" }),
+    );
+
+    // GET side-effect (meilisearch / test-push / test-crash) -> bị chặn 403
+    const resMeili = mockRes();
+    blockReadOnlyRole(
+      {
+        user: { role: "auditor" },
+        method: "GET",
+        originalUrl: "/api/meilisearch/orders?isDeleteAll=true",
+      } as any,
+      resMeili,
+      next,
+    );
+    expect(resMeili.status).toHaveBeenCalledWith(403);
+
+    // authorizeAccess cho phép auditor trên GET kể cả route admin
+    authorizeAccess({})(
+      { user: { role: "auditor", department: "none", permissions: [] }, method: "GET" } as any,
+      mockRes(),
+      next,
+    );
+    expect(next).toHaveBeenCalledTimes(2);
+
+    // authorizeAccess chặn auditor trên PUT/DELETE
+    const resPut = mockRes();
+    authorizeAccess({})(
+      { user: { role: "auditor", department: "none", permissions: [] }, method: "PUT" } as any,
+      resPut,
+      next,
+    );
+    expect(resPut.status).toHaveBeenCalledWith(403);
   });
 });
