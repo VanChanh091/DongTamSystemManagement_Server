@@ -23,19 +23,51 @@ import { mappingOrderRow, orderColumns } from "../../utils/mapping/orderRowAndCo
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { order } = CacheKey.synthetic;
 
+const resolveEffectiveUserId = (
+  user: { userId: number; role: string; department?: string },
+  saleUserId?: number,
+): number | undefined => {
+  const dept = user.department?.toLowerCase();
+
+  // 1. Sale thường: luôn chỉ xem đơn của bản thân
+  if (user.role === "user" && dept === "sale") {
+    return user.userId;
+  }
+
+  // 2. Admin / Auditor / Sale Manager: được xem tất cả hoặc lọc theo saleUserId
+  const canFilterBySale =
+    user.role === "admin" ||
+    user.role === "auditor" ||
+    (user.role === "manager" && dept === "sale");
+
+  if (canFilterBySale) {
+    return saleUserId;
+  }
+
+  // 3. Kế toán, Nghiệp vụ và các phòng ban khác: luôn xem tất cả, không lọc theo user sale
+  return undefined;
+};
+
 export const syntheticOrderService = {
   getAllOrderByStatus: async ({
     page,
     pageSize,
     status,
     allOrders,
+    user,
+    saleUserId,
   }: {
     page: number;
     pageSize: number;
     status: string | string[];
     allOrders?: string;
+    user: { userId: number; role: string; department?: string };
+    saleUserId?: number;
   }) => {
     try {
+      const effectiveUserId = resolveEffectiveUserId(user, saleUserId);
+      const userCondition = effectiveUserId ? { userId: effectiveUserId } : {};
+
       const volatileStatuses = ["accept", "planning"];
       const isVolatile = Array.isArray(status)
         ? status.some((s) => volatileStatuses.includes(s))
@@ -47,10 +79,11 @@ export const syntheticOrderService = {
           pageSize,
           status,
           allOrders,
+          condition: userCondition,
         });
 
         return {
-          message: "Get all orders successfully",
+          message: `Get all orders from volatile status successfully`,
           data: rows,
           totalOrders: count,
           totalPages: Math.ceil(count / pageSize),
@@ -61,7 +94,7 @@ export const syntheticOrderService = {
       const statusString = Array.isArray(status) ? status.join(",") : status;
       const key = allOrders === "all" ? "all" : statusString;
 
-      const cacheKey = order.all(key, page);
+      const cacheKey = order.all(key, page, effectiveUserId);
 
       const { isChanged } = await CacheManager.check(
         [{ model: Order, as: "Order" }, { model: Inventory }],
@@ -76,7 +109,7 @@ export const syntheticOrderService = {
           if (devEnvironment) console.log("✅ Data PlanningPaper from Redis");
           return {
             ...JSON.parse(cachedData),
-            message: `get all orders with status: ${key} from cache successfully`,
+            message: `get all orders from cache with status: ${key} successfully`,
           };
         }
       }
@@ -86,10 +119,11 @@ export const syntheticOrderService = {
         pageSize,
         status,
         allOrders,
+        condition: userCondition,
       });
 
       const responseData = {
-        message: "Get all orders successfully",
+        message: `Get all orders with status: ${statusString} successfully`,
         data: rows,
         totalOrders: count,
         totalPages: Math.ceil(count / pageSize),
@@ -128,6 +162,8 @@ export const syntheticOrderService = {
     allOrders,
     startDate,
     endDate,
+    user,
+    saleUserId,
   }: {
     field: string;
     keyword: string;
@@ -137,6 +173,8 @@ export const syntheticOrderService = {
     allOrders?: string;
     startDate?: string;
     endDate?: string;
+    user: { userId: number; role: string; department?: string };
+    saleUserId?: number;
   }) => {
     try {
       const validFields = ["orderId", "customerName", "dayReceiveOrder", "fullName"];
@@ -144,6 +182,7 @@ export const syntheticOrderService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
+      const effectiveUserId = resolveEffectiveUserId(user, saleUserId);
       const index = meiliClient.index("orders");
 
       let statusFilter: string[];
@@ -156,6 +195,10 @@ export const syntheticOrderService = {
       // Phân quyền và Trạng thái
       const statusFormatted = statusFilter.map((s) => `"${s}"`).join(", ");
       let filters = [`status IN [${statusFormatted}]`];
+
+      if (effectiveUserId) {
+        filters.push(`userId = ${effectiveUserId}`);
+      }
 
       // Lọc theo ngày nếu có
       let searchKeyword = keyword;
@@ -199,7 +242,10 @@ export const syntheticOrderService = {
       const { rows } = await syntheticRepository.getAllOrderByStatus({
         status,
         allOrders,
-        condition: { orderId: { [Op.in]: orderIds } },
+        condition: {
+          orderId: { [Op.in]: orderIds },
+          ...(effectiveUserId ? { userId: effectiveUserId } : {}),
+        },
       });
 
       // Sắp xếp lại thứ tự của SQL theo đúng thứ tự của Meilisearch

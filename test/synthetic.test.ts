@@ -116,18 +116,90 @@ describe("syntheticOrderService & syntheticPlanningService", () => {
     jest.mocked(safeRedis.get).mockResolvedValue(null);
   });
 
-  it("getAllOrderByStatus bỏ qua cache với trạng thái biến động 'accept'/'planning'", async () => {
-    jest
-      .mocked(syntheticRepository.getAllOrderByStatus)
-      .mockResolvedValueOnce({ rows: [], count: 0 } as any);
-    await syntheticOrderService.getAllOrderByStatus({ page: 1, pageSize: 20, status: "accept" });
-    expect(CacheManager.check).not.toHaveBeenCalled();
+  it("getAllOrderByStatus bỏ qua cache với trạng thái biến động 'accept'/'planning', dùng cache cho 'all'/'completed' và phân quyền đúng theo role", async () => {
+    const saleManagerUser = { userId: 1, role: "manager", department: "Sale" };
+    const accountantUser = { userId: 5, role: "user", department: "Accountant" };
+    const saleUser = { userId: 10, role: "user", department: "Sale" };
 
     jest
       .mocked(syntheticRepository.getAllOrderByStatus)
       .mockResolvedValueOnce({ rows: [], count: 0 } as any);
-    await syntheticOrderService.getAllOrderByStatus({ page: 1, pageSize: 20, status: "completed" });
+    await syntheticOrderService.getAllOrderByStatus({
+      page: 1,
+      pageSize: 20,
+      status: "accept",
+      user: saleManagerUser,
+    });
+    expect(CacheManager.check).not.toHaveBeenCalled();
+    expect(syntheticRepository.getAllOrderByStatus).toHaveBeenLastCalledWith(
+      expect.objectContaining({ condition: {} }),
+    );
+
+    // allOrders = "all" dùng cache với key theo saleUserId cho Sale Manager
+    jest
+      .mocked(syntheticRepository.getAllOrderByStatus)
+      .mockResolvedValueOnce({ rows: [], count: 0 } as any);
+    await syntheticOrderService.getAllOrderByStatus({
+      page: 1,
+      pageSize: 20,
+      status: [],
+      allOrders: "all",
+      user: saleManagerUser,
+      saleUserId: 10,
+    });
     expect(CacheManager.check).toHaveBeenCalled();
+    expect(syntheticRepository.getAllOrderByStatus).toHaveBeenLastCalledWith(
+      expect.objectContaining({ condition: { userId: 10 } }),
+    );
+    expect(safeRedis.set).toHaveBeenLastCalledWith(
+      "syntheticOrder:all:userId:10:page:1",
+      expect.any(String),
+      "EX",
+      1800,
+    );
+
+    // Sale thường luôn bị ép về userId của chính mình dù truyền saleUserId khác
+    jest
+      .mocked(syntheticRepository.getAllOrderByStatus)
+      .mockResolvedValueOnce({ rows: [], count: 0 } as any);
+    await syntheticOrderService.getAllOrderByStatus({
+      page: 1,
+      pageSize: 20,
+      status: "completed",
+      user: saleUser,
+      saleUserId: 999,
+    });
+    expect(CacheManager.check).toHaveBeenCalled();
+    expect(syntheticRepository.getAllOrderByStatus).toHaveBeenLastCalledWith(
+      expect.objectContaining({ condition: { userId: 10 } }),
+    );
+    expect(safeRedis.set).toHaveBeenLastCalledWith(
+      "syntheticOrder:completed:userId:10:page:1",
+      expect.any(String),
+      "EX",
+      1800,
+    );
+
+    // Kế toán (role = user, department = Accountant): xem tất cả và bỏ qua saleUserId
+    jest
+      .mocked(syntheticRepository.getAllOrderByStatus)
+      .mockResolvedValueOnce({ rows: [], count: 0 } as any);
+    await syntheticOrderService.getAllOrderByStatus({
+      page: 1,
+      pageSize: 20,
+      status: "completed",
+      user: accountantUser,
+      saleUserId: 10,
+    });
+    expect(syntheticRepository.getAllOrderByStatus).toHaveBeenLastCalledWith(
+      expect.objectContaining({ condition: {} }),
+    );
+    expect(safeRedis.set).toHaveBeenLastCalledWith(
+      "syntheticOrder:completed:userId:all:page:1",
+      expect.any(String),
+      "EX",
+      1800,
+    );
   });
 
   it("completeOrder kiểm tra 404, chưa xếp kế hoạch (400), qtyProduced = 0 (400), miễn trừ Phí Khác & reset tồn âm", async () => {

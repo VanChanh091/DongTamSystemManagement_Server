@@ -120,7 +120,8 @@ export const CacheKey = {
       lastUpdated: "synthetic:planning:lastUpdated", //planning paper
     },
     order: {
-      all: (status: string, page: number) => `syntheticOrder:${status}:${page}`,
+      all: (status: string, page: number, userId?: number) =>
+        `syntheticOrder:${status}:userId:${userId ?? "all"}:page:${page}`,
       lastUpdated: "synthetic:order:lastUpdated",
     },
     reports: {

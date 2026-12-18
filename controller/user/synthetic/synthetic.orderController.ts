@@ -3,20 +3,39 @@ import { NextFunction, Request, Response } from "express";
 import { syntheticOrderService } from "../../../service/synthetic/synthetic.orderService";
 
 export const getAllSyntheticOrders = async (req: Request, res: Response, next: NextFunction) => {
-  const { page, pageSize, status, allOrders, orderId, field, keyword, startDate, endDate } =
-    req.query as {
-      page?: string;
-      pageSize?: string;
-      allOrders?: string;
-      orderId?: string;
-      status: string | string[];
-      field?: string;
-      keyword?: string;
-      startDate?: string;
-      endDate?: string;
-    };
+  const {
+    page,
+    pageSize,
+    status,
+    allOrders,
+    orderId,
+    field,
+    keyword,
+    startDate,
+    endDate,
+    saleUserId,
+  } = req.query as {
+    page?: string;
+    pageSize?: string;
+    allOrders?: string;
+    orderId?: string;
+    status: string | string[];
+    field?: string;
+    keyword?: string;
+    startDate?: string;
+    endDate?: string;
+    saleUserId?: string;
+  };
 
   try {
+    let parsedSaleUserId: number | undefined;
+    if (saleUserId !== undefined && saleUserId !== "") {
+      parsedSaleUserId = Number(saleUserId);
+      if (Number.isNaN(parsedSaleUserId)) {
+        throw AppError.BadRequest("saleUserId không hợp lệ", "INVALID_SALE_USER_ID");
+      }
+    }
+
     // Xử lý trường hợp status truyền vào là chuỗi phẩy "pending,accepted"
     // hoặc là mảng có sẵn từ query của Express
     let response;
@@ -41,6 +60,8 @@ export const getAllSyntheticOrders = async (req: Request, res: Response, next: N
         allOrders,
         startDate,
         endDate,
+        user: req.user,
+        saleUserId: parsedSaleUserId,
       });
     } else {
       response = await syntheticOrderService.getAllOrderByStatus({
@@ -48,6 +69,8 @@ export const getAllSyntheticOrders = async (req: Request, res: Response, next: N
         pageSize: Number(pageSize),
         status: statusArray,
         allOrders,
+        user: req.user,
+        saleUserId: parsedSaleUserId,
       });
     }
 
