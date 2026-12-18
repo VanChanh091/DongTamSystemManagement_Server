@@ -17,6 +17,7 @@ import { CustomerPayment } from "../models/customer/customerPayment";
 import { runInTransaction } from "../utils/helper/transactionHelper";
 import { customerRepository } from "../repository/customerRepository";
 import { exportExcelStreamResponse } from "../utils/helper/export/excelExporter";
+import { exportCustomerInfoPDF } from "../utils/helper/export/exportPDF";
 import { meiliClient } from "../assets/configs/connect/meilisearch.connect";
 import { meiliTransformer } from "../assets/configs/meilisearch/meiliTransformer";
 import { customerColumns, mappingCustomerRow } from "../utils/mapping/customerRowAndColumn";
@@ -454,10 +455,32 @@ export const customerService = {
       throw AppError.ServerError(error);
     }
   },
+
+  exportFilePDFCustomer: async (res: Response, customerId: string) => {
+    try {
+      await exportCustomerInfoPDF(res, customerId);
+    } catch (error) {
+      console.error("❌ Export Customer PDF error:", error);
+      if (error instanceof AppError) throw error;
+      throw AppError.ServerError(error);
+    }
+  },
 };
 
 const normalizeCustomerExtraFields = (data: Record<string, any>) => {
-  const result: { legalRepresentative?: string | null; invoiceRate?: number | null } = {};
+  const result: {
+    legalRepresentative?: string | null;
+    invoiceRate?: number | null;
+    email?: string | null;
+  } = {};
+
+  if (data.email !== undefined) {
+    const trimmed = String(data.email ?? "").trim();
+    if (trimmed !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      throw AppError.BadRequest("Email không hợp lệ", "INVALID_EMAIL");
+    }
+    result.email = trimmed !== "" ? trimmed : null;
+  }
 
   if (data.legalRepresentative !== undefined) {
     const trimmed = String(data.legalRepresentative ?? "").trim();

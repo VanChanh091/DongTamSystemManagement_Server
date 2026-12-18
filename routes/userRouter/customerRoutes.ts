@@ -4,6 +4,7 @@ import {
   createCustomer,
   deleteCustomer,
   exportExcelCustomer,
+  exportFilePDFCustomer,
   getCustomers,
   getUserSales,
   updateCustomer,
@@ -22,5 +23,6 @@ router.put("/", authenticate, authorizeSaleAccess(), updateCustomer);
 router.delete("/", authenticate, authorizeSaleAccess(), deleteCustomer);
 
 router.post("/export", authenticate, authorizeSaleAccess(), exportExcelCustomer);
+router.post("/export-pdf", authenticate, authorizeSaleAccess(), exportFilePDFCustomer);
 
 export default router;

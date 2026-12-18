@@ -17,6 +17,7 @@ interface CustomerAttributes {
   distance?: number | null;
   mst?: string | null;
   phone?: string | null;
+  email?: string | null;
   contactPerson?: string | null;
   rateCustomer?: string | null;
   legalRepresentative?: string | null;
@@ -35,6 +36,7 @@ export type CustomerCreationAttributes = Optional<
   | "distance"
   | "mst"
   | "phone"
+  | "email"
   | "contactPerson"
   | "rateCustomer"
   | "legalRepresentative"
@@ -56,6 +58,7 @@ export class Customer
   declare distance?: number | null;
   declare mst?: string | null;
   declare phone?: string | null;
+  declare email?: string | null;
   declare contactPerson?: string | null;
   declare rateCustomer?: string | null;
   declare legalRepresentative?: string | null;
@@ -90,6 +93,11 @@ export function initCustomerModel(sequelize: Sequelize): typeof Customer {
       distance: { type: DataTypes.DOUBLE },
       mst: { type: DataTypes.STRING },
       phone: { type: DataTypes.STRING },
+      email: {
+        type: DataTypes.STRING,
+        allowNull: true,
+        comment: "Email liên hệ khách hàng",
+      },
       contactPerson: { type: DataTypes.STRING },
       rateCustomer: { type: DataTypes.STRING },
       legalRepresentative: {

@@ -1,6 +1,7 @@
 import { Order } from "../../../models/order/order";
 import { NextFunction, Request, Response } from "express";
 import { customerService } from "../../../service/customerService";
+import { AppError } from "../../../utils/appError";
 
 export const getCustomers = async (req: Request, res: Response, next: NextFunction) => {
   const {
@@ -112,6 +113,20 @@ export const exportExcelCustomer = async (req: Request, res: Response, next: Nex
 
   try {
     await customerService.exportExcelCustomer(res, { fromDate, toDate, all });
+  } catch (error) {
+    next(error);
+  }
+};
+
+//export pdf
+export const exportFilePDFCustomer = async (req: Request, res: Response, next: NextFunction) => {
+  const { customerId } = req.body as { customerId?: string };
+
+  try {
+    if (!customerId || !customerId.trim()) {
+      throw AppError.BadRequest("Thiếu mã khách hàng (customerId)", "MISSING_CUSTOMER_ID");
+    }
+    await customerService.exportFilePDFCustomer(res, customerId.trim());
   } catch (error) {
     next(error);
   }

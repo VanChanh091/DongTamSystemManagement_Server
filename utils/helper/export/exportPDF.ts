@@ -4,6 +4,7 @@ import PDFDocument from "pdfkit";
 import { Response } from "express";
 import { AppError } from "../../appError";
 import { warehouseRepository } from "../../../repository/warehouse/warehouseRepository";
+import { customerRepository } from "../../../repository/customerRepository";
 import { dayjsUtc, VN_TZ } from "../../../assets/configs/dayjs/dayjs.config";
 
 let LOGO_BUFFER: Buffer;
@@ -12,9 +13,15 @@ let FONT_BOLD_BUFFER: Buffer;
 let FONT_ITALIC_BUFFER: Buffer;
 let FONT_BOLD_ITALIC_BUFFER: Buffer;
 
-const header_1 = 13;
-const header_2 = 10;
-const normal = 9;
+const PDF_FONT_SIZE = {
+  title: 13.5, // Tiêu đề Phiếu thông tin KH
+  header1: 13, // Tiêu đề Phiếu xuất kho
+  header2: 10, // Header bảng PXK / Chữ ký
+  tableBody: 9.5, // Bảng thông tin KH
+  normal: 9, // Nội dung thường / Dòng cam kết
+  meta: 8.5, // Mã số, ngày hiệu lực, lần ban hành
+  caption: 7.5, // ISO 9001:2015
+} as const;
 
 const page = { size: "A4", layout: "portrait" as const, margin: 20 };
 
@@ -93,7 +100,7 @@ function buildWarehouseSalePDF({
   doc.image(LOGO_BUFFER, marginX, logoY, { width: 60 });
   doc
     .font("MainRegular")
-    .fontSize(normal)
+    .fontSize(PDF_FONT_SIZE.normal)
     .text(
       "CHI NHÁNH CÔNG TY CỔ PHẦN BAO BÌ GIẤY ĐỒNG TÂM\n" +
         "Ấp Rừng Sến, Xã Đức Lập, Tỉnh Tây Ninh, Việt Nam",
@@ -108,14 +115,17 @@ function buildWarehouseSalePDF({
 
   // console.log(`dateFormat: ${formatDate(outbound.dateOutbound)}`);
 
-  doc.font("MainBold").fontSize(header_1).text("PHIẾU XUẤT KHO BÁN HÀNG", { align: "center" });
+  doc
+    .font("MainBold")
+    .fontSize(PDF_FONT_SIZE.header1)
+    .text("PHIẾU XUẤT KHO BÁN HÀNG", { align: "center" });
   doc
     .font("MainBoldItalic")
-    .fontSize(normal)
+    .fontSize(PDF_FONT_SIZE.normal)
     .text(`Ngày ${formatDate(outbound.dateOutbound)}`, { align: "center" });
   doc
     .font("MainBold")
-    .fontSize(normal)
+    .fontSize(PDF_FONT_SIZE.normal)
     .text(`Số: ${outbound.outboundSlipCode}`, { align: "center" });
 
   doc.moveDown(0.6);
@@ -144,7 +154,7 @@ function buildWarehouseSalePDF({
 
   const infoY = doc.y + 10;
 
-  doc.font("MainRegular").fontSize(normal).lineGap(5);
+  doc.font("MainRegular").fontSize(PDF_FONT_SIZE.normal).lineGap(5);
 
   doc.text(`Người mua: ${customer.customerName}`, marginX, infoY, { width: 250 });
   doc.text(
@@ -184,16 +194,16 @@ function buildWarehouseSalePDF({
   const leftX = 40;
   const rightX = doc.page.width - 45;
 
-  doc.font("MainRegular").fontSize(normal);
+  doc.font("MainRegular").fontSize(PDF_FONT_SIZE.normal);
   if (hasMoney) {
-    doc.text("Số tiền viết bằng chữ:", leftX, doc.y).fontSize(normal);
+    doc.text("Số tiền viết bằng chữ:", leftX, doc.y).fontSize(PDF_FONT_SIZE.normal);
   } else {
     doc.moveDown(0.5);
   }
 
   doc
     .font("MainBoldItalic")
-    .fontSize(normal)
+    .fontSize(PDF_FONT_SIZE.normal)
     .text(amountInWords, leftX + 120, doc.y - 21, {
       width: rightX - leftX - 140,
     });
@@ -227,7 +237,9 @@ function drawTableRow({
   bold?: boolean;
   colIds?: string[];
 }): number {
-  doc.font(bold ? "MainBold" : "MainRegular").fontSize(bold ? header_2 : normal);
+  doc
+    .font(bold ? "MainBold" : "MainRegular")
+    .fontSize(bold ? PDF_FONT_SIZE.header2 : PDF_FONT_SIZE.normal);
 
   const CELL_PADDING_X = 4; // Khoảng cách đệm trái phải
   const CELL_PADDING_Y = 10; // Khoảng cách đệm trên dưới
@@ -318,7 +330,7 @@ function drawSummaryRow({
   const rowH = 24;
   const paddingX = 6;
 
-  doc.font("MainRegular").fontSize(normal);
+  doc.font("MainRegular").fontSize(PDF_FONT_SIZE.normal);
 
   // label
   doc.text(label, tableLeft + paddingX, y + 6, {
@@ -425,7 +437,7 @@ function drawItemTable(doc: PDFKit.PDFDocument, outbound: any, hasMoney: boolean
   currentY += drawHeader(currentY);
 
   // --- VẼ BODY ---
-  doc.font("MainRegular").fontSize(normal);
+  doc.font("MainRegular").fontSize(PDF_FONT_SIZE.normal);
 
   items.forEach((item: any, index: number) => {
     const order = item.Order;
@@ -460,7 +472,7 @@ function drawItemTable(doc: PDFKit.PDFDocument, outbound: any, hasMoney: boolean
     if (currentY + rowH > pageBottom) {
       doc.addPage(page);
       currentY = 20;
-      doc.font("MainRegular").fontSize(normal);
+      doc.font("MainRegular").fontSize(PDF_FONT_SIZE.normal);
       doc.moveTo(tableLeft, currentY).lineTo(tableRight, currentY).lineWidth(0.5).stroke();
     }
 
@@ -493,7 +505,7 @@ function drawItemTable(doc: PDFKit.PDFDocument, outbound: any, hasMoney: boolean
   if (currentY + summaryHeight > pageBottom) {
     doc.addPage(page);
     currentY = 20;
-    doc.font("MainRegular").fontSize(normal);
+    doc.font("MainRegular").fontSize(PDF_FONT_SIZE.normal);
     doc.moveTo(tableLeft, currentY).lineTo(tableRight, currentY).lineWidth(0.5).stroke();
   }
 
@@ -519,7 +531,7 @@ function drawItemTable(doc: PDFKit.PDFDocument, outbound: any, hasMoney: boolean
   const col2 = leftBlockWidth * 0.1;
   const col3 = leftBlockWidth * 0.3;
 
-  doc.font("MainRegular").fontSize(9);
+  doc.font("MainRegular").fontSize(PDF_FONT_SIZE.normal);
   doc.text("Thuế suất GTGT:", tableLeft + paddingX, currentY + 6, {
     width: col1 - paddingX,
     align: "left",
@@ -672,10 +684,13 @@ function drawSignArea(doc: PDFKit.PDFDocument) {
   ];
 
   // ===== NGÀY THÁNG =====
-  doc.font("MainItalic").fontSize(normal).text("Ngày .... tháng .... năm ......", colX[4], startY, {
-    width: colWidth,
-    align: "center",
-  });
+  doc
+    .font("MainItalic")
+    .fontSize(PDF_FONT_SIZE.normal)
+    .text("Ngày .... tháng .... năm ......", colX[4], startY, {
+      width: colWidth,
+      align: "center",
+    });
 
   const titleY = startY + 25;
   const signNoteY = titleY + 18;
@@ -686,7 +701,7 @@ function drawSignArea(doc: PDFKit.PDFDocument) {
   };
 
   // ===== TIÊU ĐỀ =====
-  doc.font("MainBold").fontSize(header_2);
+  doc.font("MainBold").fontSize(PDF_FONT_SIZE.header2);
 
   doc.text("Người lập phiếu", colX[0], titleY, format);
   doc.text("Người nhận hàng", colX[1], titleY, format);
@@ -695,7 +710,7 @@ function drawSignArea(doc: PDFKit.PDFDocument) {
   doc.text("Tài xế", colX[4], titleY, format);
 
   // ===== GHI CHÚ KÝ =====
-  doc.font("MainItalic").fontSize(normal);
+  doc.font("MainItalic").fontSize(PDF_FONT_SIZE.normal);
 
   doc.text("(Ký, họ tên)", colX[0], signNoteY, format);
   doc.text("(Ký, họ tên)", colX[1], signNoteY, format);
@@ -714,4 +729,362 @@ export function formatDimension(value?: number): string {
 
   const num = Math.round(value * 10); // 62.5 -> 625
   return String(num).padStart(4, "0");
+}
+
+// ====================== CUSTOMER INFO PDF (BM.08.06) ===========================
+const PAYMENT_TYPE_LABEL: Record<string, string> = {
+  daily: "Theo ngày",
+  weekly: "Theo tuần",
+  monthly: "Theo tháng",
+  custom_days: "Tùy chỉnh",
+};
+
+export async function exportCustomerInfoPDF(res: Response, customerId: string) {
+  const customer = await customerRepository.findCustomerByPk({
+    customerId,
+    options: { includePayment: true },
+  });
+
+  if (!customer) {
+    throw AppError.NotFound("Customer not found", "CUSTOMER_NOT_FOUND");
+  }
+
+  return buildCustomerInfoPDF({ res, customer });
+}
+
+function buildCustomerInfoPDF({ res, customer }: { res: Response; customer: any }) {
+  const safeId = String(customer.customerId || "KH").replace(/[^a-zA-Z0-9_-]/g, "");
+  const fileName = `phieu_thong_tin_khach_hang_${safeId}.pdf`;
+
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+
+  const customerPage = { size: "A4" as const, layout: "portrait" as const, margin: 30 };
+  const doc = new PDFDocument(customerPage);
+
+  doc.registerFont("MainRegular", FONT_REGULAR_BUFFER);
+  doc.registerFont("MainBold", FONT_BOLD_BUFFER);
+  doc.registerFont("MainItalic", FONT_ITALIC_BUFFER);
+  doc.registerFont("MainBoldItalic", FONT_BOLD_ITALIC_BUFFER);
+
+  doc.font("MainRegular");
+  doc.pipe(res);
+
+  const marginX = 30;
+  const pageWidth = doc.page.width;
+  const availableWidth = pageWidth - marginX * 2;
+  let currentY = 30;
+
+  /* ===== HEADER BOX ===== */
+  const headerH = 66;
+  const logoColW = availableWidth * 0.17;
+  const titleColW = availableWidth * 0.56;
+  const metaColW = availableWidth - logoColW - titleColW;
+  const metaLabelW = metaColW * 0.52;
+  const metaValW = metaColW - metaLabelW;
+
+  const col1X = marginX;
+  const col2X = col1X + logoColW;
+  const col3X = col2X + titleColW;
+  const metaValX = col3X + metaLabelW;
+
+  // Khung ngoài header
+  doc.rect(marginX, currentY, availableWidth, headerH).lineWidth(0.8).stroke();
+  // Đường dọc chia 3 cột
+  doc
+    .moveTo(col2X, currentY)
+    .lineTo(col2X, currentY + headerH)
+    .lineWidth(0.8)
+    .stroke();
+  doc
+    .moveTo(col3X, currentY)
+    .lineTo(col3X, currentY + headerH)
+    .lineWidth(0.8)
+    .stroke();
+  doc
+    .moveTo(metaValX, currentY)
+    .lineTo(metaValX, currentY + headerH)
+    .lineWidth(0.8)
+    .stroke();
+
+  // Logo + ISO 9001:2015
+  if (LOGO_BUFFER) {
+    const imgW = 70;
+    const logoAreaH = headerH - 10; // Chừa phần dưới cho dòng ISO 9001:2015
+    const imgX = col1X + (logoColW - imgW) / 2;
+    const imgY = currentY + (logoAreaH - imgW) / 2;
+
+    doc.save();
+    doc.rect(col1X + 1, currentY + 1, logoColW - 2, headerH - 2).clip();
+    doc.image(LOGO_BUFFER, imgX, imgY, { width: imgW });
+    doc.restore();
+  }
+
+  doc
+    .font("MainRegular")
+    .fontSize(PDF_FONT_SIZE.caption)
+    .text("ISO 9001:2015", col1X, currentY + headerH - 13, {
+      width: logoColW,
+      align: "center",
+    });
+
+  // Tiêu đề chính
+  doc
+    .font("MainBold")
+    .fontSize(PDF_FONT_SIZE.title)
+    .text("PHIẾU THÔNG TIN KHÁCH HÀNG\nLẦN ĐẦU", col2X + 6, currentY + 15, {
+      width: titleColW - 12,
+      align: "center",
+      lineGap: 3,
+    });
+
+  // 3 dòng thông tin biểu mẫu bên phải
+  const metaRows: [string, string][] = [
+    ["Mã số", "BM.08.06"],
+    ["Ngày hiệu lực", "11/05/2025"],
+    ["Lần ban hành", "02"],
+  ];
+  const metaRowH = headerH / 3;
+  metaRows.forEach(([label, val], idx) => {
+    const rowY = currentY + idx * metaRowH;
+    if (idx > 0) {
+      doc
+        .moveTo(col3X, rowY)
+        .lineTo(marginX + availableWidth, rowY)
+        .lineWidth(0.8)
+        .stroke();
+    }
+    doc
+      .font("MainRegular")
+      .fontSize(PDF_FONT_SIZE.meta)
+      .text(label, col3X + 4, rowY + 6, { width: metaLabelW - 8, align: "center" });
+    doc
+      .font("MainRegular")
+      .fontSize(PDF_FONT_SIZE.meta)
+      .text(val, metaValX + 4, rowY + 6, { width: metaValW - 8, align: "center" });
+  });
+
+  currentY += headerH + 22;
+
+  /* ===== CÁC TRƯỜNG KHAI BÁO ===== */
+  const paymentTypeRaw = customer.payment?.paymentType;
+  const paymentTypeLabel = paymentTypeRaw
+    ? (PAYMENT_TYPE_LABEL[paymentTypeRaw] ?? paymentTypeRaw)
+    : "";
+
+  const invoiceRateText =
+    customer.invoiceRate !== null && customer.invoiceRate !== undefined
+      ? `${customer.invoiceRate}%`
+      : "";
+
+  const rows: { stt: string; label: string; value: string; status: string }[] = [
+    {
+      stt: "1",
+      label: "Tên Khách Hàng",
+      value: customer.customerName || "",
+      status: "Bắt buộc",
+    },
+    {
+      stt: "2",
+      label: "Tên Công Ty/Cơ Sở",
+      value: customer.companyName || "",
+      status: "Bắt buộc",
+    },
+    {
+      stt: "3",
+      label: "Địa chỉ đăng ký GPKD/Địa chỉ nhà",
+      value: customer.companyAddress || "",
+      status: "Bắt buộc",
+    },
+    {
+      stt: "4",
+      label: "Mã số thuế",
+      value: customer.mst || "",
+      status: "Bắt buộc",
+    },
+    {
+      stt: "5",
+      label: "Người đại diện pháp luật",
+      value: customer.legalRepresentative || "",
+      status: "Bắt buộc",
+    },
+    {
+      stt: "6",
+      label: "Địa chỉ xưởng ( giao hàng )",
+      value: customer.shippingAddress || "",
+      status: "Bắt buộc",
+    },
+    {
+      stt: "7",
+      label: "Người liên hệ",
+      value: customer.contactPerson || customer.customerName || "",
+      status: "Bắt buộc",
+    },
+    {
+      stt: "8",
+      label: "Số điện thoại liên hệ",
+      value: customer.phone || "",
+      status: "Bắt buộc",
+    },
+    {
+      stt: "9",
+      label: "Email",
+      value: customer.email || "",
+      status: "Bắt buộc",
+    },
+    {
+      stt: "10",
+      label: "Hình thức thanh toán",
+      value: paymentTypeLabel,
+      status: "Bắt buộc",
+    },
+    {
+      stt: "11",
+      label: "Tỷ lệ xuất HD",
+      value: invoiceRateText,
+      status: "Bắt buộc",
+    },
+    {
+      stt: "12",
+      label: "Đăng ký mã khách hàng",
+      value: customer.customerId || "",
+      status: "Bắt buộc",
+    },
+    {
+      stt: "13",
+      label: "Nguồn khách hàng",
+      value: customer.customerSource || "",
+      status: "Bắt buộc",
+    },
+  ];
+
+  const colW = [
+    availableWidth * 0.075, // STT
+    availableWidth * 0.275, // TRƯỜNG CẦN KHAI BÁO
+    availableWidth * 0.51, // NỘI DUNG KHAI BÁO
+    availableWidth * 0.14, // TÌNH TRẠNG
+  ];
+  const colX = [
+    marginX,
+    marginX + colW[0],
+    marginX + colW[0] + colW[1],
+    marginX + colW[0] + colW[1] + colW[2],
+  ];
+  const tableLeft = marginX;
+  const tableRight = marginX + availableWidth;
+  const tableStartY = currentY;
+
+  // Header bảng
+  const tblHeaderH = 30;
+  doc.moveTo(tableLeft, currentY).lineTo(tableRight, currentY).lineWidth(1.2).stroke();
+
+  const headers = ["STT", "TRƯỜNG CẦN KHAI BÁO", "NỘI DUNG KHAI BÁO", "TÌNH TRẠNG"];
+  doc.font("MainBold").fontSize(PDF_FONT_SIZE.normal);
+  headers.forEach((hText, i) => {
+    const h = doc.heightOfString(hText, { width: colW[i] - 8 });
+    doc.text(hText, colX[i] + 4, currentY + (tblHeaderH - h) / 2, {
+      width: colW[i] - 8,
+      align: "center",
+    });
+  });
+
+  currentY += tblHeaderH;
+  doc.moveTo(tableLeft, currentY).lineTo(tableRight, currentY).lineWidth(1.2).stroke();
+
+  // Body bảng
+  const PAD_X = 6;
+  const PAD_Y = 10;
+  const MIN_ROW_H = 27;
+
+  rows.forEach((r) => {
+    doc.font("MainBoldItalic").fontSize(PDF_FONT_SIZE.tableBody);
+    const labelH = doc.heightOfString(r.label, { width: colW[1] - PAD_X * 2, lineGap: 2 });
+
+    doc.font("MainRegular").fontSize(PDF_FONT_SIZE.tableBody);
+    const valueH = doc.heightOfString(r.value, { width: colW[2] - PAD_X * 2, lineGap: 2 });
+    const statusH = doc.heightOfString(r.status, { width: colW[3] - PAD_X * 2, lineGap: 2 });
+
+    doc.font("MainBold").fontSize(PDF_FONT_SIZE.tableBody);
+    const sttH = doc.heightOfString(r.stt, { width: colW[0] - PAD_X * 2 });
+
+    const rowH = Math.max(MIN_ROW_H, Math.max(labelH, valueH, statusH, sttH) + PAD_Y);
+
+    // STT
+    doc
+      .font("MainBold")
+      .fontSize(PDF_FONT_SIZE.tableBody)
+      .text(r.stt, colX[0] + PAD_X, currentY + (rowH - sttH) / 2, {
+        width: colW[0] - PAD_X * 2,
+        align: "center",
+      });
+
+    // Trường cần khai báo
+    doc
+      .font("MainBoldItalic")
+      .fontSize(PDF_FONT_SIZE.tableBody)
+      .text(r.label, colX[1] + PAD_X, currentY + (rowH - labelH) / 2, {
+        width: colW[1] - PAD_X * 2,
+        align: "left",
+        lineGap: 2,
+      });
+
+    // Nội dung khai báo
+    doc
+      .font("MainRegular")
+      .fontSize(PDF_FONT_SIZE.tableBody)
+      .text(r.value, colX[2] + PAD_X, currentY + (rowH - valueH) / 2, {
+        width: colW[2] - PAD_X * 2,
+        align: "left",
+        lineGap: 2,
+      });
+
+    // Tình trạng
+    doc
+      .font("MainRegular")
+      .fontSize(PDF_FONT_SIZE.tableBody)
+      .text(r.status, colX[3] + PAD_X, currentY + (rowH - statusH) / 2, {
+        width: colW[3] - PAD_X * 2,
+        align: "center",
+      });
+
+    currentY += rowH;
+    doc.moveTo(tableLeft, currentY).lineTo(tableRight, currentY).lineWidth(0.7).stroke();
+  });
+
+  // Viền đáy đậm & các đường kẻ dọc của bảng
+  doc.moveTo(tableLeft, currentY).lineTo(tableRight, currentY).lineWidth(1.2).stroke();
+  [tableLeft, colX[1], colX[2], colX[3], tableRight].forEach((x, idx) => {
+    const isOuter = idx === 0 || idx === 4;
+    doc
+      .moveTo(x, tableStartY)
+      .lineTo(x, currentY)
+      .lineWidth(isOuter ? 1.2 : 0.7)
+      .stroke();
+  });
+
+  /* ===== DÒNG CAM KẾT ===== */
+  currentY += 14;
+  doc
+    .font("MainBold")
+    .fontSize(PDF_FONT_SIZE.normal)
+    .text(
+      "Người khai báo cam kết các nội dung khai báo trên là đúng. Và chịu trách nhiệm với nội dung trên phiếu này.",
+      marginX,
+      currentY,
+      { width: availableWidth, align: "center" },
+    );
+
+  /* ===== KHU VỰC CHỮ KÝ ===== */
+  currentY += 46;
+  const signColW = availableWidth / 3;
+
+  doc.font("MainBold").fontSize(PDF_FONT_SIZE.header2);
+  doc.text("Giám đốc", marginX, currentY, { width: signColW, align: "center" });
+  doc.text("Trưởng BP", marginX + signColW, currentY, { width: signColW, align: "center" });
+  doc.text("Người khai báo", marginX + signColW * 2, currentY, {
+    width: signColW,
+    align: "center",
+  });
+
+  doc.end();
 }
