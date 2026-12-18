@@ -640,7 +640,7 @@ export const debtDeductionService = {
       );
 
       if (telegramMessage) {
-        sendTelegramAlertOtp(telegramMessage).catch((err) => {
+        sendTelegramAlertOtp(telegramMessage, "debt_deduction").catch((err) => {
           console.error("Lỗi gửi Telegram ngầm:", err);
         });
       }

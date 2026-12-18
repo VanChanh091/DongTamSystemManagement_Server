@@ -487,7 +487,7 @@ export const adminService = {
         otp,
       });
 
-      sendTelegramAlertOtp(message);
+      sendTelegramAlertOtp(message, "order_approval");
 
       return {
         message: "Đã gửi mã OTP xác nhận tới Telegram. Mã có hiệu lực trong 30 phút!",

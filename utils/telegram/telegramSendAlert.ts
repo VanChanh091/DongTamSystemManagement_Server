@@ -36,6 +36,25 @@ const TRANSIENT_NETWORK_CODES = new Set([
   "ECONNREFUSED",
 ]);
 
+const parseTopicId = (value: string | undefined): number | undefined => {
+  if (!value) return undefined;
+  const parsed = Number(value);
+  // Telegram Bot API không chấp nhận message_thread_id = 1 (topic General); bỏ trống để gửi vào General
+  if (!Number.isInteger(parsed) || parsed <= 1) return undefined;
+  return parsed;
+};
+
+const TELEGRAM_OTP_ORDER_TOPIC_ID = parseTopicId(process.env.TELEGRAM_OTP_ORDER_TOPIC_ID);
+const TELEGRAM_OTP_DEBT_TOPIC_ID = parseTopicId(process.env.TELEGRAM_OTP_DEBT_TOPIC_ID);
+
+export type OtpTelegramTopic = "order_approval" | "debt_deduction";
+
+const resolveOtpTopicId = (topic?: OtpTelegramTopic): number | undefined => {
+  if (topic === "order_approval") return TELEGRAM_OTP_ORDER_TOPIC_ID;
+  if (topic === "debt_deduction") return TELEGRAM_OTP_DEBT_TOPIC_ID;
+  return undefined;
+};
+
 const escapeHtml = (value: unknown): string =>
   String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -105,9 +124,7 @@ export const cleanStackTrace = (
   const rawFrames = firstIsFrame ? rawLines : rawLines.slice(1);
 
   const header =
-    fallbackHeader && (!rawHeader || rawHeader.trim() === "Error")
-      ? fallbackHeader
-      : rawHeader;
+    fallbackHeader && (!rawHeader || rawHeader.trim() === "Error") ? fallbackHeader : rawHeader;
 
   const appFrames = rawFrames.filter(
     (line) =>
@@ -123,9 +140,8 @@ export const cleanStackTrace = (
 };
 
 const extractErrorDetails = (err: any) => {
-  const root = err?.cause instanceof Error || (err?.cause && typeof err.cause === "object")
-    ? err.cause
-    : err;
+  const root =
+    err?.cause instanceof Error || (err?.cause && typeof err.cause === "object") ? err.cause : err;
 
   const name = root?.name || err?.name || "Error";
   const message = root?.message || err?.message || String(err);
@@ -181,7 +197,9 @@ export const buildServerErrorAlertMessage = (err: any, req: Request): string => 
   ];
 
   if (details.sqlMessage) {
-    errorBlock.push(`🗄️ <b>SQL Error:</b> <code>${escapeHtml(truncate(details.sqlMessage, 400))}</code>`);
+    errorBlock.push(
+      `🗄️ <b>SQL Error:</b> <code>${escapeHtml(truncate(details.sqlMessage, 400))}</code>`,
+    );
   }
   if (details.sql) {
     errorBlock.push(`🧾 <b>SQL:</b> <code>${escapeHtml(truncate(details.sql, 300))}</code>`);
@@ -287,23 +305,26 @@ const sendTelegramMessage = async ({
   chatId,
   message,
   label,
+  messageThreadId,
 }: {
   token: string;
   chatId: string;
   message: string;
   label: string;
+  messageThreadId?: number;
 }) => {
   const url = `https://api.telegram.org/bot${token}/sendMessage`;
+  const threadPayload = messageThreadId ? { message_thread_id: messageThreadId } : {};
 
   try {
     await postTelegramWithRetry(url, {
       chat_id: chatId,
       text: message,
       parse_mode: "HTML",
+      ...threadPayload,
     });
   } catch (error) {
-    const shouldFallbackPlainText =
-      axios.isAxiosError(error) && error.response?.status === 400;
+    const shouldFallbackPlainText = axios.isAxiosError(error) && error.response?.status === 400;
 
     if (!shouldFallbackPlainText) {
       console.error(`Lỗi khi gửi tin nhắn Telegram (${label}):`, formatTelegramError(error));
@@ -319,6 +340,7 @@ const sendTelegramMessage = async ({
       await postTelegramWithRetry(url, {
         chat_id: chatId,
         text: message.replace(/<[^>]+>/g, "").slice(0, MAX_TELEGRAM_LENGTH),
+        ...threadPayload,
       });
     } catch (fallbackError) {
       console.error(
@@ -343,8 +365,9 @@ export const sendTelegramAlertError = async (message: string) => {
   });
 };
 
-export const sendTelegramAlertOtp = async (message: string) => {
+export const sendTelegramAlertOtp = async (message: string, topic?: OtpTelegramTopic) => {
   const chatId = devEnvironment ? CHAT_ID : TELEGRAM_GROUP_CHAT_ID;
+  const messageThreadId = devEnvironment ? undefined : resolveOtpTopicId(topic);
 
   if (!TELEGRAM_OTP_TOKEN || !chatId) {
     console.error("Missing TELEGRAM_OTP_TOKEN or target chatId in .env");
@@ -356,5 +379,6 @@ export const sendTelegramAlertOtp = async (message: string) => {
     chatId,
     message,
     label: "otp",
+    messageThreadId,
   });
 };
