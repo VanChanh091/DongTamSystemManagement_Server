@@ -5,14 +5,15 @@ import { timeOverflowPlanning } from "../../models/planning/timeOverflowPlanning
 import { Order } from "../../models/order/order";
 import { Customer } from "../../models/customer/customer";
 import { Box } from "../../models/order/box";
+import { Product } from "../../models/product/product";
 
 export const planningBoxRepository = {
   getAllPlanningBox: async ({
-    whereCondition = {},
     machine,
+    whereCondition = {},
   }: {
-    whereCondition?: any;
     machine: string;
+    whereCondition?: any;
   }) => {
     return await PlanningBox.findAll({
       where: whereCondition,
@@ -77,7 +78,6 @@ export const planningBoxRepository = {
             "isFSC",
             "QC_box",
             "totalPrice",
-            "numberChild",
             "instructSpecial",
             "dateRequestShipping",
             "customerId",
@@ -86,14 +86,15 @@ export const planningBoxRepository = {
           ],
           include: [
             {
+              model: Box,
+              as: "box",
+              attributes: { exclude: ["createdAt", "updatedAt", "orderId", "dongGoi"] },
+            },
+            {
               model: Customer,
               attributes: ["customerName", "companyName"],
             },
-            {
-              model: Box,
-              as: "box",
-              attributes: { exclude: ["createdAt", "updatedAt"] },
-            },
+            { model: Product, attributes: ["productName", "maKhuon"] },
           ],
         },
       ],

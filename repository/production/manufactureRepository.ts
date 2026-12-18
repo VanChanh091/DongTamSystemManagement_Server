@@ -12,6 +12,7 @@ import { PlanningBoxTime } from "../../models/planning/planningBoxMachineTime";
 import { EmployeeCompanyInfo } from "../../models/employee/employeeCompanyInfo";
 import { timeOverflowPlanning } from "../../models/planning/timeOverflowPlanning";
 import { InventoryWipSheets } from "../../models/warehouse/inventory/inventory_wip_sheets";
+import { Product } from "../../models/product/product";
 
 export const manufactureRepo = {
   //====================================HELPER=======================================
@@ -249,8 +250,8 @@ export const manufactureRepo = {
             "orderId",
             "dayReceiveOrder",
             "flute",
+            "isFSC",
             "QC_box",
-            "numberChild",
             "instructSpecial",
             "dateRequestShipping",
             "quantityCustomer",
@@ -259,14 +260,15 @@ export const manufactureRepo = {
           ],
           include: [
             {
+              model: Box,
+              as: "box",
+              attributes: { exclude: ["createdAt", "updatedAt", "orderId", "dongGoi"] },
+            },
+            {
               model: Customer,
               attributes: ["customerName", "companyName"],
             },
-            {
-              model: Box,
-              as: "box",
-              attributes: { exclude: ["createdAt", "updatedAt", "orderId"] },
-            },
+            { model: Product, attributes: ["productName", "maKhuon"] },
           ],
         },
       ],

@@ -3,22 +3,22 @@ dotenv.config();
 
 import { Op } from "sequelize";
 import { Request } from "express";
-import { meiliService } from "../system/meiliService";
 import { AppError } from "../../utils/appError";
+import { meiliService } from "../system/meiliService";
 import { MEILI_INDEX } from "../../assets/labelFields";
-import { MachineBox } from "../../models/admin/machine/machineBox";
 import { CacheKey } from "../../utils/helper/cache/cacheKey";
 import { PlanningBox } from "../../models/planning/planningBox";
-import { safeRedis } from "../../assets/configs/connect/redis.connect";
+import { MachineBox } from "../../models/admin/machine/machineBox";
 import { calTimeRunningPlanningBox } from "./helper/timeRunningBox";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
+import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
+import { CrudHelper } from "../../repository/helper/crud.helper.repository";
 import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
 import { timeOverflowPlanning } from "../../models/planning/timeOverflowPlanning";
 import { meiliTransformer } from "../../assets/configs/meilisearch/meiliTransformer";
 import { planningBoxRepository } from "../../repository/planning/planningBoxRepository";
 import { PlanningBoxTime, statusBoxType } from "../../models/planning/planningBoxMachineTime";
-import { CrudHelper } from "../../repository/helper/crud.helper.repository";
 
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { box } = CacheKey.planning;
