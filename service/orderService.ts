@@ -6,6 +6,8 @@ import { Request } from "express";
 import { Box } from "../models/order/box";
 import { AppError } from "../utils/appError";
 import { Order } from "../models/order/order";
+import { PlanningPaper } from "../models/planning/planningPaper";
+import { InventoryTransfers } from "../models/warehouse/inventory/inventoryTransfers";
 import { meiliService } from "./system/meiliService";
 import { OrderImage } from "../models/order/orderImage";
 import { CacheKey } from "../utils/helper/cache/cacheKey";
@@ -21,6 +23,7 @@ import {
   calculateOrderMetrics,
   createDataTable,
   extractOrderGroupPrefix,
+  filterUnplannedAndPartialOrders,
   generateOrderId,
   getOrderByStatus,
   updateChildTable,
@@ -44,7 +47,11 @@ export const orderService = {
       const cacheKey = order.accept(keyRole, ownOnly); //orders:all:accept:page:1
 
       const { isChanged } = await CacheManager.check(
-        [{ model: Order, where: { status: ["accept"] } }],
+        [
+          { model: Order, where: { status: ["accept"] } },
+          { model: PlanningPaper },
+          { model: InventoryTransfers },
+        ],
         "orderAccept",
       );
 
@@ -66,10 +73,12 @@ export const orderService = {
         role,
         ownOnly,
       });
+      const filteredOrders = await filterUnplannedAndPartialOrders(result.data);
+      const finalResult = { data: filteredOrders };
 
-      await safeRedis.set(cacheKey, JSON.stringify(result), "EX", 3600);
+      await safeRedis.set(cacheKey, JSON.stringify(finalResult), "EX", 3600);
 
-      return { message: "Get all orders from DB with status: accept", ...result };
+      return { message: "Get all orders from DB with status: accept", ...finalResult };
     } catch (error) {
       console.error("Error get order acceptted:", error);
       if (error instanceof AppError) throw error;
@@ -153,10 +162,11 @@ export const orderService = {
         whereCondition: { orderId: { [Op.in]: orderIds } },
       });
       const fullOrders = await Order.findAll(query);
+      const filteredOrders = await filterUnplannedAndPartialOrders(fullOrders);
 
       // Sắp xếp lại thứ tự của SQL theo đúng thứ tự của Meilisearch
       const finalData = orderIds
-        .map((id) => fullOrders.find((order) => order.orderId === id))
+        .map((id) => filteredOrders.find((order) => order.orderId === id))
         .filter(Boolean);
 
       return {

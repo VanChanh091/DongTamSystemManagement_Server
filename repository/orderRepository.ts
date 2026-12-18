@@ -30,7 +30,7 @@ export const orderRepository = {
         { model: Box, as: "box", attributes: { exclude: ["createdAt", "updatedAt"] } },
         { model: OrderImage, attributes: ["imageUrl"] },
         { model: User, attributes: ["fullName"] },
-        { model: PlanningPaper, attributes: ["planningId"], required: false },
+        { model: PlanningPaper, attributes: ["planningId", "runningPlan"], required: false },
       ],
 
       order: [

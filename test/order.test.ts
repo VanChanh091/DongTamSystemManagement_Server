@@ -6,6 +6,8 @@ import { OrderImage } from "../models/order/orderImage";
 import { Box } from "../models/order/box";
 import { Customer } from "../models/customer/customer";
 import { Product } from "../models/product/product";
+import { PlanningPaper } from "../models/planning/planningPaper";
+import { InventoryTransfers } from "../models/warehouse/inventory/inventoryTransfers";
 import { orderRepository } from "../repository/orderRepository";
 import { CrudHelper } from "../repository/helper/crud.helper.repository";
 import { meiliService } from "../service/system/meiliService";
@@ -13,6 +15,7 @@ import { orderService } from "../service/orderService";
 import {
   calculateOrderMetrics,
   calculateVolume,
+  filterUnplannedAndPartialOrders,
   formatterStructureOrder,
   generateOrderId,
 } from "../utils/helper/modelHelper/order/orderHelpers";
@@ -54,6 +57,10 @@ jest.mock("../models/order/box", () => ({
 }));
 jest.mock("../models/customer/customer", () => ({ Customer: { findOne: jest.fn() } }));
 jest.mock("../models/product/product", () => ({ Product: { findOne: jest.fn() } }));
+jest.mock("../models/planning/planningPaper", () => ({ PlanningPaper: {} }));
+jest.mock("../models/warehouse/inventory/inventoryTransfers", () => ({
+  InventoryTransfers: { findAll: jest.fn() },
+}));
 
 jest.mock("../repository/orderRepository", () => ({
   orderRepository: {
@@ -137,6 +144,39 @@ describe("orderHelpers", () => {
       .mockResolvedValueOnce({ orderId: "DH009", customerId: "KH1" } as any);
     expect(await generateOrderId("DH")).toEqual({ newOrderId: "DH010", existingCustomerId: "KH1" });
   });
+
+  it("filterUnplannedAndPartialOrders giữ đơn chưa xếp và xếp 1 phần, loại đơn đã xếp đủ", async () => {
+    jest.mocked(InventoryTransfers.findAll).mockResolvedValueOnce([
+      { targetId: "DH_PARTIAL", totalTransferred: 20 },
+      { targetId: "DH_FULL_TRANSFER", totalTransferred: 50 },
+    ] as any);
+
+    const orders = [
+      { orderId: "DH_UNPLANNED", quantityManufacture: 100, PlanningPapers: [] },
+      {
+        orderId: "DH_PARTIAL",
+        quantityManufacture: 100,
+        PlanningPapers: [{ planningId: 1, runningPlan: 60 }],
+      },
+      {
+        orderId: "DH_FULL_PLAN",
+        quantityManufacture: 100,
+        PlanningPapers: [
+          { planningId: 2, runningPlan: 40 },
+          { planningId: 3, runningPlan: 60 },
+        ],
+      },
+      {
+        orderId: "DH_FULL_TRANSFER",
+        quantityManufacture: 100,
+        PlanningPapers: [{ planningId: 4, runningPlan: 50 }],
+      },
+    ];
+
+    const filtered = await filterUnplannedAndPartialOrders(orders);
+    expect(filtered.map((o: any) => o.orderId)).toEqual(["DH_UNPLANNED", "DH_PARTIAL"]);
+    expect(InventoryTransfers.findAll).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("orderService", () => {
@@ -147,12 +187,39 @@ describe("orderService", () => {
     jest.mocked(orderRepository.findOneFluteRatio).mockResolvedValue({ ratio: 1 } as any);
   });
 
-  it("getOrderAcceptted cache hit/miss và getOrderDetail 404 ORDER_ID_NOT_FOUND", async () => {
+  it("getOrderAcceptted cache hit/miss lọc đơn chưa xếp + xếp 1 phần và getOrderDetail 404 ORDER_ID_NOT_FOUND", async () => {
     jest
       .mocked(safeRedis.get)
       .mockResolvedValueOnce(JSON.stringify({ data: [{ orderId: "DH1" }] }));
     const cached = await orderService.getOrderAcceptted("false", { userId: 1, role: "admin" });
     expect(cached.message).toContain("cache");
+    expect(CacheManager.check).toHaveBeenCalledWith(
+      [
+        { model: Order, where: { status: ["accept"] } },
+        { model: PlanningPaper },
+        { model: InventoryTransfers },
+      ],
+      "orderAccept",
+    );
+
+    jest.mocked(safeRedis.get).mockResolvedValueOnce(null);
+    jest.mocked(Order.findAll).mockResolvedValueOnce([
+      { orderId: "DH_UNPLANNED", quantityManufacture: 100, PlanningPapers: [] },
+      {
+        orderId: "DH_PARTIAL",
+        quantityManufacture: 100,
+        PlanningPapers: [{ planningId: 1, runningPlan: 40 }],
+      },
+      {
+        orderId: "DH_FULL",
+        quantityManufacture: 100,
+        PlanningPapers: [{ planningId: 2, runningPlan: 100 }],
+      },
+    ] as any);
+    jest.mocked(InventoryTransfers.findAll).mockResolvedValueOnce([] as any);
+
+    const dbRes = await orderService.getOrderAcceptted("false", { userId: 1, role: "admin" });
+    expect((dbRes as any).data.map((o: any) => o.orderId)).toEqual(["DH_UNPLANNED", "DH_PARTIAL"]);
 
     jest.mocked(orderRepository.getOrderDetail).mockResolvedValueOnce(null);
     await expect(orderService.getOrderDetail("DH_NONE")).rejects.toMatchObject({
@@ -210,6 +277,34 @@ describe("orderService", () => {
       "DH",
       expect.objectContaining({ filter: 'status IN ["accept"] AND userId = 2' }),
     );
+
+    searchMock.mockResolvedValueOnce({
+      hits: [{ orderId: "DH_FULL" }, { orderId: "DH_PARTIAL" }, { orderId: "DH_UNPLANNED" }],
+    });
+    jest.mocked(Order.findAll).mockResolvedValueOnce([
+      {
+        orderId: "DH_FULL",
+        quantityManufacture: 100,
+        PlanningPapers: [{ planningId: 1, runningPlan: 100 }],
+      },
+      {
+        orderId: "DH_PARTIAL",
+        quantityManufacture: 100,
+        PlanningPapers: [{ planningId: 2, runningPlan: 30 }],
+      },
+      { orderId: "DH_UNPLANNED", quantityManufacture: 100, PlanningPapers: [] },
+    ] as any);
+    jest.mocked(InventoryTransfers.findAll).mockResolvedValueOnce([] as any);
+
+    const searchRes = await orderService.getOrderByField({
+      field: "orderId",
+      keyword: "DH",
+      user: { userId: 1, role: "admin" },
+    });
+    expect((searchRes as any).data.map((o: any) => o.orderId)).toEqual([
+      "DH_PARTIAL",
+      "DH_UNPLANNED",
+    ]);
   });
 
   it("createOrder kiểm tra thiếu userId (400), thiếu KH/SP (404), PREFIX_CUSTOMER_MISMATCH (409) và tạo Box/Image", async () => {

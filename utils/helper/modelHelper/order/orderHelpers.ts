@@ -1,8 +1,9 @@
-import { Op, Transaction } from "sequelize";
+import { Op, Sequelize, Transaction } from "sequelize";
 import { Order } from "../../../../models/order/order";
 import { Product } from "../../../../models/product/product";
 import { Customer } from "../../../../models/customer/customer";
 import { CustomerPayment } from "../../../../models/customer/customerPayment";
+import { InventoryTransfers } from "../../../../models/warehouse/inventory/inventoryTransfers";
 import { orderRepository } from "../../../../repository/orderRepository";
 
 export const validateCustomerAndProduct = async (
@@ -291,6 +292,50 @@ export const getOrderByStatus = async ({
 
   const rows = await Order.findAll(queryOptions);
   return { data: rows };
+};
+
+export const filterUnplannedAndPartialOrders = async (orders: any[]) => {
+  if (orders.length === 0) {
+    return [];
+  }
+
+  const plannedOrderIds = orders
+    .filter((order) => (order.PlanningPapers || []).length > 0)
+    .map((order) => order.orderId);
+
+  const transferredMap = new Map<string, number>();
+
+  if (plannedOrderIds.length > 0) {
+    const transferTotals: any[] = await InventoryTransfers.findAll({
+      where: { targetId: { [Op.in]: plannedOrderIds } },
+      attributes: [
+        "targetId",
+        [Sequelize.fn("SUM", Sequelize.col("qtyTransfers")), "totalTransferred"],
+      ],
+      group: ["targetId"],
+      raw: true,
+    });
+
+    for (const row of transferTotals) {
+      transferredMap.set(row.targetId, Number(row.totalTransferred || 0));
+    }
+  }
+
+  return orders.filter((order: any) => {
+    const planningPapers = order.PlanningPapers || [];
+    // Chưa xếp kế hoạch (unplanned)
+    if (planningPapers.length === 0) {
+      return true;
+    }
+
+    // Xếp 1 phần (partial): tổng chạy kế hoạch + điều chuyển kho < số lượng sản xuất
+    const totalRunningPlan = planningPapers.reduce(
+      (sum: number, p: any) => sum + Number(p.runningPlan || 0),
+      0,
+    );
+    const totalTransferred = transferredMap.get(order.orderId) || 0;
+    return totalRunningPlan + totalTransferred < Number(order.quantityManufacture || 0);
+  });
 };
 
 /**
