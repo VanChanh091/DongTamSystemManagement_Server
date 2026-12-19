@@ -61,6 +61,7 @@ import { initInventoryWipSheetsModel } from "./warehouse/inventory/inventory_wip
 import { initActionPlanTargetModel } from "./admin/actionPlan/actionPlanTarget";
 import { initActionPlanDebtSnapshotModel } from "./admin/actionPlan/actionPlanDebtSnapshot";
 import { initCustomerSurplusModel } from "./customer/customerSurplus";
+import { initOutboxEventModel } from "./system/outboxEvent";
 
 //admin
 const MachinePaper = initMachinePaperModel(sequelize);
@@ -160,6 +161,9 @@ const CustomerCreditImage = initCustomerCreditImageModel(sequelize);
 //action plan
 const ActionPlanTarget = initActionPlanTargetModel(sequelize);
 const ActionPlanDebtSnapshot = initActionPlanDebtSnapshotModel(sequelize);
+
+//system
+const OutboxEvent = initOutboxEventModel(sequelize);
 
 const models = {
   //admin
@@ -261,6 +265,9 @@ const models = {
   //action plan
   ActionPlanTarget,
   ActionPlanDebtSnapshot,
+
+  //system
+  OutboxEvent,
 };
 
 // Setup relationships

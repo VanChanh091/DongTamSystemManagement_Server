@@ -1,8 +1,54 @@
 import { Transaction } from "sequelize";
-import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
-import { addMeiliSyncJob } from "../../assets/configs/queue/meiliSync.queue";
+import { OutboxEvent } from "../../models/system/outboxEvent";
+import { addMeiliSyncJob, MeiliSyncJobData } from "../../assets/configs/queue/meiliSync.queue";
 
-const DIRECT_TIMEOUT_MS = 1500;
+// Chạy fast-path đẩy ngay vào BullMQ sau khi DB commit; nếu Redis đang down thì giữ PENDING cho OutboxRelay xử lý bù
+async function fastPathDispatch(eventId: number, payload: MeiliSyncJobData) {
+  try {
+    const queued = await addMeiliSyncJob(payload, `outbox-${eventId}`);
+    if (queued) {
+      await OutboxEvent.update(
+        { status: "DISPATCHED", lockedUntil: null, lastError: null },
+        { where: { eventId, status: "PENDING" } },
+      );
+    }
+  } catch (err: any) {
+    // Giữ nguyên PENDING trong bảng outbox_events để Relay tự đẩy bù khi LAN hồi phục
+    console.warn(`[MeiliOutbox] Fast-path tạm bỏ qua cho event #${eventId}:`, err?.message || err);
+  }
+}
+
+async function saveAndDispatchMeiliEvent(payload: MeiliSyncJobData, transaction?: Transaction) {
+  try {
+    // 1. Ghi sự kiện vào bảng outbox_events (cùng transaction nghiệp vụ nếu có)
+    const outboxEvent = await OutboxEvent.create(
+      {
+        eventType: "MEILI_SYNC",
+        payload,
+        status: "PENDING",
+        nextRetryAt: new Date(),
+      },
+      transaction ? { transaction } : undefined,
+    );
+
+    // 2. Đăng ký fast-path đẩy ngay BullMQ sau khi DB commit
+    if (transaction) {
+      transaction.afterCommit(() => {
+        void fastPathDispatch(outboxEvent.eventId, payload);
+      });
+      return;
+    }
+
+    await fastPathDispatch(outboxEvent.eventId, payload);
+  } catch (err: any) {
+    // Trường hợp hiếm bảng outbox chưa sẵn sàng (ví dụ môi trường test) -> fallback đẩy thẳng BullMQ
+    console.warn(
+      "[MeiliOutbox] Không thể ghi outbox_events, fallback đẩy trực tiếp queue:",
+      err?.message || err,
+    );
+    await addMeiliSyncJob(payload);
+  }
+}
 
 export const meiliService = {
   syncOrUpdateMeiliData: async ({
@@ -19,38 +65,14 @@ export const meiliService = {
     const documents = Array.isArray(data) ? data : [data];
     if (documents.length === 0) return;
 
-    const performSyncOrUpdate = async () => {
-      // 1. Ưu tiên đẩy vào BullMQ Queue (có retry tự động nếu Meilisearch rớt mạng)
-      const queued = await addMeiliSyncJob({
+    await saveAndDispatchMeiliEvent(
+      {
         action: isUpdate ? "update" : "add",
         indexKey,
         documents,
-      });
-      if (queued) return;
-
-      // 2. Nếu Redis đang down -> gọi trực tiếp Meilisearch có timeout 1.5s, không throw lỗi
-      try {
-        const index = meiliClient.index(indexKey);
-        const op = isUpdate ? index.updateDocuments(documents) : index.addDocuments(documents);
-        await Promise.race([
-          op,
-          new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error("Meili direct sync timeout")), DIRECT_TIMEOUT_MS),
-          ),
-        ]);
-      } catch (error: any) {
-        console.warn(`[Meili] Direct sync failed for ${indexKey}:`, error?.message || error);
-      }
-    };
-
-    if (transaction) {
-      transaction.afterCommit(() => {
-        void performSyncOrUpdate();
-      });
-      return;
-    }
-
-    await performSyncOrUpdate();
+      },
+      transaction,
+    );
   },
 
   deleteMeiliData: async ({
@@ -62,37 +84,13 @@ export const meiliService = {
     idOrIds: number | string | (number | string)[];
     transaction?: Transaction;
   }) => {
-    const performDelete = async () => {
-      const queued = await addMeiliSyncJob({
+    await saveAndDispatchMeiliEvent(
+      {
         action: "delete",
         indexKey,
         idOrIds,
-      });
-      if (queued) return;
-
-      try {
-        const index = meiliClient.index(indexKey);
-        const op = Array.isArray(idOrIds)
-          ? index.deleteDocuments(idOrIds.map((id) => String(id)))
-          : index.deleteDocument(idOrIds);
-        await Promise.race([
-          op,
-          new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error("Meili direct delete timeout")), DIRECT_TIMEOUT_MS),
-          ),
-        ]);
-      } catch (error: any) {
-        console.warn(`[Meili] Direct delete failed for ${indexKey}:`, error?.message || error);
-      }
-    };
-
-    if (transaction) {
-      transaction.afterCommit(() => {
-        void performDelete();
-      });
-      return;
-    }
-
-    await performDelete();
+      },
+      transaction,
+    );
   },
 };

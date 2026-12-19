@@ -13,6 +13,8 @@ declare global {
       };
       io?: SocketIOServer;
       file?: MulterFile;
+      abortSignal?: AbortSignal;
+      getRemainingBudgetMs?: () => number;
     }
   }
 }

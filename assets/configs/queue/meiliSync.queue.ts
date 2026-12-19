@@ -28,13 +28,14 @@ meiliSyncQueue.on("error", (err: any) => {
 });
 
 // Đẩy job đồng bộ Meilisearch vào BullMQ (tự retry 5 lần nếu Meilisearch rớt mạng)
-export async function addMeiliSyncJob(data: MeiliSyncJobData): Promise<boolean> {
+export async function addMeiliSyncJob(data: MeiliSyncJobData, jobId?: string): Promise<boolean> {
   if (!isRedisCacheReady() || redisCacheBreaker.getState() === "OPEN") {
     return false;
   }
 
   try {
     await meiliSyncQueue.add(`meili_${data.action}_${data.indexKey}`, data, {
+      ...(jobId ? { jobId } : {}),
       attempts: 5,
       backoff: { type: "exponential", delay: 2000 }, // 2s -> 4s -> 8s -> 16s -> 32s
       removeOnComplete: 100,

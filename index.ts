@@ -10,6 +10,8 @@ import path from "path";
 import { connectDB, sequelize } from "./assets/configs/connect/database.connect";
 import authenticate from "./middlewares/authMiddleware";
 import { blockReadOnlyRole } from "./middlewares/permissionMiddleware";
+import { requestDeadline } from "./middlewares/requestDeadlineMiddleware";
+import { overloadGuard, stopEventLoopMonitor } from "./middlewares/eventLoopMonitor";
 
 //routes
 import {
@@ -52,6 +54,7 @@ import { closeInspectionQueue } from "./assets/configs/queue/inspection.queue";
 import { closeMeiliSyncWorker } from "./assets/configs/queue/meiliSync.worker";
 import { closeMeiliSyncQueue } from "./assets/configs/queue/meiliSync.queue";
 import { closeRedisConnections } from "./assets/configs/connect/redis.connect";
+import { startOutboxRelay, stopOutboxRelay } from "./utils/helper/outboxRelay";
 
 import { connectMeilisearch } from "./assets/configs/connect/meilisearch.connect";
 import { setupMeilisearch } from "./assets/configs/meilisearch/configs";
@@ -83,6 +86,10 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 //test: curl -I http://localhost:5000/updates/dongtam.exe
 app.use("/updates", express.static(path.join(process.cwd(), "updates")));
+
+// Bảo vệ Event Loop quá tải (503) & giới hạn deadline tổng cho HTTP request (504)
+app.use(overloadGuard);
+app.use(requestDeadline);
 
 // const pathApp = path.join(process.cwd(), "updates");
 // console.log("Static files served from:", pathApp);
@@ -123,7 +130,10 @@ app.use("/api/meilisearch", meilisearchRoutes);
 sequelize
   // .sync({ alter: true })
   .sync()
-  .then(() => console.log("✅ Database & tables synchronized"))
+  .then(() => {
+    console.log("✅ Database & tables synchronized");
+    startOutboxRelay();
+  })
   .catch((err) => console.error("❌ Error syncing database:", err));
 
 app.use((err: any, req: Request, res: Response, next: NextFunction) => {
@@ -199,6 +209,8 @@ const gracefulShutdown = async (signal: string) => {
 
   try {
     stopCronJobs();
+    stopOutboxRelay();
+    stopEventLoopMonitor();
 
     await new Promise<void>((resolve) => {
       server.close(() => resolve());
