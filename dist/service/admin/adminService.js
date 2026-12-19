@@ -434,7 +434,7 @@ exports.adminService = {
                 hasCredit: evaluation.metrics.hasCredit,
                 otp,
             });
-            (0, telegramSendAlert_1.sendTelegramAlertOtp)(message);
+            (0, telegramSendAlert_1.sendTelegramAlertOtp)(message, "order_approval");
             return {
                 message: "Đã gửi mã OTP xác nhận tới Telegram. Mã có hiệu lực trong 30 phút!",
             };

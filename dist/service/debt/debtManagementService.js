@@ -481,5 +481,27 @@ exports.debtManagementService = {
             throw appError_1.AppError.ServerError(error);
         }
     },
+    getAvailableSurplusForDeposit: async ({ customerId, excludeRequestId, }) => {
+        try {
+            const trimmedId = customerId?.trim();
+            if (!trimmedId) {
+                throw appError_1.AppError.BadRequest("Thiếu mã khách hàng", "MISSING_CUSTOMER_ID");
+            }
+            const summary = await (0, surplusHelper_1.getAvailableSurplusSummaryForDeposit)({
+                customerId: trimmedId,
+                excludeRequestId,
+            });
+            return {
+                message: "Lấy số dư tiền thừa khả dụng cho cọc thành công",
+                data: summary,
+            };
+        }
+        catch (error) {
+            console.error("Error in getAvailableSurplusForDeposit:", error);
+            if (error instanceof appError_1.AppError)
+                throw error;
+            throw appError_1.AppError.ServerError(error);
+        }
+    },
 };
 //# sourceMappingURL=debtManagementService.js.map

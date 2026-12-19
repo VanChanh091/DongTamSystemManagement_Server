@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.inspectionQueue = void 0;
 exports.scheduleInspectionTimers = scheduleInspectionTimers;
 exports.cancelInspectionTimers = cancelInspectionTimers;
+exports.closeInspectionQueue = closeInspectionQueue;
 const bullmq_1 = require("bullmq");
 const redis_connect_1 = require("../connect/redis.connect");
 const dayjs_config_1 = require("../dayjs/dayjs.config");
@@ -17,7 +18,7 @@ exports.inspectionQueue.on("error", (err) => {
         console.warn(`[${time}] ⚠️ [BullMQ Queue] Mất kết nối Redis: ${err?.code || err?.message}. Đang tự động thử lại...`);
         setTimeout(() => {
             isQueueErrorLogged = false;
-        }, 15000);
+        }, 5000);
     }
 });
 // Hàm tạo 2 mốc đếm giờ: 3 phút (nhắc nhở) và 5 phút (hết hạn)
@@ -51,6 +52,14 @@ async function cancelInspectionTimers(requestId) {
     }
     catch (err) {
         console.warn(`[BullMQ Queue] Không thể hủy job remind_${requestId} do lỗi Redis:`, err?.code || err?.message || err);
+    }
+}
+async function closeInspectionQueue() {
+    try {
+        await exports.inspectionQueue.close();
+    }
+    catch (err) {
+        console.warn("⚠️ [BullMQ Queue] Lỗi khi đóng inspectionQueue:", err);
     }
 }
 //# sourceMappingURL=inspection.queue.js.map

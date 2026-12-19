@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.cleanupOldOrderImages = void 0;
+exports.stopCronJobs = exports.cleanupOldOrderImages = void 0;
 const dotenv_1 = __importDefault(require("dotenv"));
 dotenv_1.default.config();
 const node_cron_1 = __importDefault(require("node-cron"));
@@ -74,8 +74,9 @@ exports.cleanupOldOrderImages = cleanupOldOrderImages;
 //3. ngày trong tháng 1-31
 //4. tháng 1-12
 //5. ngày trong tuần 0-6 (chủ nhật là 0 hoặc 7)
+const scheduledCronTasks = [];
 // Lịch chạy lúc 02:00 mỗi ngày: chỉ xóa ảnh cũ hơn 30 ngày trong folder orders/
-node_cron_1.default.schedule("0 2 * * *", async () => {
+scheduledCronTasks.push(node_cron_1.default.schedule("0 2 * * *", async () => {
     if (!isPrimaryCronInstance)
         return;
     console.log("--- [CRONJOB] Kiểm tra ảnh cũ quá 30 ngày trong folder orders/ ---");
@@ -86,11 +87,13 @@ node_cron_1.default.schedule("0 2 * * *", async () => {
     catch (error) {
         console.error("[CRON ERROR] Lỗi khi xóa ảnh cũ:", error);
     }
-}, { timezone: TIMEZONE });
+}, { timezone: TIMEZONE }));
 // Lịch chạy vào lúc 23:59 mỗi ngày để chốt công nợ tự động
-node_cron_1.default.schedule("59 23 * * *", 
+scheduledCronTasks.push(node_cron_1.default.schedule("59 23 * * *", 
 //   "*/10 * * * * *",
 async () => {
+    if (!isPrimaryCronInstance)
+        return;
     const startTime = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
     console.log(`\n======================================================`);
     console.log(`[CRONJOB] [${startTime}] --- BẮT ĐẦU CHỐT CÔNG NỢ TỰ ĐỘNG ---`);
@@ -113,11 +116,13 @@ async () => {
     catch (error) {
         console.error(`[CRONJOB ERROR] [${startTime}] Lỗi khi chạy chốt công nợ:`, error);
     }
-}, { timezone: TIMEZONE });
+}, { timezone: TIMEZONE }));
 // Lịch chạy để end ca làm việc cho QC, 1 tiếng check 1 lần
-node_cron_1.default.schedule("0 * * * *", 
+scheduledCronTasks.push(node_cron_1.default.schedule("0 * * * *", 
 // "*/10 * * * * *", // Dùng cho dev test nhanh
 async () => {
+    if (!isPrimaryCronInstance)
+        return;
     try {
         const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000); // 12 giờ trước
         // console.log(`\n=========================CRONJOB=============================`);
@@ -130,5 +135,11 @@ async () => {
     catch (error) {
         console.error("Lỗi khi kiểm tra ca làm việc:", error);
     }
-}, { timezone: TIMEZONE });
+}, { timezone: TIMEZONE }));
+const stopCronJobs = () => {
+    for (const task of scheduledCronTasks) {
+        task?.stop?.();
+    }
+};
+exports.stopCronJobs = stopCronJobs;
 //# sourceMappingURL=cronjob.js.map

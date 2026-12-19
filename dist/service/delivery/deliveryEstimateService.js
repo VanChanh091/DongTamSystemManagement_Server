@@ -15,7 +15,7 @@ const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const deliveryRequest_1 = require("../../models/delivery/deliveryRequest");
 const deliveryRepository_1 = require("../../repository/deliveryRepository");
 const orderHelpers_1 = require("../../utils/helper/modelHelper/order/orderHelpers");
-const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
+const meiliSearchHelper_1 = require("../../utils/helper/meiliSearchHelper");
 const planningBoxMachineTime_1 = require("../../models/planning/planningBoxMachineTime");
 const meiliTransformer_1 = require("../../assets/configs/meilisearch/meiliTransformer");
 const warehouseRepository_1 = require("../../repository/warehouse/warehouseRepository");
@@ -60,7 +60,6 @@ exports.deliveryEstimateService = {
         }
     },
     getPlanningEstimateByField: async ({ page = 1, pageSize = 20, dayStart, estimateTime, userId, all = "false", field, keyword, }) => {
-        const index = meilisearch_connect_1.meiliClient.index("planningPapers");
         try {
             const validFields = ["orderId", "customerName"];
             if (!validFields.includes(field)) {
@@ -72,7 +71,7 @@ exports.deliveryEstimateService = {
             }
             // console.log(`filter: ${filters.join(" AND ")}`);
             // console.log(`keyword: ${keyword}`);
-            const searchResult = await index.search(keyword, {
+            const searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("planningPapers", keyword, {
                 filter: filters.join(" AND "),
                 attributesToRetrieve: ["planningId"],
                 attributesToSearchOn: [field],

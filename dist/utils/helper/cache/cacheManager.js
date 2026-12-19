@@ -87,9 +87,12 @@ const CACHE_CONFIG = {
     debtDeduction: ["debt:deduction:"],
 };
 exports.CacheManager = {
-    //Xóa cache theo prefix (non-blocking bằng SCAN + UNLINK, bỏ qua nếu Redis đang down)
+    //Xóa cache theo prefix (non-blocking bằng SCAN + UNLINK, bỏ qua nếu Redis đang down hoặc Circuit OPEN)
     async clearByPrefix(prefix) {
         if (!(0, redis_connect_1.isRedisCacheReady)())
+            return;
+        const permit = redis_connect_1.redisCacheBreaker.beginRequest();
+        if (!permit.allowed)
             return;
         try {
             let totalCleared = 0;
@@ -108,11 +111,13 @@ exports.CacheManager = {
                 });
                 stream.on("error", reject);
             });
+            redis_connect_1.redisCacheBreaker.onSuccess(permit.isProbe);
             if (totalCleared > 0 && devEnvironment) {
                 console.log(`🧹 Cleared ${totalCleared} keys for prefix: ${prefix}`);
             }
         }
         catch (err) {
+            redis_connect_1.redisCacheBreaker.onFailure(err, permit.isProbe);
             console.warn(`⚠️ [CacheManager] Bỏ qua clearByPrefix(${prefix}) do lỗi Redis:`, err?.code || err?.message || err);
         }
     },

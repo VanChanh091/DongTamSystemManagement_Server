@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.getAllLiquidationInventory = exports.exportInvWipSheets = exports.getInventoryWipSheets = exports.exportInventoryByDate = exports.migrateInitialInventoryLogs = exports.createNewInventory = exports.getAllInventory = void 0;
 const inventoryService_1 = require("../../../service/inventory/inventoryService");
 const appError_1 = require("../../../utils/appError");
+const meiliSearchHelper_1 = require("../../../utils/helper/meiliSearchHelper");
 const liquidationInvService_1 = require("../../../service/inventory/liquidationInvService");
 const inventoryLogService_1 = require("../../../service/inventory/inventoryLogService");
 const inventoryWipSheetService_1 = require("../../../service/inventory/inventoryWipSheetService");
@@ -23,6 +24,7 @@ const getAllInventory = async (req, res, next) => {
         else {
             response = await inventoryService_1.inventoryService.getAllInventory(Number(page), Number(pageSize), filter);
         }
+        (0, meiliSearchHelper_1.setDegradedHeaderIfNeeded)(res, response);
         return res.status(200).json(response);
     }
     catch (error) {

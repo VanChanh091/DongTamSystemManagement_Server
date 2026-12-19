@@ -19,7 +19,7 @@ const cloudinary_connect_1 = __importDefault(require("../assets/configs/connect/
 const excelExporter_1 = require("../utils/helper/export/excelExporter");
 const productRowAndColumn_1 = require("../utils/mapping/productRowAndColumn");
 const transactionHelper_1 = require("../utils/helper/transactionHelper");
-const meilisearch_connect_1 = require("../assets/configs/connect/meilisearch.connect");
+const meiliSearchHelper_1 = require("../utils/helper/meiliSearchHelper");
 const meiliService_1 = require("./system/meiliService");
 const labelFields_1 = require("../assets/labelFields");
 const devEnvironment = process.env.NODE_ENV !== "production";
@@ -76,19 +76,47 @@ exports.productService = {
             if (!validFields.includes(field)) {
                 throw appError_1.AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
             }
-            const index = meilisearch_connect_1.meiliClient.index("products");
-            const searchResult = await index.search(keyword, {
-                attributesToSearchOn: [field],
-                page: Number(page) || 1,
-                hitsPerPage: Number(pageSize) || 25,
-            });
-            return {
-                message: "Get products from Meilisearch",
-                data: searchResult.hits,
-                totalProducts: searchResult.totalHits,
-                totalPages: searchResult.totalPages,
-                currentPage: searchResult.page,
-            };
+            const safePage = Math.max(1, Number(page) || 1);
+            const safePageSize = Math.min(100, Math.max(1, Number(pageSize) || 25));
+            try {
+                const searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("products", keyword, {
+                    attributesToSearchOn: [field],
+                    page: safePage,
+                    hitsPerPage: safePageSize,
+                });
+                return {
+                    message: "Get products from Meilisearch",
+                    data: searchResult.hits,
+                    totalProducts: searchResult.totalHits,
+                    totalPages: searchResult.totalPages,
+                    currentPage: searchResult.page,
+                };
+            }
+            catch (err) {
+                // Fallback sang MySQL bằng kỹ thuật limit + 1 (không chạy COUNT(*)) khi Meilisearch lỗi
+                if (!(0, meiliSearchHelper_1.isMeiliUnavailableError)(err))
+                    throw err;
+                const trimmed = (keyword || "").trim();
+                const whereCondition = field === "productId"
+                    ? { productId: { [sequelize_1.Op.like]: `${trimmed}%` } }
+                    : { productName: { [sequelize_1.Op.like]: `%${trimmed}%` } };
+                const fallbackOptions = productRepository_1.productRepository.buildProductOptions({ whereCondition });
+                fallbackOptions.offset = (safePage - 1) * safePageSize;
+                fallbackOptions.limit = safePageSize + 1;
+                fallbackOptions.order = [["productSeq", "ASC"]];
+                const rows = await product_1.Product.findAll(fallbackOptions);
+                const hasMore = rows.length > safePageSize;
+                const data = hasMore ? rows.slice(0, safePageSize) : rows;
+                const totalProducts = (safePage - 1) * safePageSize + data.length + (hasMore ? 1 : 0);
+                return {
+                    message: "Get products from MySQL fallback",
+                    data,
+                    totalProducts,
+                    totalPages: hasMore ? safePage + 1 : safePage,
+                    currentPage: safePage,
+                    isDegraded: true,
+                };
+            }
         }
         catch (error) {
             console.error(`❌ Failed to get product by ${field}:`, error);

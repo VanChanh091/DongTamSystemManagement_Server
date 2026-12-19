@@ -10,6 +10,8 @@ const sequelize_1 = require("sequelize");
 const box_1 = require("../models/order/box");
 const appError_1 = require("../utils/appError");
 const order_1 = require("../models/order/order");
+const planningPaper_1 = require("../models/planning/planningPaper");
+const inventoryTransfers_1 = require("../models/warehouse/inventory/inventoryTransfers");
 const meiliService_1 = require("./system/meiliService");
 const orderImage_1 = require("../models/order/orderImage");
 const cacheKey_1 = require("../utils/helper/cache/cacheKey");
@@ -19,7 +21,9 @@ const redis_connect_1 = require("../assets/configs/connect/redis.connect");
 const cacheManager_1 = require("../utils/helper/cache/cacheManager");
 const transactionHelper_1 = require("../utils/helper/transactionHelper");
 const crud_helper_repository_1 = require("../repository/helper/crud.helper.repository");
-const meilisearch_connect_1 = require("../assets/configs/connect/meilisearch.connect");
+const customer_1 = require("../models/customer/customer");
+const product_1 = require("../models/product/product");
+const meiliSearchHelper_1 = require("../utils/helper/meiliSearchHelper");
 const orderHelpers_1 = require("../utils/helper/modelHelper/order/orderHelpers");
 const paymentConfigValidator_1 = require("../utils/helper/paymentConfigValidator");
 const meiliTransformer_1 = require("../assets/configs/meilisearch/meiliTransformer");
@@ -32,7 +36,11 @@ exports.orderService = {
         try {
             const keyRole = role === "admin" || role === "auditor" || role === "manager" ? "all" : `userId:${userId}`;
             const cacheKey = order.accept(keyRole, ownOnly); //orders:all:accept:page:1
-            const { isChanged } = await cacheManager_1.CacheManager.check([{ model: order_1.Order, where: { status: ["accept"] } }], "orderAccept");
+            const { isChanged } = await cacheManager_1.CacheManager.check([
+                { model: order_1.Order, where: { status: ["accept"] } },
+                { model: planningPaper_1.PlanningPaper },
+                { model: inventoryTransfers_1.InventoryTransfers },
+            ], "orderAccept");
             if (isChanged) {
                 await cacheManager_1.CacheManager.clear("orderAcceptted", keyRole);
             }
@@ -52,8 +60,10 @@ exports.orderService = {
                 role,
                 ownOnly,
             });
-            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(result), "EX", 3600);
-            return { message: "Get all orders from DB with status: accept", ...result };
+            const filteredOrders = await (0, orderHelpers_1.filterUnplannedAndPartialOrders)(result.data);
+            const finalResult = { data: filteredOrders };
+            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(finalResult), "EX", 3600);
+            return { message: "Get all orders from DB with status: accept", ...finalResult };
         }
         catch (error) {
             console.error("Error get order acceptted:", error);
@@ -101,18 +111,63 @@ exports.orderService = {
             if (!validFields.includes(field)) {
                 throw appError_1.AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
             }
-            const index = meilisearch_connect_1.meiliClient.index("orders");
             // Phân quyền và Trạng thái
             let filters = [`status IN ["accept"]`];
             if (role !== "admin" && role !== "auditor" && role !== "manager") {
                 filters.push(`userId = ${userId}`);
             }
-            // Tìm kiếm trên Meilisearch để lấy orderId
-            const searchResult = await index.search(keyword, {
-                filter: filters.join(" AND "),
-                attributesToSearchOn: [field],
-                attributesToRetrieve: ["orderId"], // Chỉ lấy orderId
-            });
+            // 1. Tìm kiếm trên Meilisearch (có timeout 850ms + Circuit Breaker)
+            let searchResult;
+            try {
+                searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("orders", keyword, {
+                    filter: filters.join(" AND "),
+                    attributesToSearchOn: [field],
+                    attributesToRetrieve: ["orderId"], // Chỉ lấy orderId
+                });
+            }
+            catch (err) {
+                // Fallback sang MySQL (Sequelize ORM, giới hạn 100 bản ghi) khi Meilisearch mất kết nối
+                if ((0, meiliSearchHelper_1.isMeiliUnavailableError)(err)) {
+                    const trimmed = (keyword || "").trim();
+                    const whereCondition = { status: "accept" };
+                    if (role !== "admin" && role !== "auditor" && role !== "manager") {
+                        whereCondition.userId = userId;
+                    }
+                    if (field === "orderId") {
+                        whereCondition.orderId = { [sequelize_1.Op.like]: `${trimmed}%` };
+                    }
+                    else if (field === "QC_box") {
+                        whereCondition.QC_box = { [sequelize_1.Op.like]: `%${trimmed}%` };
+                    }
+                    else if (field === "price") {
+                        const numPrice = Number(trimmed);
+                        if (Number.isNaN(numPrice)) {
+                            return { message: "No orders found", data: [], isDegraded: true };
+                        }
+                        whereCondition.price = numPrice;
+                    }
+                    const fallbackQuery = orderRepository_1.orderRepository.buildOrdersOptions({ whereCondition });
+                    if (field === "customerName" && Array.isArray(fallbackQuery.include)) {
+                        fallbackQuery.include = fallbackQuery.include.map((inc) => inc.model === customer_1.Customer
+                            ? { ...inc, where: { customerName: { [sequelize_1.Op.like]: `%${trimmed}%` } }, required: true }
+                            : inc);
+                    }
+                    else if (field === "productName" && Array.isArray(fallbackQuery.include)) {
+                        fallbackQuery.include = fallbackQuery.include.map((inc) => inc.model === product_1.Product
+                            ? { ...inc, where: { productName: { [sequelize_1.Op.like]: `%${trimmed}%` } }, required: true }
+                            : inc);
+                    }
+                    fallbackQuery.limit = 100;
+                    const fallbackOrders = await order_1.Order.findAll(fallbackQuery);
+                    const filteredFallback = await (0, orderHelpers_1.filterUnplannedAndPartialOrders)(fallbackOrders);
+                    return {
+                        message: "Get orders from MySQL fallback successfully",
+                        data: filteredFallback,
+                        isDegraded: true,
+                    };
+                }
+                throw err;
+            }
             const orderIds = searchResult.hits.map((hit) => hit.orderId);
             if (orderIds.length === 0) {
                 return { message: "No orders found", data: [] };
@@ -122,9 +177,10 @@ exports.orderService = {
                 whereCondition: { orderId: { [sequelize_1.Op.in]: orderIds } },
             });
             const fullOrders = await order_1.Order.findAll(query);
+            const filteredOrders = await (0, orderHelpers_1.filterUnplannedAndPartialOrders)(fullOrders);
             // Sắp xếp lại thứ tự của SQL theo đúng thứ tự của Meilisearch
             const finalData = orderIds
-                .map((id) => fullOrders.find((order) => order.orderId === id))
+                .map((id) => filteredOrders.find((order) => order.orderId === id))
                 .filter(Boolean);
             return {
                 message: "Get orders from Meilisearch & DB successfully",

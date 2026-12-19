@@ -24,7 +24,7 @@ const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const warehouseRepository_1 = require("../../repository/warehouse/warehouseRepository");
 const inventoryRepository_1 = require("../../repository/warehouse/inventoryRepository");
 const excelExporter_1 = require("../../utils/helper/export/excelExporter");
-const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
+const meiliSearchHelper_1 = require("../../utils/helper/meiliSearchHelper");
 const outboundDetail_1 = require("../../models/warehouse/outbound/outboundDetail");
 const outboundHistory_1 = require("../../models/warehouse/outbound/outboundHistory");
 const meiliTransformer_1 = require("../../assets/configs/meilisearch/meiliTransformer");
@@ -108,7 +108,6 @@ exports.outboundService = {
             if (!validFields.includes(field)) {
                 throw appError_1.AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
             }
-            const index = meilisearch_connect_1.meiliClient.index("outbounds");
             let searchKeyword = keyword;
             let filter = [];
             if (field === "dateOutbound") {
@@ -130,7 +129,7 @@ exports.outboundService = {
                 page: Number(page) || 1,
                 hitsPerPage: Number(pageSize) || 25,
             };
-            const searchResult = await index.search(searchKeyword, searchOptions);
+            const searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("outbounds", searchKeyword, searchOptions);
             const outboundIds = searchResult.hits.map((hit) => hit.outboundId);
             if (outboundIds.length === 0) {
                 return {
@@ -167,6 +166,8 @@ exports.outboundService = {
         }
         catch (error) {
             console.error(`Failed to get outbound history by ${field}:`, error);
+            if (error instanceof appError_1.AppError)
+                throw error;
             throw appError_1.AppError.ServerError(error);
         }
     },

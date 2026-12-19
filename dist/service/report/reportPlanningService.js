@@ -17,7 +17,7 @@ const reportPlanningBox_1 = require("../../models/report/reportPlanningBox");
 const excelExporter_1 = require("../../utils/helper/export/excelExporter");
 const reportPaperRowAndColumn_1 = require("../../utils/mapping/report/reportPaperRowAndColumn");
 const reportPlanningPaper_1 = require("../../models/report/reportPlanningPaper");
-const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
+const meiliSearchHelper_1 = require("../../utils/helper/meiliSearchHelper");
 const reportBoxRowAndColumn_1 = require("../../utils/mapping/report/reportBoxRowAndColumn");
 const reportHelper_1 = require("../../utils/helper/modelHelper/reportHelper");
 const reportRepository_1 = require("../../repository/production/reportRepository");
@@ -79,7 +79,6 @@ exports.reportPlanningService = {
             if (!validFields.includes(field)) {
                 throw appError_1.AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
             }
-            const index = meilisearch_connect_1.meiliClient.index("reportPapers");
             // Lọc theo ngày nếu có
             let searchKeyword = keyword;
             let filters = [`chooseMachine = "${machine}"`];
@@ -100,7 +99,7 @@ exports.reportPlanningService = {
                 page: Number(page) || 1,
                 hitsPerPage: Number(pageSize) || 25,
             };
-            const searchResult = await index.search(searchKeyword, searchOptions);
+            const searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("reportPapers", searchKeyword, searchOptions);
             const paperIds = searchResult.hits.map((hit) => hit.reportPaperId);
             if (paperIds.length === 0) {
                 return {
@@ -188,7 +187,6 @@ exports.reportPlanningService = {
             if (!validFields.includes(field)) {
                 throw appError_1.AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
             }
-            const index = meilisearch_connect_1.meiliClient.index("reportBoxes");
             // Lọc theo ngày nếu có
             let searchKeyword = keyword;
             let filters = [`machine = "${machine}"`];
@@ -209,7 +207,7 @@ exports.reportPlanningService = {
                 page: Number(page) || 1,
                 hitsPerPage: Number(pageSize) || 25,
             };
-            const searchResult = await index.search(searchKeyword, searchOptions);
+            const searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("reportBoxes", searchKeyword, searchOptions);
             const boxIds = searchResult.hits.map((hit) => hit.reportBoxId);
             if (boxIds.length === 0) {
                 return {

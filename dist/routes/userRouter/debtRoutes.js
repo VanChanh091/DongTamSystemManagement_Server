@@ -31,6 +31,7 @@ router.post("/payment/import", authMiddleware_1.default, uploadImage_1.default.s
 router.put("/payment", authMiddleware_1.default, authorizeDebtAccess(), debtManagementController_1.writeOffDebt);
 //=================================SURPLUS=======================================
 router.get("/surpluses", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Accountant", "Sale"], permissions: ["accountant", "sale"] }), debtManagementController_1.getCustomerSurpluses);
+router.get("/surpluses/available-for-deposit", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Accountant", "Sale"], permissions: ["accountant", "sale"] }), debtManagementController_1.getAvailableSurplusForDeposit);
 //=================================DEDUCTION REQUESTS===========================
 router.get("/deduction-requests", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Accountant", "Sale"], permissions: ["accountant", "sale"] }), debtDeductionController_1.getDebtDeductionRequests);
 router.post("/deduction-requests", authMiddleware_1.default, (0, orderRoutes_1.authorizeSaleAccess)(), debtDeductionController_1.createDebtDeduction);

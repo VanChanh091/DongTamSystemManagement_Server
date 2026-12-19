@@ -97,7 +97,8 @@ exports.manuPaperService = {
         const { role, department, permissions: userPermissions = [] } = user;
         const { qtyProduced, dayCompleted, reportedBy, isPlanningReport, ...otherData } = data;
         try {
-            return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
+            const inspectionIdsToCancel = [];
+            const result = await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
                 if (!planningId || !qtyProduced || !dayCompleted) {
                     throw appError_1.AppError.BadRequest("Missing required fields", "MISSING_PARAMETERS");
                 }
@@ -217,10 +218,8 @@ exports.manuPaperService = {
                 });
                 if (pendingRequests.length > 0) {
                     const pendingIds = pendingRequests.map((r) => r.inspectionId);
+                    inspectionIdsToCancel.push(...pendingIds);
                     await inspection_request_1.InspectionRequest.update({ status: "missing", result: false }, { where: { planningId, status: "pending" }, transaction });
-                    for (const req of pendingRequests) {
-                        await (0, inspection_queue_1.cancelInspectionTimers)(req.inspectionId);
-                    }
                     // Dọn dẹp toàn bộ thông báo của các yêu cầu này thành isRead: true cho tất cả QC
                     try {
                         const relatedNotifs = await notification_1.NotificationModel.findAll({
@@ -280,6 +279,11 @@ exports.manuPaperService = {
                     },
                 };
             });
+            // Hủy BullMQ timer ngoài transaction MySQL để không giữ lock khi chờ mạng LAN
+            for (const inspectionId of inspectionIdsToCancel) {
+                await (0, inspection_queue_1.cancelInspectionTimers)(inspectionId);
+            }
+            return result;
         }
         catch (error) {
             console.error("Error add Report paper:", error);

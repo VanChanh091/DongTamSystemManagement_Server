@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.exportExcelPlanningPaper = exports.notifyUpdatePlanning = exports.updateIndex_TimeRunning = exports.handleUpdatePlanningPapers = exports.getPlanningPapers = void 0;
 const appError_1 = require("../../../utils/appError");
 const planningPaperService_1 = require("../../../service/planning/planningPaperService");
+const meiliSearchHelper_1 = require("../../../utils/helper/meiliSearchHelper");
 const getPlanningPapers = async (req, res, next) => {
     const { machine, field, keyword } = req.query;
     try {
@@ -18,6 +19,7 @@ const getPlanningPapers = async (req, res, next) => {
         else {
             response = await planningPaperService_1.planningPaperService.getPlanningPaperByMachine(machine);
         }
+        (0, meiliSearchHelper_1.setDegradedHeaderIfNeeded)(res, response);
         return res.status(200).json(response);
     }
     catch (error) {

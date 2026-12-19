@@ -13,6 +13,8 @@ const path_1 = __importDefault(require("path"));
 const database_connect_1 = require("./assets/configs/connect/database.connect");
 const authMiddleware_1 = __importDefault(require("./middlewares/authMiddleware"));
 const permissionMiddleware_1 = require("./middlewares/permissionMiddleware");
+const requestDeadlineMiddleware_1 = require("./middlewares/requestDeadlineMiddleware");
+const eventLoopMonitor_1 = require("./middlewares/eventLoopMonitor");
 //routes
 const index_1 = require("./routes/index");
 require("./models/index");
@@ -20,10 +22,16 @@ const socket_1 = require("./utils/socket/socket");
 const appError_1 = require("./utils/appError");
 const telegramSendAlert_1 = require("./utils/telegram/telegramSendAlert");
 //cron job
-require("./utils/cronJob/cronjob");
-require("./assets/configs/queue/inspection.worker");
+const cronjob_1 = require("./utils/cronJob/cronjob");
+const inspection_worker_1 = require("./assets/configs/queue/inspection.worker");
+const inspection_queue_1 = require("./assets/configs/queue/inspection.queue");
+const meiliSync_worker_1 = require("./assets/configs/queue/meiliSync.worker");
+const meiliSync_queue_1 = require("./assets/configs/queue/meiliSync.queue");
+const redis_connect_1 = require("./assets/configs/connect/redis.connect");
+const outboxRelay_1 = require("./utils/helper/outboxRelay");
 const meilisearch_connect_1 = require("./assets/configs/connect/meilisearch.connect");
 const configs_1 = require("./assets/configs/meilisearch/configs");
+const isPrimaryInstance = process.env.NODE_APP_INSTANCE === undefined || process.env.NODE_APP_INSTANCE === "0";
 const app = (0, express_1.default)();
 const server = http_1.default.createServer(app);
 const io = (0, socket_1.initSocket)(server);
@@ -43,6 +51,9 @@ app.use(express_1.default.json());
 app.use(express_1.default.urlencoded({ extended: true }));
 //test: curl -I http://localhost:5000/updates/dongtam.exe
 app.use("/updates", express_1.default.static(path_1.default.join(process.cwd(), "updates")));
+// Bảo vệ Event Loop quá tải (503) & giới hạn deadline tổng cho HTTP request (504)
+app.use(eventLoopMonitor_1.overloadGuard);
+app.use(requestDeadlineMiddleware_1.requestDeadline);
 // const pathApp = path.join(process.cwd(), "updates");
 // console.log("Static files served from:", pathApp);
 // app.use("/updates", express.static(pathApp));
@@ -77,9 +88,15 @@ app.use("/api/meilisearch", index_1.meilisearchRoutes);
 database_connect_1.sequelize
     // .sync({ alter: true })
     .sync()
-    .then(() => console.log("✅ Database & tables synchronized"))
+    .then(() => {
+    console.log("✅ Database & tables synchronized");
+    (0, outboxRelay_1.startOutboxRelay)();
+})
     .catch((err) => console.error("❌ Error syncing database:", err));
 app.use((err, req, res, next) => {
+    if (res.headersSent) {
+        return next(err);
+    }
     // Lỗi nghiệp vụ (client gây ra)
     if (err instanceof appError_1.AppError && err.isOperational) {
         return res.status(err.statusCode).json({
@@ -116,8 +133,61 @@ server.listen({ port: Number(process.env.PORT) || 5000, host: "0.0.0.0" }, async
     if (err)
         console.log(err);
     await (0, database_connect_1.connectDB)();
-    // meilisearch
-    await (0, meilisearch_connect_1.connectMeilisearch)();
-    await (0, configs_1.setupMeilisearch)();
+    // Meilisearch: không chặn/crash boot nếu LAN rớt; chỉ instance 0 chạy setupMeilisearch()
+    const meiliConnected = await (0, meilisearch_connect_1.connectMeilisearch)();
+    if (meiliConnected && isPrimaryInstance) {
+        try {
+            await (0, configs_1.setupMeilisearch)();
+        }
+        catch (meiliErr) {
+            console.warn("⚠️ Không thể cập nhật settings Meilisearch lúc khởi động:", meiliErr);
+        }
+    }
+});
+let isShuttingDown = false;
+const gracefulShutdown = async (signal) => {
+    if (isShuttingDown)
+        return;
+    isShuttingDown = true;
+    console.log(`\n🛑 [${signal}] Đang thực hiện Graceful Shutdown (PID: ${process.pid})...`);
+    const forceExitTimer = setTimeout(() => {
+        console.error("⚠️ Graceful Shutdown vượt quá 7s, buộc thoát tiến trình.");
+        process.exit(1);
+    }, 7000);
+    forceExitTimer.unref();
+    try {
+        (0, cronjob_1.stopCronJobs)();
+        (0, outboxRelay_1.stopOutboxRelay)();
+        (0, eventLoopMonitor_1.stopEventLoopMonitor)();
+        await new Promise((resolve) => {
+            server.close(() => resolve());
+        });
+        await new Promise((resolve) => {
+            io.close(() => resolve());
+        });
+        await Promise.allSettled([
+            (0, inspection_worker_1.closeInspectionWorker)(),
+            (0, inspection_queue_1.closeInspectionQueue)(),
+            (0, meiliSync_worker_1.closeMeiliSyncWorker)(),
+            (0, meiliSync_queue_1.closeMeiliSyncQueue)(),
+        ]);
+        await (0, redis_connect_1.closeRedisConnections)();
+        await database_connect_1.sequelize.close();
+        clearTimeout(forceExitTimer);
+        console.log(`✅ Graceful Shutdown hoàn tất (PID: ${process.pid}).`);
+        process.exit(0);
+    }
+    catch (err) {
+        clearTimeout(forceExitTimer);
+        console.error("❌ Lỗi trong quá trình Graceful Shutdown:", err);
+        process.exit(1);
+    }
+};
+process.on("SIGINT", () => void gracefulShutdown("SIGINT"));
+process.on("SIGTERM", () => void gracefulShutdown("SIGTERM"));
+process.on("message", (msg) => {
+    if (msg === "shutdown") {
+        void gracefulShutdown("PM2_SHUTDOWN");
+    }
 });
 //# sourceMappingURL=index.js.map

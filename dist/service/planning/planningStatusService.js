@@ -20,7 +20,7 @@ const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const inventory_1 = require("../../models/warehouse/inventory/inventory");
-const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
+const meiliSearchHelper_1 = require("../../utils/helper/meiliSearchHelper");
 const waveCrestCoefficient_1 = require("../../models/admin/waste/waveCrestCoefficient");
 const timeOverflowPlanning_1 = require("../../models/planning/timeOverflowPlanning");
 const meiliTransformer_1 = require("../../assets/configs/meilisearch/meiliTransformer");
@@ -76,9 +76,8 @@ exports.planningStatusService = {
             if (!validFields.includes(field)) {
                 throw appError_1.AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
             }
-            const index = meilisearch_connect_1.meiliClient.index("orders");
             // Tìm kiếm trên Meilisearch để lấy orderId
-            const searchResult = await index.search(keyword, {
+            const searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("orders", keyword, {
                 filter: ["status IN [accept]"],
                 attributesToSearchOn: [field],
                 attributesToRetrieve: ["orderId"], // Chỉ lấy orderId

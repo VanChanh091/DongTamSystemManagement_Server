@@ -20,6 +20,8 @@ const mapReportDebtDeductionRow = (item, index) => {
                 return "Tiền Mặt";
             case "bank_transfer":
                 return "Chuyển Khoản";
+            case "surplus":
+                return "Trừ Từ Tiền Dư";
             default:
                 return method;
         }

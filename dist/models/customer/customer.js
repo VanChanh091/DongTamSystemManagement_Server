@@ -21,6 +21,11 @@ function initCustomerModel(sequelize) {
         distance: { type: sequelize_1.DataTypes.DOUBLE },
         mst: { type: sequelize_1.DataTypes.STRING },
         phone: { type: sequelize_1.DataTypes.STRING },
+        email: {
+            type: sequelize_1.DataTypes.STRING,
+            allowNull: true,
+            comment: "Email liên hệ khách hàng",
+        },
         contactPerson: { type: sequelize_1.DataTypes.STRING },
         rateCustomer: { type: sequelize_1.DataTypes.STRING },
         legalRepresentative: {

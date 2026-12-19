@@ -14,7 +14,7 @@ const scrapReport_1 = require("../../models/scrap/scrapReport");
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const manufactureRepository_1 = require("../../repository/production/manufactureRepository");
-const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
+const meiliSearchHelper_1 = require("../../utils/helper/meiliSearchHelper");
 const meiliTransformer_1 = require("../../assets/configs/meilisearch/meiliTransformer");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
@@ -94,7 +94,6 @@ exports.scrapReportService = {
             if (!validFields.includes(field)) {
                 throw appError_1.AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
             }
-            const index = meilisearch_connect_1.meiliClient.index("scrapReports");
             let searchKeyword = keyword;
             let filter = [];
             if (field === "reportedAt") {
@@ -116,7 +115,7 @@ exports.scrapReportService = {
                 page: Number(page) || 1,
                 hitsPerPage: Number(pageSize) || 25, //pageSize
             };
-            const searchResult = await index.search(searchKeyword, searchOptions);
+            const searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("scrapReports", searchKeyword, searchOptions);
             const scrapIds = searchResult.hits.map((hit) => hit.scrapId);
             if (scrapIds.length === 0) {
                 return {
@@ -146,6 +145,8 @@ exports.scrapReportService = {
         }
         catch (error) {
             console.error("❌ get scrap reports by field failed:", error);
+            if (error instanceof appError_1.AppError)
+                throw error;
             throw appError_1.AppError.ServerError(error);
         }
     },

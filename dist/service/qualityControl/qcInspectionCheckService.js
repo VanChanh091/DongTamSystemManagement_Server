@@ -15,7 +15,7 @@ const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const planningBoxMachineTime_1 = require("../../models/planning/planningBoxMachineTime");
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 const sequelize_1 = require("sequelize");
-const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
+const meiliSearchHelper_1 = require("../../utils/helper/meiliSearchHelper");
 const qcRepository_1 = require("../../repository/production/qcRepository");
 const excelExporter_1 = require("../../utils/helper/export/excelExporter");
 const normalizeVN_1 = require("../../utils/helper/normalizeVN");
@@ -87,8 +87,7 @@ exports.qcInspectionService = {
             if (!validFields.includes(field)) {
                 throw appError_1.AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
             }
-            const index = meilisearch_connect_1.meiliClient.index("inspection_papers");
-            const searchResult = await index.search(keyword, {
+            const searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("inspection_papers", keyword, {
                 attributesToSearchOn: [field],
                 attributesToRetrieve: ["inspecPaperId"],
                 sort: ["inspecPaperId:desc"],
@@ -126,6 +125,8 @@ exports.qcInspectionService = {
         }
         catch (error) {
             console.error("Failed to get Qc Inspection Paper by field:", error);
+            if (error instanceof appError_1.AppError)
+                throw error;
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -334,8 +335,7 @@ exports.qcInspectionService = {
             if (!validFields.includes(field)) {
                 throw appError_1.AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
             }
-            const index = meilisearch_connect_1.meiliClient.index("inspection_boxes");
-            const searchResult = await index.search(keyword, {
+            const searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("inspection_boxes", keyword, {
                 attributesToSearchOn: [field],
                 attributesToRetrieve: ["inspecBoxId"],
                 sort: ["inspecBoxId:desc"],
@@ -373,6 +373,8 @@ exports.qcInspectionService = {
         }
         catch (error) {
             console.error("Failed to get Qc Inspection Box by field:", error);
+            if (error instanceof appError_1.AppError)
+                throw error;
             throw appError_1.AppError.ServerError(error);
         }
     },

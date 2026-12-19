@@ -30,27 +30,6 @@ const { box } = cacheKey_1.CacheKey.manufacture;
 exports.manuBoxService = {
     getPlanningBox: async (machine) => {
         try {
-            // const cacheKey = box.machine(machine);
-            // const { isChanged } = await CacheManager.check(
-            //   [
-            //     { model: PlanningBox },
-            //     { model: PlanningBoxTime },
-            //     { model: timeOverflowPlanning, where: { planningBoxId: { [Op.ne]: null } } },
-            //   ],
-            //   "manufactureBox",
-            // );
-            // if (isChanged) {
-            //   await CacheManager.clear("manufactureBox");
-            // } else {
-            //   const cachedData = await redisCache.get(cacheKey);
-            //   if (cachedData) {
-            //     if (devEnvironment) console.log("✅ Data manufacture box from Redis");
-            //     return {
-            //       message: `get filtered cached planning:box:machine:${machine}`,
-            //       data: JSON.parse(cachedData),
-            //     };
-            //   }
-            // }
             const planning = await manufactureRepository_1.manufactureRepo.buildQueryManuBoxes({
                 machine,
                 targetStatus: { [sequelize_1.Op.notIn]: ["complete", "stop"] },
@@ -82,7 +61,6 @@ exports.manuBoxService = {
                 }
                 return allPlannings;
             });
-            // await redisCache.set(cacheKey, JSON.stringify(allPlannings), "EX", 1800);
             return { message: `get planning by machine: ${machine}`, data: allPlannings };
         }
         catch (error) {

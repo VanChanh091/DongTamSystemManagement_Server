@@ -103,17 +103,63 @@ globals_1.jest.mock("../repository/planning/planningPaperRepository", () => ({
         globals_1.jest.mocked(cacheManager_1.CacheManager.check).mockResolvedValue({ isChanged: false });
         globals_1.jest.mocked(redis_connect_1.safeRedis.get).mockResolvedValue(null);
     });
-    (0, globals_1.it)("getAllOrderByStatus bỏ qua cache với trạng thái biến động 'accept'/'planning'", async () => {
+    (0, globals_1.it)("getAllOrderByStatus bỏ qua cache với trạng thái biến động 'accept'/'planning', dùng cache cho 'all'/'completed' và phân quyền đúng theo role", async () => {
+        const saleManagerUser = { userId: 1, role: "manager", department: "Sale" };
+        const accountantUser = { userId: 5, role: "user", department: "Accountant" };
+        const saleUser = { userId: 10, role: "user", department: "Sale" };
         globals_1.jest
             .mocked(syntheticRepository_1.syntheticRepository.getAllOrderByStatus)
             .mockResolvedValueOnce({ rows: [], count: 0 });
-        await synthetic_orderService_1.syntheticOrderService.getAllOrderByStatus({ page: 1, pageSize: 20, status: "accept" });
+        await synthetic_orderService_1.syntheticOrderService.getAllOrderByStatus({
+            page: 1,
+            pageSize: 20,
+            status: "accept",
+            user: saleManagerUser,
+        });
         (0, globals_1.expect)(cacheManager_1.CacheManager.check).not.toHaveBeenCalled();
+        (0, globals_1.expect)(syntheticRepository_1.syntheticRepository.getAllOrderByStatus).toHaveBeenLastCalledWith(globals_1.expect.objectContaining({ condition: {} }));
+        // allOrders = "all" dùng cache với key theo saleUserId cho Sale Manager
         globals_1.jest
             .mocked(syntheticRepository_1.syntheticRepository.getAllOrderByStatus)
             .mockResolvedValueOnce({ rows: [], count: 0 });
-        await synthetic_orderService_1.syntheticOrderService.getAllOrderByStatus({ page: 1, pageSize: 20, status: "completed" });
+        await synthetic_orderService_1.syntheticOrderService.getAllOrderByStatus({
+            page: 1,
+            pageSize: 20,
+            status: [],
+            allOrders: "all",
+            user: saleManagerUser,
+            saleUserId: 10,
+        });
         (0, globals_1.expect)(cacheManager_1.CacheManager.check).toHaveBeenCalled();
+        (0, globals_1.expect)(syntheticRepository_1.syntheticRepository.getAllOrderByStatus).toHaveBeenLastCalledWith(globals_1.expect.objectContaining({ condition: { userId: 10 } }));
+        (0, globals_1.expect)(redis_connect_1.safeRedis.set).toHaveBeenLastCalledWith("syntheticOrder:all:userId:10:page:1", globals_1.expect.any(String), "EX", 1800);
+        // Sale thường luôn bị ép về userId của chính mình dù truyền saleUserId khác
+        globals_1.jest
+            .mocked(syntheticRepository_1.syntheticRepository.getAllOrderByStatus)
+            .mockResolvedValueOnce({ rows: [], count: 0 });
+        await synthetic_orderService_1.syntheticOrderService.getAllOrderByStatus({
+            page: 1,
+            pageSize: 20,
+            status: "completed",
+            user: saleUser,
+            saleUserId: 999,
+        });
+        (0, globals_1.expect)(cacheManager_1.CacheManager.check).toHaveBeenCalled();
+        (0, globals_1.expect)(syntheticRepository_1.syntheticRepository.getAllOrderByStatus).toHaveBeenLastCalledWith(globals_1.expect.objectContaining({ condition: { userId: 10 } }));
+        (0, globals_1.expect)(redis_connect_1.safeRedis.set).toHaveBeenLastCalledWith("syntheticOrder:completed:userId:10:page:1", globals_1.expect.any(String), "EX", 1800);
+        // Kế toán (role = user, department = Accountant): xem tất cả và bỏ qua saleUserId
+        globals_1.jest
+            .mocked(syntheticRepository_1.syntheticRepository.getAllOrderByStatus)
+            .mockResolvedValueOnce({ rows: [], count: 0 });
+        await synthetic_orderService_1.syntheticOrderService.getAllOrderByStatus({
+            page: 1,
+            pageSize: 20,
+            status: "completed",
+            user: accountantUser,
+            saleUserId: 10,
+        });
+        (0, globals_1.expect)(syntheticRepository_1.syntheticRepository.getAllOrderByStatus).toHaveBeenLastCalledWith(globals_1.expect.objectContaining({ condition: {} }));
+        (0, globals_1.expect)(redis_connect_1.safeRedis.set).toHaveBeenLastCalledWith("syntheticOrder:completed:userId:all:page:1", globals_1.expect.any(String), "EX", 1800);
     });
     (0, globals_1.it)("completeOrder kiểm tra 404, chưa xếp kế hoạch (400), qtyProduced = 0 (400), miễn trừ Phí Khác & reset tồn âm", async () => {
         globals_1.jest.mocked(order_1.Order.findAll).mockResolvedValueOnce([]);

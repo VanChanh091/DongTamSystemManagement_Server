@@ -20,7 +20,8 @@ const customerPayment_1 = require("../models/customer/customerPayment");
 const transactionHelper_1 = require("../utils/helper/transactionHelper");
 const customerRepository_1 = require("../repository/customerRepository");
 const excelExporter_1 = require("../utils/helper/export/excelExporter");
-const meilisearch_connect_1 = require("../assets/configs/connect/meilisearch.connect");
+const exportPDF_1 = require("../utils/helper/export/exportPDF");
+const meiliSearchHelper_1 = require("../utils/helper/meiliSearchHelper");
 const meiliTransformer_1 = require("../assets/configs/meilisearch/meiliTransformer");
 const customerRowAndColumn_1 = require("../utils/mapping/customerRowAndColumn");
 const orderHelpers_1 = require("../utils/helper/modelHelper/order/orderHelpers");
@@ -91,7 +92,6 @@ exports.customerService = {
             if (!validFields.includes(field)) {
                 throw appError_1.AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
             }
-            const index = meilisearch_connect_1.meiliClient.index("customers");
             // Lọc theo ngày nếu có
             let searchKeyword = keyword;
             let filters = [];
@@ -103,36 +103,74 @@ exports.customerService = {
                     const endTimestamp = dayjs_config_1.dayjsUtc.tz(endDate, dayjs_config_1.VN_TZ).endOf("day").unix();
                     filters.push(`createdAt <= ${endTimestamp}`);
                 }
-                // console.log(`start: ${startDate} - end: ${endDate}`);
-                // console.log(`filter: ${filters.join(" AND ")}`);
             }
-            const searchResult = await index.search(searchKeyword, {
-                filter: filters.join(" AND "),
-                attributesToRetrieve: ["customerId"],
-                attributesToSearchOn: searchKeyword ? [field] : [],
-                sort: ["customerSeq:desc"],
-                page: Number(page) || 1,
-                hitsPerPage: Number(pageSize) || 25, //pageSize
-            });
-            const customerIds = searchResult.hits.map((hit) => hit.customerId);
-            if (customerIds.length === 0) {
-                return {
-                    message: "No customers found",
-                    data: [],
-                    totalCustomers: 0,
-                    totalPages: 0,
-                    currentPage: page,
-                };
+            const safePage = Math.max(1, Number(page) || 1);
+            const safePageSize = Math.min(100, Math.max(1, Number(pageSize) || 25));
+            let finalData = [];
+            let totalCustomers = 0;
+            let totalPages = 0;
+            let currentPage = safePage;
+            let isDegraded = false;
+            try {
+                const searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("customers", searchKeyword, {
+                    filter: filters.join(" AND "),
+                    attributesToRetrieve: ["customerId"],
+                    attributesToSearchOn: searchKeyword ? [field] : [],
+                    sort: ["customerSeq:desc"],
+                    page: safePage,
+                    hitsPerPage: safePageSize,
+                });
+                const customerIds = searchResult.hits.map((hit) => hit.customerId);
+                if (customerIds.length === 0) {
+                    return {
+                        message: "No customers found",
+                        data: [],
+                        totalCustomers: 0,
+                        totalPages: 0,
+                        currentPage: safePage,
+                    };
+                }
+                //query db
+                const options = customerRepository_1.customerRepository.buildCustomersOptions({
+                    whereCondition: { customerId: { [sequelize_1.Op.in]: customerIds } },
+                });
+                const customers = await customer_1.Customer.findAll(options);
+                // Sắp xếp lại thứ tự của SQL theo đúng thứ tự của Meilisearch
+                finalData = customerIds
+                    .map((id) => customers.find((customer) => customer.customerId === id))
+                    .filter((customer) => Boolean(customer));
+                totalCustomers = searchResult.totalHits ?? finalData.length;
+                totalPages = searchResult.totalPages ?? 1;
+                currentPage = searchResult.page ?? safePage;
             }
-            //query db
-            const options = customerRepository_1.customerRepository.buildCustomersOptions({
-                whereCondition: { customerId: { [sequelize_1.Op.in]: customerIds } },
-            });
-            const customers = await customer_1.Customer.findAll(options);
-            // Sắp xếp lại thứ tự của SQL theo đúng thứ tự của Meilisearch
-            const finalData = customerIds
-                .map((id) => customers.find((customer) => customer.customerId === id))
-                .filter((customer) => Boolean(customer));
+            catch (err) {
+                // Fallback sang MySQL bằng kỹ thuật limit + 1 (không chạy COUNT(*)) khi Meilisearch lỗi
+                if (!(0, meiliSearchHelper_1.isMeiliUnavailableError)(err))
+                    throw err;
+                isDegraded = true;
+                const trimmed = (keyword || "").trim();
+                const whereCondition = {};
+                if (field === "customerId" || field === "phone") {
+                    whereCondition[field] = { [sequelize_1.Op.like]: `${trimmed}%` };
+                }
+                else if (field === "customerName" || field === "cskh") {
+                    whereCondition[field] = { [sequelize_1.Op.like]: `%${trimmed}%` };
+                }
+                else if (field === "createdAt" && startDate && endDate) {
+                    const startDt = dayjs_config_1.dayjsUtc.tz(startDate, dayjs_config_1.VN_TZ).startOf("day").toDate();
+                    const endDt = dayjs_config_1.dayjsUtc.tz(endDate, dayjs_config_1.VN_TZ).endOf("day").toDate();
+                    whereCondition.createdAt = { [sequelize_1.Op.between]: [startDt, endDt] };
+                }
+                const fallbackOptions = customerRepository_1.customerRepository.buildCustomersOptions({ whereCondition });
+                fallbackOptions.offset = (safePage - 1) * safePageSize;
+                fallbackOptions.limit = safePageSize + 1;
+                fallbackOptions.order = [["customerSeq", "DESC"]];
+                const rows = await customer_1.Customer.findAll(fallbackOptions);
+                const hasMore = rows.length > safePageSize;
+                finalData = hasMore ? rows.slice(0, safePageSize) : rows;
+                totalCustomers = (safePage - 1) * safePageSize + finalData.length + (hasMore ? 1 : 0);
+                totalPages = hasMore ? safePage + 1 : safePage;
+            }
             // Gắn nợ động từ debtRepository (giống luồng duyệt đơn)
             const validCustomerIds = finalData.map((c) => c.customerId).filter(Boolean);
             const minDepositRate = (0, paymentConfigValidator_1.getMinDepositRate)();
@@ -156,11 +194,14 @@ exports.customerService = {
                 minDepositRate,
             }));
             return {
-                message: "Get customers from Meilisearch & DB successfully",
+                message: isDegraded
+                    ? "Get customers from MySQL fallback successfully"
+                    : "Get customers from Meilisearch & DB successfully",
                 data: enrichedData,
-                totalCustomers: searchResult.totalHits,
-                totalPages: searchResult.totalPages,
-                currentPage: searchResult.page,
+                totalCustomers,
+                totalPages,
+                currentPage,
+                ...(isDegraded ? { isDegraded: true } : {}),
             };
         }
         catch (error) {
@@ -360,9 +401,27 @@ exports.customerService = {
             throw appError_1.AppError.ServerError(error);
         }
     },
+    exportFilePDFCustomer: async (res, customerId) => {
+        try {
+            await (0, exportPDF_1.exportCustomerInfoPDF)(res, customerId);
+        }
+        catch (error) {
+            console.error("❌ Export Customer PDF error:", error);
+            if (error instanceof appError_1.AppError)
+                throw error;
+            throw appError_1.AppError.ServerError(error);
+        }
+    },
 };
 const normalizeCustomerExtraFields = (data) => {
     const result = {};
+    if (data.email !== undefined) {
+        const trimmed = String(data.email ?? "").trim();
+        if (trimmed !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+            throw appError_1.AppError.BadRequest("Email không hợp lệ", "INVALID_EMAIL");
+        }
+        result.email = trimmed !== "" ? trimmed : null;
+    }
     if (data.legalRepresentative !== undefined) {
         const trimmed = String(data.legalRepresentative ?? "").trim();
         result.legalRepresentative = trimmed !== "" ? trimmed : null;

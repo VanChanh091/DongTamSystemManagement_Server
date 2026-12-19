@@ -7,22 +7,24 @@ exports.planningBoxService = void 0;
 const dotenv_1 = __importDefault(require("dotenv"));
 dotenv_1.default.config();
 const sequelize_1 = require("sequelize");
-const meiliService_1 = require("../system/meiliService");
 const appError_1 = require("../../utils/appError");
+const meiliService_1 = require("../system/meiliService");
 const labelFields_1 = require("../../assets/labelFields");
-const machineBox_1 = require("../../models/admin/machine/machineBox");
 const cacheKey_1 = require("../../utils/helper/cache/cacheKey");
 const planningBox_1 = require("../../models/planning/planningBox");
-const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
+const machineBox_1 = require("../../models/admin/machine/machineBox");
 const timeRunningBox_1 = require("./helper/timeRunningBox");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
+const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
-const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
+const crud_helper_repository_1 = require("../../repository/helper/crud.helper.repository");
+const order_1 = require("../../models/order/order");
+const customer_1 = require("../../models/customer/customer");
+const meiliSearchHelper_1 = require("../../utils/helper/meiliSearchHelper");
 const timeOverflowPlanning_1 = require("../../models/planning/timeOverflowPlanning");
 const meiliTransformer_1 = require("../../assets/configs/meilisearch/meiliTransformer");
 const planningBoxRepository_1 = require("../../repository/planning/planningBoxRepository");
 const planningBoxMachineTime_1 = require("../../models/planning/planningBoxMachineTime");
-const crud_helper_repository_1 = require("../../repository/helper/crud.helper.repository");
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { box } = cacheKey_1.CacheKey.planning;
 const filterStatus = ["planning", "lackOfQty", "producing", "requested"];
@@ -134,16 +136,77 @@ exports.planningBoxService = {
             if (!validFields.includes(field)) {
                 throw appError_1.AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
             }
-            const index = meilisearch_connect_1.meiliClient.index("planningBoxes");
-            const searchResult = await index.search(keyword, {
-                attributesToSearchOn: [field],
-                attributesToRetrieve: ["planningBoxId"],
-                filter: `boxTimes.machine = "${machine}" AND boxTimes.status IN ${JSON.stringify(filterStatus)}`,
-                limit: 100,
-            });
-            const planningBoxIdsArr = searchResult.hits.map((hit) => hit.planningBoxId);
+            let planningBoxIdsArr = [];
+            let isDegraded = false;
+            try {
+                const searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("planningBoxes", keyword, {
+                    attributesToSearchOn: [field],
+                    attributesToRetrieve: ["planningBoxId"],
+                    filter: `boxTimes.machine = "${machine}" AND boxTimes.status IN ${JSON.stringify(filterStatus)}`,
+                    limit: 100,
+                });
+                planningBoxIdsArr = searchResult.hits.map((hit) => hit.planningBoxId);
+            }
+            catch (err) {
+                // Fallback sang MySQL (Sequelize ORM, giới hạn 100 bản ghi) khi Meilisearch lỗi
+                if (!(0, meiliSearchHelper_1.isMeiliUnavailableError)(err))
+                    throw err;
+                isDegraded = true;
+                const trimmed = (keyword || "").trim();
+                const whereCondition = {};
+                const include = [
+                    {
+                        model: planningBoxMachineTime_1.PlanningBoxTime,
+                        as: "boxTimes",
+                        attributes: [],
+                        where: {
+                            machine,
+                            status: { [sequelize_1.Op.in]: filterStatus },
+                        },
+                        required: true,
+                    },
+                ];
+                if (field === "orderId") {
+                    whereCondition.orderId = { [sequelize_1.Op.like]: `${trimmed}%` };
+                }
+                else if (field === "QC_box") {
+                    include.push({
+                        model: order_1.Order,
+                        attributes: [],
+                        where: { QC_box: { [sequelize_1.Op.like]: `%${trimmed}%` } },
+                        required: true,
+                    });
+                }
+                else if (field === "customerName") {
+                    include.push({
+                        model: order_1.Order,
+                        attributes: [],
+                        required: true,
+                        include: [
+                            {
+                                model: customer_1.Customer,
+                                attributes: [],
+                                where: { customerName: { [sequelize_1.Op.like]: `%${trimmed}%` } },
+                                required: true,
+                            },
+                        ],
+                    });
+                }
+                const matched = await planningBox_1.PlanningBox.findAll({
+                    attributes: ["planningBoxId"],
+                    where: whereCondition,
+                    include,
+                    limit: 100,
+                    subQuery: false,
+                });
+                planningBoxIdsArr = [...new Set(matched.map((m) => m.planningBoxId))];
+            }
             if (!planningBoxIdsArr || planningBoxIdsArr.length === 0) {
-                return { message: "No planning boxes found", data: [] };
+                return {
+                    message: "No planning boxes found",
+                    data: [],
+                    ...(isDegraded ? { isDegraded: true } : {}),
+                };
             }
             //query db
             const fullData = await planningBoxRepository_1.planningBoxRepository.getAllPlanningBox({
@@ -155,8 +218,11 @@ exports.planningBoxService = {
                 .map((id) => fullData.find((p) => p.planningBoxId === id))
                 .filter(Boolean);
             return {
-                message: `Search by ${field} from Meilisearch & DB`,
+                message: isDegraded
+                    ? `Search by ${field} from MySQL fallback`
+                    : `Search by ${field} from Meilisearch & DB`,
                 data: finalData,
+                ...(isDegraded ? { isDegraded: true } : {}),
             };
         }
         catch (error) {

@@ -35,6 +35,24 @@ const TRANSIENT_NETWORK_CODES = new Set([
     "ETIMEDOUT",
     "ECONNREFUSED",
 ]);
+const parseTopicId = (value) => {
+    if (!value)
+        return undefined;
+    const parsed = Number(value);
+    // Telegram Bot API không chấp nhận message_thread_id = 1 (topic General); bỏ trống để gửi vào General
+    if (!Number.isInteger(parsed) || parsed <= 1)
+        return undefined;
+    return parsed;
+};
+const TELEGRAM_OTP_ORDER_TOPIC_ID = parseTopicId(process.env.TELEGRAM_OTP_ORDER_TOPIC_ID);
+const TELEGRAM_OTP_DEBT_TOPIC_ID = parseTopicId(process.env.TELEGRAM_OTP_DEBT_TOPIC_ID);
+const resolveOtpTopicId = (topic) => {
+    if (topic === "order_approval")
+        return TELEGRAM_OTP_ORDER_TOPIC_ID;
+    if (topic === "debt_deduction")
+        return TELEGRAM_OTP_DEBT_TOPIC_ID;
+    return undefined;
+};
 const escapeHtml = (value) => String(value ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -94,9 +112,7 @@ const cleanStackTrace = (stack, maxLines = 12, fallbackHeader) => {
     const firstIsFrame = rawLines[0]?.trim().startsWith("at ");
     const rawHeader = firstIsFrame ? undefined : rawLines[0];
     const rawFrames = firstIsFrame ? rawLines : rawLines.slice(1);
-    const header = fallbackHeader && (!rawHeader || rawHeader.trim() === "Error")
-        ? fallbackHeader
-        : rawHeader;
+    const header = fallbackHeader && (!rawHeader || rawHeader.trim() === "Error") ? fallbackHeader : rawHeader;
     const appFrames = rawFrames.filter((line) => !line.includes("node_modules") &&
         !line.includes("node:internal") &&
         !line.includes("internal/modules"));
@@ -106,9 +122,7 @@ const cleanStackTrace = (stack, maxLines = 12, fallbackHeader) => {
 };
 exports.cleanStackTrace = cleanStackTrace;
 const extractErrorDetails = (err) => {
-    const root = err?.cause instanceof Error || (err?.cause && typeof err.cause === "object")
-        ? err.cause
-        : err;
+    const root = err?.cause instanceof Error || (err?.cause && typeof err.cause === "object") ? err.cause : err;
     const name = root?.name || err?.name || "Error";
     const message = root?.message || err?.message || String(err);
     const code = err?.errorCode || root?.code || root?.original?.code || root?.parent?.code;
@@ -236,13 +250,15 @@ const postTelegramWithRetry = async (url, payload, maxAttempts = 2) => {
         }
     }
 };
-const sendTelegramMessage = async ({ token, chatId, message, label, }) => {
+const sendTelegramMessage = async ({ token, chatId, message, label, messageThreadId, }) => {
     const url = `https://api.telegram.org/bot${token}/sendMessage`;
+    const threadPayload = messageThreadId ? { message_thread_id: messageThreadId } : {};
     try {
         await postTelegramWithRetry(url, {
             chat_id: chatId,
             text: message,
             parse_mode: "HTML",
+            ...threadPayload,
         });
     }
     catch (error) {
@@ -256,6 +272,7 @@ const sendTelegramMessage = async ({ token, chatId, message, label, }) => {
             await postTelegramWithRetry(url, {
                 chat_id: chatId,
                 text: message.replace(/<[^>]+>/g, "").slice(0, MAX_TELEGRAM_LENGTH),
+                ...threadPayload,
             });
         }
         catch (fallbackError) {
@@ -276,8 +293,9 @@ const sendTelegramAlertError = async (message) => {
     });
 };
 exports.sendTelegramAlertError = sendTelegramAlertError;
-const sendTelegramAlertOtp = async (message) => {
+const sendTelegramAlertOtp = async (message, topic) => {
     const chatId = devEnvironment ? CHAT_ID : TELEGRAM_GROUP_CHAT_ID;
+    const messageThreadId = devEnvironment ? undefined : resolveOtpTopicId(topic);
     if (!TELEGRAM_OTP_TOKEN || !chatId) {
         console.error("Missing TELEGRAM_OTP_TOKEN or target chatId in .env");
         return;
@@ -287,6 +305,7 @@ const sendTelegramAlertOtp = async (message) => {
         chatId,
         message,
         label: "otp",
+        messageThreadId,
     });
 };
 exports.sendTelegramAlertOtp = sendTelegramAlertOtp;

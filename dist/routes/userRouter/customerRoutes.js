@@ -15,5 +15,6 @@ router.post("/", authMiddleware_1.default, (0, orderRoutes_1.authorizeSaleAccess
 router.put("/", authMiddleware_1.default, (0, orderRoutes_1.authorizeSaleAccess)(), customerController_1.updateCustomer);
 router.delete("/", authMiddleware_1.default, (0, orderRoutes_1.authorizeSaleAccess)(), customerController_1.deleteCustomer);
 router.post("/export", authMiddleware_1.default, (0, orderRoutes_1.authorizeSaleAccess)(), customerController_1.exportExcelCustomer);
+router.post("/export-pdf", authMiddleware_1.default, (0, orderRoutes_1.authorizeSaleAccess)(), customerController_1.exportFilePDFCustomer);
 exports.default = router;
 //# sourceMappingURL=customerRoutes.js.map

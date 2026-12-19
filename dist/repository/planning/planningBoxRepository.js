@@ -8,8 +8,9 @@ const timeOverflowPlanning_1 = require("../../models/planning/timeOverflowPlanni
 const order_1 = require("../../models/order/order");
 const customer_1 = require("../../models/customer/customer");
 const box_1 = require("../../models/order/box");
+const product_1 = require("../../models/product/product");
 exports.planningBoxRepository = {
-    getAllPlanningBox: async ({ whereCondition = {}, machine, }) => {
+    getAllPlanningBox: async ({ machine, whereCondition = {}, }) => {
         return await planningBox_1.PlanningBox.findAll({
             where: whereCondition,
             attributes: {
@@ -73,7 +74,6 @@ exports.planningBoxRepository = {
                         "isFSC",
                         "QC_box",
                         "totalPrice",
-                        "numberChild",
                         "instructSpecial",
                         "dateRequestShipping",
                         "customerId",
@@ -82,14 +82,15 @@ exports.planningBoxRepository = {
                     ],
                     include: [
                         {
+                            model: box_1.Box,
+                            as: "box",
+                            attributes: { exclude: ["createdAt", "updatedAt", "orderId", "dongGoi"] },
+                        },
+                        {
                             model: customer_1.Customer,
                             attributes: ["customerName", "companyName"],
                         },
-                        {
-                            model: box_1.Box,
-                            as: "box",
-                            attributes: { exclude: ["createdAt", "updatedAt"] },
-                        },
+                        { model: product_1.Product, attributes: ["productName", "maKhuon"] },
                     ],
                 },
             ],

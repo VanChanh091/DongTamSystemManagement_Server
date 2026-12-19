@@ -1,8 +1,10 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.exportExcelCustomer = exports.deleteCustomer = exports.updateCustomer = exports.createCustomer = exports.getUserSales = exports.checkCustomerInOrders = exports.getCustomers = void 0;
+exports.exportFilePDFCustomer = exports.exportExcelCustomer = exports.deleteCustomer = exports.updateCustomer = exports.createCustomer = exports.getUserSales = exports.checkCustomerInOrders = exports.getCustomers = void 0;
 const order_1 = require("../../../models/order/order");
 const customerService_1 = require("../../../service/customerService");
+const appError_1 = require("../../../utils/appError");
+const meiliSearchHelper_1 = require("../../../utils/helper/meiliSearchHelper");
 const getCustomers = async (req, res, next) => {
     const { field, keyword, page = 1, pageSize = 20, noPaging = false, startDate, endDate, } = req.query;
     try {
@@ -26,6 +28,7 @@ const getCustomers = async (req, res, next) => {
                 noPaging,
             });
         }
+        (0, meiliSearchHelper_1.setDegradedHeaderIfNeeded)(res, response);
         return res.status(200).json(response);
     }
     catch (error) {
@@ -101,4 +104,18 @@ const exportExcelCustomer = async (req, res, next) => {
     }
 };
 exports.exportExcelCustomer = exportExcelCustomer;
+//export pdf
+const exportFilePDFCustomer = async (req, res, next) => {
+    const { customerId } = req.body;
+    try {
+        if (!customerId || !customerId.trim()) {
+            throw appError_1.AppError.BadRequest("Thiếu mã khách hàng (customerId)", "MISSING_CUSTOMER_ID");
+        }
+        await customerService_1.customerService.exportFilePDFCustomer(res, customerId.trim());
+    }
+    catch (error) {
+        next(error);
+    }
+};
+exports.exportFilePDFCustomer = exportFilePDFCustomer;
 //# sourceMappingURL=customerController.js.map

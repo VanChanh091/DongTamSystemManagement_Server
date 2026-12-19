@@ -150,6 +150,10 @@ exports.debtDeductionService = {
             if (!validTypes.includes(requestType)) {
                 throw appError_1.AppError.BadRequest("Loại yêu cầu không hợp lệ", "INVALID_REQUEST_TYPE");
             }
+            const normalizedPaymentMethod = (paymentMethod || "MANUAL").trim();
+            if (normalizedPaymentMethod === "surplus" && requestType !== "ORDER_DEPOSIT") {
+                throw appError_1.AppError.BadRequest("Phương thức trừ từ tiền dư chỉ áp dụng cho phiếu cọc tiền đơn hàng", "INVALID_PAYMENT_METHOD");
+            }
             const normalizedGroupCode = requestType === "ORDER_DEPOSIT" ? (0, orderHelpers_1.extractOrderGroupPrefix)(orderGroupCode || "") : "";
             if (requestType === "ORDER_DEPOSIT" && !normalizedGroupCode) {
                 throw appError_1.AppError.BadRequest("Phiếu cọc tiền bắt buộc phải gắn mã đơn hàng tổng", "MISSING_ORDER_ID");
@@ -159,6 +163,7 @@ exports.debtDeductionService = {
                 const customer = await customer_1.Customer.findByPk(customerId, {
                     attributes: ["customerId", "customerName"],
                     transaction,
+                    lock: normalizedPaymentMethod === "surplus" ? transaction.LOCK.UPDATE : undefined,
                 });
                 if (!customer) {
                     throw appError_1.AppError.NotFound("Không tìm thấy thông tin khách hàng", "CUSTOMER_NOT_FOUND");
@@ -180,6 +185,16 @@ exports.debtDeductionService = {
                     if (!matchedOrders.some((o) => o.status === "pending")) {
                         throw appError_1.AppError.BadRequest("Chỉ có thể tạo phiếu cọc cho đơn hàng đang có mã chờ duyệt", "ORDER_NOT_PENDING");
                     }
+                    if (normalizedPaymentMethod === "surplus") {
+                        await (0, debtDeductionHelper_1.validateSurplusDepositRules)({
+                            customerId,
+                            orderGroupCode: normalizedGroupCode,
+                            amountRequested,
+                            checkPendingReservations: true,
+                            enforceMaxOrderTotal: true,
+                            transaction,
+                        });
+                    }
                 }
                 customerName = customer.customerName;
                 return await crud_helper_repository_1.CrudHelper.createData({
@@ -189,7 +204,7 @@ exports.debtDeductionService = {
                         customerId,
                         orderGroupCode: requestType === "ORDER_DEPOSIT" ? normalizedGroupCode : null,
                         amountRequested,
-                        paymentMethod: paymentMethod || "MANUAL",
+                        paymentMethod: normalizedPaymentMethod,
                         note: note?.trim() || null,
                         userId: currentUser.userId,
                         requestedBy: currentUser.fullName,
@@ -250,11 +265,32 @@ exports.debtDeductionService = {
                 if (!isAdminOrManager && request.userId !== currentUser.userId) {
                     throw appError_1.AppError.Forbidden("Bạn không có quyền sửa yêu cầu của người khác", "CANNOT_UPDATE_OTHERS_REQUEST");
                 }
+                const nextAmount = amountRequested !== undefined ? amountRequested : request.amountRequested;
+                const nextPaymentMethod = paymentMethod ? paymentMethod.trim() : request.paymentMethod;
+                if (nextPaymentMethod === "surplus" && request.requestType !== "ORDER_DEPOSIT") {
+                    throw appError_1.AppError.BadRequest("Phương thức trừ từ tiền dư chỉ áp dụng cho phiếu cọc tiền đơn hàng", "INVALID_PAYMENT_METHOD");
+                }
+                if (request.requestType === "ORDER_DEPOSIT" && nextPaymentMethod === "surplus") {
+                    await customer_1.Customer.findByPk(request.customerId, {
+                        attributes: ["customerId"],
+                        transaction,
+                        lock: transaction.LOCK.UPDATE,
+                    });
+                    await (0, debtDeductionHelper_1.validateSurplusDepositRules)({
+                        customerId: request.customerId,
+                        orderGroupCode: request.orderGroupCode || "",
+                        amountRequested: nextAmount,
+                        excludeRequestId: request.requestId,
+                        checkPendingReservations: true,
+                        enforceMaxOrderTotal: true,
+                        transaction,
+                    });
+                }
                 if (amountRequested !== undefined) {
                     request.amountRequested = amountRequested;
                 }
                 if (paymentMethod) {
-                    request.paymentMethod = paymentMethod;
+                    request.paymentMethod = nextPaymentMethod;
                 }
                 if (note !== undefined) {
                     request.note = note.trim() || null;
@@ -505,7 +541,7 @@ exports.debtDeductionService = {
                 };
             });
             if (telegramMessage) {
-                (0, telegramSendAlert_1.sendTelegramAlertOtp)(telegramMessage).catch((err) => {
+                (0, telegramSendAlert_1.sendTelegramAlertOtp)(telegramMessage, "debt_deduction").catch((err) => {
                     console.error("Lỗi gửi Telegram ngầm:", err);
                 });
             }

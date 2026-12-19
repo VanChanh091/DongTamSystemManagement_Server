@@ -20,7 +20,8 @@ const inventory_1 = require("../../models/warehouse/inventory/inventory");
 const planningPaper_1 = require("../../models/planning/planningPaper");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const inventoryRepository_1 = require("../../repository/warehouse/inventoryRepository");
-const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
+const customer_1 = require("../../models/customer/customer");
+const meiliSearchHelper_1 = require("../../utils/helper/meiliSearchHelper");
 const excelExporter_1 = require("../../utils/helper/export/excelExporter");
 const inventoryTransfers_1 = require("../../models/warehouse/inventory/inventoryTransfers");
 const liquidationInventory_1 = require("../../models/warehouse/inventory/liquidationInventory");
@@ -70,23 +71,92 @@ exports.inventoryService = {
             if (!validFields.includes(field)) {
                 throw appError_1.AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
             }
-            const index = meilisearch_connect_1.meiliClient.index("inventories");
             const filterCondition = filter === "gtZero" ? "qtyInventory > 0" : "qtyInventory < 0";
-            const searchResult = await index.search(keyword, {
-                attributesToSearchOn: [field],
-                attributesToRetrieve: ["inventoryId"],
-                filter: filterCondition,
-                page: Number(page) || 1,
-                hitsPerPage: Number(pageSize) || 25, //pageSize
-            });
-            const inventoryIds = searchResult.hits.map((hit) => hit.inventoryId);
+            const safePage = Math.max(1, Number(page) || 1);
+            const safePageSize = Math.min(100, Math.max(1, Number(pageSize) || 25));
+            let inventoryIds = [];
+            let totalInventory = 0;
+            let totalPages = 0;
+            let currentPage = safePage;
+            let isDegraded = false;
+            try {
+                const searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("inventories", keyword, {
+                    attributesToSearchOn: [field],
+                    attributesToRetrieve: ["inventoryId"],
+                    filter: filterCondition,
+                    page: safePage,
+                    hitsPerPage: safePageSize,
+                });
+                inventoryIds = searchResult.hits.map((hit) => hit.inventoryId);
+                totalInventory = searchResult.totalHits ?? inventoryIds.length;
+                totalPages = searchResult.totalPages ?? 1;
+                currentPage = searchResult.page ?? safePage;
+            }
+            catch (err) {
+                // Fallback sang MySQL bằng kỹ thuật limit + 1 (không chạy COUNT(*)) khi Meilisearch lỗi
+                if (!(0, meiliSearchHelper_1.isMeiliUnavailableError)(err))
+                    throw err;
+                isDegraded = true;
+                const trimmed = (keyword || "").trim();
+                const qtyOperator = filter === "gtZero" ? sequelize_1.Op.gt : sequelize_1.Op.lt;
+                const whereCondition = { qtyInventory: { [qtyOperator]: 0 } };
+                const include = [];
+                if (field === "orderId") {
+                    whereCondition.orderId = { [sequelize_1.Op.like]: `${trimmed}%` };
+                }
+                else if (field === "customerName") {
+                    include.push({
+                        model: order_1.Order,
+                        attributes: [],
+                        required: true,
+                        include: [
+                            {
+                                model: customer_1.Customer,
+                                attributes: [],
+                                where: { customerName: { [sequelize_1.Op.like]: `%${trimmed}%` } },
+                                required: true,
+                            },
+                        ],
+                    });
+                }
+                else if (field === "fullName") {
+                    include.push({
+                        model: order_1.Order,
+                        attributes: [],
+                        required: true,
+                        include: [
+                            {
+                                model: user_1.User,
+                                attributes: [],
+                                where: { fullName: { [sequelize_1.Op.like]: `%${trimmed}%` } },
+                                required: true,
+                            },
+                        ],
+                    });
+                }
+                const matched = await inventory_1.Inventory.findAll({
+                    attributes: ["inventoryId"],
+                    where: whereCondition,
+                    include,
+                    offset: (safePage - 1) * safePageSize,
+                    limit: safePageSize + 1,
+                    order: [["inventoryId", "DESC"]],
+                    subQuery: false,
+                });
+                const hasMore = matched.length > safePageSize;
+                const pageRows = hasMore ? matched.slice(0, safePageSize) : matched;
+                inventoryIds = pageRows.map((item) => item.inventoryId);
+                totalInventory = (safePage - 1) * safePageSize + inventoryIds.length + (hasMore ? 1 : 0);
+                totalPages = hasMore ? safePage + 1 : safePage;
+            }
             if (inventoryIds.length === 0) {
                 return {
                     message: "No inventories found",
                     data: [],
                     totalInventory: 0,
                     totalPages: 0,
-                    currentPage: page,
+                    currentPage: safePage,
+                    ...(isDegraded ? { isDegraded: true } : {}),
                 };
             }
             //query db
@@ -94,7 +164,7 @@ exports.inventoryService = {
                 searching: { inventoryId: { [sequelize_1.Op.in]: inventoryIds } },
                 filter: filter,
             });
-            const { rows } = await inventory_1.Inventory.findAndCountAll(options);
+            const rows = await inventory_1.Inventory.findAll(options);
             const totals = await inventoryRepository_1.inventoryRepository.inventoryTotals({
                 inventoryId: { [sequelize_1.Op.in]: rows.map((inv) => inv.inventoryId) },
             });
@@ -103,16 +173,21 @@ exports.inventoryService = {
                 .map((id) => rows.find((inventory) => inventory.inventoryId === id))
                 .filter(Boolean);
             return {
-                message: "Get inventory from Meilisearch & DB successfully",
+                message: isDegraded
+                    ? "Get inventory from MySQL fallback successfully"
+                    : "Get inventory from Meilisearch & DB successfully",
                 data: finalData,
-                totalInventory: searchResult.totalHits,
-                totalPages: searchResult.totalPages,
-                currentPage: searchResult.page,
+                totalInventory,
+                totalPages,
+                currentPage,
                 totalValueInventory: totals?.totalValueInventory || 0,
+                ...(isDegraded ? { isDegraded: true } : {}),
             };
         }
         catch (error) {
             console.error("Failed to get inventory:", error);
+            if (error instanceof appError_1.AppError)
+                throw error;
             throw appError_1.AppError.ServerError(error);
         }
     },

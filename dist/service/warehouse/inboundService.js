@@ -26,7 +26,7 @@ const inventoryRepository_1 = require("../../repository/warehouse/inventoryRepos
 const syntheticRepository_1 = require("../../repository/synthetic/syntheticRepository");
 const excelExporter_1 = require("../../utils/helper/export/excelExporter");
 const planningBoxMachineTime_1 = require("../../models/planning/planningBoxMachineTime");
-const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
+const meiliSearchHelper_1 = require("../../utils/helper/meiliSearchHelper");
 const planning_timeRunning_helper_1 = require("../../utils/helper/modelHelper/planning.timeRunning.helper");
 const meiliTransformer_1 = require("../../assets/configs/meilisearch/meiliTransformer");
 const inboundRowAndColumn_1 = require("../../utils/mapping/warehouse/inboundRowAndColumn");
@@ -443,7 +443,6 @@ exports.inboundService = {
             if (!validFields.includes(field)) {
                 throw appError_1.AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
             }
-            const index = meilisearch_connect_1.meiliClient.index("inboundHistories");
             let searchKeyword = keyword;
             let filter = [];
             if (field === "dateInbound") {
@@ -465,7 +464,7 @@ exports.inboundService = {
                 page: Number(page) || 1,
                 hitsPerPage: Number(pageSize) || 25, //pageSize
             };
-            const searchResult = await index.search(searchKeyword, searchOptions);
+            const searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("inboundHistories", searchKeyword, searchOptions);
             const inboundIds = searchResult.hits.map((hit) => hit.inboundId);
             if (inboundIds.length === 0) {
                 return {

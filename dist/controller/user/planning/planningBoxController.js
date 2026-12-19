@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.updatePlanningBoxes = exports.updateIndex_TimeRunningBox = exports.getPlanningBoxes = void 0;
 const planningBoxService_1 = require("../../../service/planning/planningBoxService");
 const appError_1 = require("../../../utils/appError");
+const meiliSearchHelper_1 = require("../../../utils/helper/meiliSearchHelper");
 const getPlanningBoxes = async (req, res, next) => {
     const { machine, field, keyword } = req.query;
     try {
@@ -18,6 +19,7 @@ const getPlanningBoxes = async (req, res, next) => {
         else {
             response = await planningBoxService_1.planningBoxService.getPlanningBox(machine);
         }
+        (0, meiliSearchHelper_1.setDegradedHeaderIfNeeded)(res, response);
         return res.status(200).json(response);
     }
     catch (error) {

@@ -111,7 +111,7 @@ exports.CacheKey = {
             lastUpdated: "synthetic:planning:lastUpdated", //planning paper
         },
         order: {
-            all: (status, page) => `syntheticOrder:${status}:${page}`,
+            all: (status, page, userId) => `syntheticOrder:${status}:userId:${userId ?? "all"}:page:${page}`,
             lastUpdated: "synthetic:order:lastUpdated",
         },
         reports: {

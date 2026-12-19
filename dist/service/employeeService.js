@@ -17,7 +17,7 @@ const excelExporter_1 = require("../utils/helper/export/excelExporter");
 const transactionHelper_1 = require("../utils/helper/transactionHelper");
 const employeeRepository_1 = require("../repository/employeeRepository");
 const employeeBasicInfo_1 = require("../models/employee/employeeBasicInfo");
-const meilisearch_connect_1 = require("../assets/configs/connect/meilisearch.connect");
+const meiliSearchHelper_1 = require("../utils/helper/meiliSearchHelper");
 const employeeCompanyInfo_1 = require("../models/employee/employeeCompanyInfo");
 const meiliTransformer_1 = require("../assets/configs/meilisearch/meiliTransformer");
 const orderHelpers_1 = require("../utils/helper/modelHelper/order/orderHelpers");
@@ -76,8 +76,7 @@ exports.employeeService = {
             if (!validFields.includes(field)) {
                 throw appError_1.AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
             }
-            const index = meilisearch_connect_1.meiliClient.index("employees");
-            const searchResult = await index.search(keyword, {
+            const searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("employees", keyword, {
                 attributesToSearchOn: [field],
                 attributesToRetrieve: ["employeeId"],
                 page: Number(page) || 1,

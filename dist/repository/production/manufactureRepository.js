@@ -15,6 +15,7 @@ const planningBoxMachineTime_1 = require("../../models/planning/planningBoxMachi
 const employeeCompanyInfo_1 = require("../../models/employee/employeeCompanyInfo");
 const timeOverflowPlanning_1 = require("../../models/planning/timeOverflowPlanning");
 const inventory_wip_sheets_1 = require("../../models/warehouse/inventory/inventory_wip_sheets");
+const product_1 = require("../../models/product/product");
 exports.manufactureRepo = {
     //====================================HELPER=======================================
     getEmployeeByCode: async (reportedBy, transaction) => {
@@ -217,8 +218,8 @@ exports.manufactureRepo = {
                         "orderId",
                         "dayReceiveOrder",
                         "flute",
+                        "isFSC",
                         "QC_box",
-                        "numberChild",
                         "instructSpecial",
                         "dateRequestShipping",
                         "quantityCustomer",
@@ -227,14 +228,15 @@ exports.manufactureRepo = {
                     ],
                     include: [
                         {
+                            model: box_1.Box,
+                            as: "box",
+                            attributes: { exclude: ["createdAt", "updatedAt", "orderId", "dongGoi"] },
+                        },
+                        {
                             model: customer_1.Customer,
                             attributes: ["customerName", "companyName"],
                         },
-                        {
-                            model: box_1.Box,
-                            as: "box",
-                            attributes: { exclude: ["createdAt", "updatedAt", "orderId"] },
-                        },
+                        { model: product_1.Product, attributes: ["productName", "maKhuon"] },
                     ],
                 },
             ],

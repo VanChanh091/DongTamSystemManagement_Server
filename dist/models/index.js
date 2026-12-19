@@ -63,6 +63,7 @@ const inventory_wip_sheets_1 = require("./warehouse/inventory/inventory_wip_shee
 const actionPlanTarget_1 = require("./admin/actionPlan/actionPlanTarget");
 const actionPlanDebtSnapshot_1 = require("./admin/actionPlan/actionPlanDebtSnapshot");
 const customerSurplus_1 = require("./customer/customerSurplus");
+const outboxEvent_1 = require("./system/outboxEvent");
 //admin
 const MachinePaper = (0, machinePaper_1.initMachinePaperModel)(database_connect_1.sequelize);
 const MachineBox = (0, machineBox_1.initMachineBoxModel)(database_connect_1.sequelize);
@@ -143,6 +144,8 @@ const CustomerCreditImage = (0, customerCreditImage_1.initCustomerCreditImageMod
 //action plan
 const ActionPlanTarget = (0, actionPlanTarget_1.initActionPlanTargetModel)(database_connect_1.sequelize);
 const ActionPlanDebtSnapshot = (0, actionPlanDebtSnapshot_1.initActionPlanDebtSnapshotModel)(database_connect_1.sequelize);
+//system
+const OutboxEvent = (0, outboxEvent_1.initOutboxEventModel)(database_connect_1.sequelize);
 const models = {
     //admin
     MachinePaper,
@@ -224,6 +227,8 @@ const models = {
     //action plan
     ActionPlanTarget,
     ActionPlanDebtSnapshot,
+    //system
+    OutboxEvent,
 };
 // Setup relationships
 (0, associations_1.setupAssociations)(models);

@@ -4,8 +4,15 @@ exports.exportExcelOrders = exports.completeOrder = exports.getAllSyntheticOrder
 const appError_1 = require("../../../utils/appError");
 const synthetic_orderService_1 = require("../../../service/synthetic/synthetic.orderService");
 const getAllSyntheticOrders = async (req, res, next) => {
-    const { page, pageSize, status, allOrders, orderId, field, keyword, startDate, endDate } = req.query;
+    const { page, pageSize, status, allOrders, orderId, field, keyword, startDate, endDate, saleUserId, } = req.query;
     try {
+        let parsedSaleUserId;
+        if (saleUserId !== undefined && saleUserId !== "") {
+            parsedSaleUserId = Number(saleUserId);
+            if (Number.isNaN(parsedSaleUserId)) {
+                throw appError_1.AppError.BadRequest("saleUserId không hợp lệ", "INVALID_SALE_USER_ID");
+            }
+        }
         // Xử lý trường hợp status truyền vào là chuỗi phẩy "pending,accepted"
         // hoặc là mảng có sẵn từ query của Express
         let response;
@@ -31,6 +38,8 @@ const getAllSyntheticOrders = async (req, res, next) => {
                 allOrders,
                 startDate,
                 endDate,
+                user: req.user,
+                saleUserId: parsedSaleUserId,
             });
         }
         else {
@@ -39,6 +48,8 @@ const getAllSyntheticOrders = async (req, res, next) => {
                 pageSize: Number(pageSize),
                 status: statusArray,
                 allOrders,
+                user: req.user,
+                saleUserId: parsedSaleUserId,
             });
         }
         return res.status(200).json(response);

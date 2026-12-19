@@ -1,12 +1,13 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.extractOrderGroupPrefix = exports.getOrderByStatus = exports.cachedStatus = exports.updateChildTable = exports.createDataTable = exports.calculateVolume = exports.calculateOrderMetrics = exports.generateOrderId = exports.validateCustomerAndProduct = void 0;
+exports.extractOrderGroupPrefix = exports.filterUnplannedAndPartialOrders = exports.getOrderByStatus = exports.cachedStatus = exports.updateChildTable = exports.createDataTable = exports.calculateVolume = exports.calculateOrderMetrics = exports.generateOrderId = exports.validateCustomerAndProduct = void 0;
 exports.formatterStructureOrder = formatterStructureOrder;
 const sequelize_1 = require("sequelize");
 const order_1 = require("../../../../models/order/order");
 const product_1 = require("../../../../models/product/product");
 const customer_1 = require("../../../../models/customer/customer");
 const customerPayment_1 = require("../../../../models/customer/customerPayment");
+const inventoryTransfers_1 = require("../../../../models/warehouse/inventory/inventoryTransfers");
 const orderRepository_1 = require("../../../../repository/orderRepository");
 const validateCustomerAndProduct = async (customerId, productId, transaction) => {
     const customer = await customer_1.Customer.findOne({
@@ -224,6 +225,41 @@ const getOrderByStatus = async ({ statusList, userId, role, ownOnly, }) => {
     return { data: rows };
 };
 exports.getOrderByStatus = getOrderByStatus;
+const filterUnplannedAndPartialOrders = async (orders) => {
+    if (orders.length === 0) {
+        return [];
+    }
+    const plannedOrderIds = orders
+        .filter((order) => (order.PlanningPapers || []).length > 0)
+        .map((order) => order.orderId);
+    const transferredMap = new Map();
+    if (plannedOrderIds.length > 0) {
+        const transferTotals = await inventoryTransfers_1.InventoryTransfers.findAll({
+            where: { targetId: { [sequelize_1.Op.in]: plannedOrderIds } },
+            attributes: [
+                "targetId",
+                [sequelize_1.Sequelize.fn("SUM", sequelize_1.Sequelize.col("qtyTransfers")), "totalTransferred"],
+            ],
+            group: ["targetId"],
+            raw: true,
+        });
+        for (const row of transferTotals) {
+            transferredMap.set(row.targetId, Number(row.totalTransferred || 0));
+        }
+    }
+    return orders.filter((order) => {
+        const planningPapers = order.PlanningPapers || [];
+        // Chưa xếp kế hoạch (unplanned)
+        if (planningPapers.length === 0) {
+            return true;
+        }
+        // Xếp 1 phần (partial): tổng chạy kế hoạch + điều chuyển kho < số lượng sản xuất
+        const totalRunningPlan = planningPapers.reduce((sum, p) => sum + Number(p.runningPlan || 0), 0);
+        const totalTransferred = transferredMap.get(order.orderId) || 0;
+        return totalRunningPlan + totalTransferred < Number(order.quantityManufacture || 0);
+    });
+};
+exports.filterUnplannedAndPartialOrders = filterUnplannedAndPartialOrders;
 /**
  * Cắt phần prefix đơn tổng (vd: "100/26/11/D001" -> "100/26/11/D").
  */

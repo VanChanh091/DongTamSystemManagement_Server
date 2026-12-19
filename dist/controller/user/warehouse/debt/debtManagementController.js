@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getCustomerSurpluses = exports.writeOffDebt = exports.importAmountPayment = exports.paymentDebtByCustomerId = exports.exportDebtCustomer = exports.handleClosingDebt = exports.getCustomerDebtSummary = void 0;
+exports.getAvailableSurplusForDeposit = exports.getCustomerSurpluses = exports.writeOffDebt = exports.importAmountPayment = exports.paymentDebtByCustomerId = exports.exportDebtCustomer = exports.handleClosingDebt = exports.getCustomerDebtSummary = void 0;
 const appError_1 = require("../../../../utils/appError");
 const debtManagementService_1 = require("../../../../service/debt/debtManagementService");
 //=================================CLOSING DEBT=======================================
@@ -130,4 +130,24 @@ const getCustomerSurpluses = async (req, res, next) => {
     }
 };
 exports.getCustomerSurpluses = getCustomerSurpluses;
+const getAvailableSurplusForDeposit = async (req, res, next) => {
+    const { customerId, excludeRequestId } = req.query;
+    try {
+        if (!customerId || !customerId.trim()) {
+            throw appError_1.AppError.BadRequest("Cần truyền mã khách hàng", "MISSING_CUSTOMER_ID");
+        }
+        const parsedExcludeId = excludeRequestId !== undefined && excludeRequestId !== ""
+            ? Number(excludeRequestId)
+            : undefined;
+        const response = await debtManagementService_1.debtManagementService.getAvailableSurplusForDeposit({
+            customerId: customerId.trim(),
+            excludeRequestId: parsedExcludeId && Number.isFinite(parsedExcludeId) ? parsedExcludeId : undefined,
+        });
+        return res.status(200).json(response);
+    }
+    catch (error) {
+        next(error);
+    }
+};
+exports.getAvailableSurplusForDeposit = getAvailableSurplusForDeposit;
 //# sourceMappingURL=debtManagementController.js.map

@@ -25,7 +25,7 @@ exports.orderRepository = {
                 { model: box_1.Box, as: "box", attributes: { exclude: ["createdAt", "updatedAt"] } },
                 { model: orderImage_1.OrderImage, attributes: ["imageUrl"] },
                 { model: user_1.User, attributes: ["fullName"] },
-                { model: planningPaper_1.PlanningPaper, attributes: ["planningId"], required: false },
+                { model: planningPaper_1.PlanningPaper, attributes: ["planningId", "runningPlan"], required: false },
             ],
             order: [
                 // sort theo accept -> planning | pending -> reject

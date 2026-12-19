@@ -18,7 +18,8 @@ const planningBox_1 = require("../../models/planning/planningBox");
 const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
-const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
+const customer_1 = require("../../models/customer/customer");
+const meiliSearchHelper_1 = require("../../utils/helper/meiliSearchHelper");
 const planningBoxMachineTime_1 = require("../../models/planning/planningBoxMachineTime");
 const timeOverflowPlanning_1 = require("../../models/planning/timeOverflowPlanning");
 const timeRunningPaper_1 = require("./helper/timeRunningPaper");
@@ -134,16 +135,67 @@ exports.planningPaperService = {
             if (!validFields.includes(field)) {
                 throw appError_1.AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
             }
-            const index = meilisearch_connect_1.meiliClient.index("planningPapers");
-            const searchResult = await index.search(keyword, {
-                attributesToSearchOn: [field],
-                attributesToRetrieve: ["planningId"],
-                filter: `chooseMachine = "${machine}" AND status IN ${JSON.stringify(filterStatus)}`,
-                limit: 100,
-            });
-            const planningIds = searchResult.hits.map((hit) => hit.planningId);
+            let planningIds = [];
+            let isDegraded = false;
+            try {
+                const searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("planningPapers", keyword, {
+                    attributesToSearchOn: [field],
+                    attributesToRetrieve: ["planningId"],
+                    filter: `chooseMachine = "${machine}" AND status IN ${JSON.stringify(filterStatus)}`,
+                    limit: 100,
+                });
+                planningIds = searchResult.hits.map((hit) => hit.planningId);
+            }
+            catch (err) {
+                // Fallback sang MySQL (Sequelize ORM, giới hạn 100 bản ghi) khi Meilisearch lỗi
+                if (!(0, meiliSearchHelper_1.isMeiliUnavailableError)(err))
+                    throw err;
+                isDegraded = true;
+                const trimmed = (keyword || "").trim();
+                const whereCondition = {
+                    chooseMachine: machine,
+                    status: { [sequelize_1.Op.in]: filterStatus },
+                };
+                const include = [];
+                if (field === "orderId") {
+                    whereCondition.orderId = { [sequelize_1.Op.like]: `${trimmed}%` };
+                }
+                else if (field === "ghepKho") {
+                    const numVal = Number(trimmed);
+                    if (Number.isNaN(numVal)) {
+                        return { message: "No planning papers found", data: [], isDegraded: true };
+                    }
+                    whereCondition.ghepKho = numVal;
+                }
+                else if (field === "customerName") {
+                    include.push({
+                        model: order_1.Order,
+                        attributes: [],
+                        required: true,
+                        include: [
+                            {
+                                model: customer_1.Customer,
+                                attributes: [],
+                                where: { customerName: { [sequelize_1.Op.like]: `%${trimmed}%` } },
+                                required: true,
+                            },
+                        ],
+                    });
+                }
+                const matched = await planningPaper_1.PlanningPaper.findAll({
+                    attributes: ["planningId"],
+                    where: whereCondition,
+                    include,
+                    limit: 100,
+                });
+                planningIds = matched.map((m) => m.planningId);
+            }
             if (!planningIds || planningIds.length === 0) {
-                return { message: "No planning papers found", data: [] };
+                return {
+                    message: "No planning papers found",
+                    data: [],
+                    ...(isDegraded ? { isDegraded: true } : {}),
+                };
             }
             //query db
             const { rows } = await planningPaperRepository_1.planningPaperRepository.getPlanningPaper({
@@ -154,8 +206,11 @@ exports.planningPaperService = {
                 .map((id) => rows.find((p) => p.planningId === id))
                 .filter(Boolean);
             return {
-                message: `Search by ${field} from Meilisearch & DB`,
+                message: isDegraded
+                    ? `Search by ${field} from MySQL fallback`
+                    : `Search by ${field} from Meilisearch & DB`,
                 data: finalData,
+                ...(isDegraded ? { isDegraded: true } : {}),
             };
         }
         catch (error) {

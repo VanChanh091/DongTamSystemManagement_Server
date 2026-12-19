@@ -19,13 +19,31 @@ const inventoryLogService_1 = require("../inventory/inventoryLogService");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const syntheticRepository_1 = require("../../repository/synthetic/syntheticRepository");
 const excelExporter_1 = require("../../utils/helper/export/excelExporter");
-const meilisearch_connect_1 = require("../../assets/configs/connect/meilisearch.connect");
+const meiliSearchHelper_1 = require("../../utils/helper/meiliSearchHelper");
 const orderRowAndColumn_1 = require("../../utils/mapping/orderRowAndColumn");
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { order } = cacheKey_1.CacheKey.synthetic;
+const resolveEffectiveUserId = (user, saleUserId) => {
+    const dept = user.department?.toLowerCase();
+    // 1. Sale thường: luôn chỉ xem đơn của bản thân
+    if (user.role === "user" && dept === "sale") {
+        return user.userId;
+    }
+    // 2. Admin / Auditor / Sale Manager: được xem tất cả hoặc lọc theo saleUserId
+    const canFilterBySale = user.role === "admin" ||
+        user.role === "auditor" ||
+        (user.role === "manager" && dept === "sale");
+    if (canFilterBySale) {
+        return saleUserId;
+    }
+    // 3. Kế toán, Nghiệp vụ và các phòng ban khác: luôn xem tất cả, không lọc theo user sale
+    return undefined;
+};
 exports.syntheticOrderService = {
-    getAllOrderByStatus: async ({ page, pageSize, status, allOrders, }) => {
+    getAllOrderByStatus: async ({ page, pageSize, status, allOrders, user, saleUserId, }) => {
         try {
+            const effectiveUserId = resolveEffectiveUserId(user, saleUserId);
+            const userCondition = effectiveUserId ? { userId: effectiveUserId } : {};
             const volatileStatuses = ["accept", "planning"];
             const isVolatile = Array.isArray(status)
                 ? status.some((s) => volatileStatuses.includes(s))
@@ -36,9 +54,10 @@ exports.syntheticOrderService = {
                     pageSize,
                     status,
                     allOrders,
+                    condition: userCondition,
                 });
                 return {
-                    message: "Get all orders successfully",
+                    message: `Get all orders from volatile status successfully`,
                     data: rows,
                     totalOrders: count,
                     totalPages: Math.ceil(count / pageSize),
@@ -47,7 +66,7 @@ exports.syntheticOrderService = {
             }
             const statusString = Array.isArray(status) ? status.join(",") : status;
             const key = allOrders === "all" ? "all" : statusString;
-            const cacheKey = order.all(key, page);
+            const cacheKey = order.all(key, page, effectiveUserId);
             const { isChanged } = await cacheManager_1.CacheManager.check([{ model: order_1.Order, as: "Order" }, { model: inventory_1.Inventory }], "syntheticOrder");
             if (isChanged) {
                 await cacheManager_1.CacheManager.clear("syntheticOrder");
@@ -59,7 +78,7 @@ exports.syntheticOrderService = {
                         console.log("✅ Data PlanningPaper from Redis");
                     return {
                         ...JSON.parse(cachedData),
-                        message: `get all orders with status: ${key} from cache successfully`,
+                        message: `get all orders from cache with status: ${key} successfully`,
                     };
                 }
             }
@@ -68,9 +87,10 @@ exports.syntheticOrderService = {
                 pageSize,
                 status,
                 allOrders,
+                condition: userCondition,
             });
             const responseData = {
-                message: "Get all orders successfully",
+                message: `Get all orders with status: ${statusString} successfully`,
                 data: rows,
                 totalOrders: count,
                 totalPages: Math.ceil(count / pageSize),
@@ -94,16 +114,18 @@ exports.syntheticOrderService = {
         }
         catch (error) {
             console.error("Error get box detail:", error);
+            if (error instanceof appError_1.AppError)
+                throw error;
             throw appError_1.AppError.ServerError(error);
         }
     },
-    getSyntheticOrderByField: async ({ field, keyword, page, pageSize, status, allOrders, startDate, endDate, }) => {
+    getSyntheticOrderByField: async ({ field, keyword, page, pageSize, status, allOrders, startDate, endDate, user, saleUserId, }) => {
         try {
             const validFields = ["orderId", "customerName", "dayReceiveOrder", "fullName"];
             if (!validFields.includes(field)) {
                 throw appError_1.AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
             }
-            const index = meilisearch_connect_1.meiliClient.index("orders");
+            const effectiveUserId = resolveEffectiveUserId(user, saleUserId);
             let statusFilter;
             if (allOrders === "all") {
                 statusFilter = ["accept", "planning", "completed"];
@@ -114,6 +136,9 @@ exports.syntheticOrderService = {
             // Phân quyền và Trạng thái
             const statusFormatted = statusFilter.map((s) => `"${s}"`).join(", ");
             let filters = [`status IN [${statusFormatted}]`];
+            if (effectiveUserId) {
+                filters.push(`userId = ${effectiveUserId}`);
+            }
             // Lọc theo ngày nếu có
             let searchKeyword = keyword;
             if (field === "dayReceiveOrder") {
@@ -127,7 +152,7 @@ exports.syntheticOrderService = {
                 console.log(`start: ${startDate} - end: ${endDate}`);
                 console.log(`filter: ${filters.join(" AND ")}`);
             }
-            const searchResult = await index.search(searchKeyword, {
+            const searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("orders", searchKeyword, {
                 filter: filters.join(" AND "),
                 attributesToRetrieve: ["orderId"],
                 attributesToSearchOn: searchKeyword ? [field] : [],
@@ -149,7 +174,10 @@ exports.syntheticOrderService = {
             const { rows } = await syntheticRepository_1.syntheticRepository.getAllOrderByStatus({
                 status,
                 allOrders,
-                condition: { orderId: { [sequelize_1.Op.in]: orderIds } },
+                condition: {
+                    orderId: { [sequelize_1.Op.in]: orderIds },
+                    ...(effectiveUserId ? { userId: effectiveUserId } : {}),
+                },
             });
             // Sắp xếp lại thứ tự của SQL theo đúng thứ tự của Meilisearch
             const finalData = orderIds.map((id) => rows.find((o) => o.orderId === id)).filter(Boolean);
@@ -163,6 +191,8 @@ exports.syntheticOrderService = {
         }
         catch (error) {
             console.error("Error get box detail:", error);
+            if (error instanceof appError_1.AppError)
+                throw error;
             throw appError_1.AppError.ServerError(error);
         }
     },

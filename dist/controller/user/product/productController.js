@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.exportExcelProduct = exports.deleteProduct = exports.updateProduct = exports.addProduct = exports.getProducts = void 0;
 const productService_1 = require("../../../service/productService");
+const meiliSearchHelper_1 = require("../../../utils/helper/meiliSearchHelper");
 const getProducts = async (req, res, next) => {
     const { field, keyword, page = 1, pageSize = 20, noPaging = false, } = req.query;
     try {
@@ -23,6 +24,7 @@ const getProducts = async (req, res, next) => {
                 noPaging,
             });
         }
+        (0, meiliSearchHelper_1.setDegradedHeaderIfNeeded)(res, response);
         return res.status(200).json(response);
     }
     catch (error) {

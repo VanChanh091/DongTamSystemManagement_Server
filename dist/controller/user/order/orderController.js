@@ -8,6 +8,7 @@ const dotenv_1 = __importDefault(require("dotenv"));
 dotenv_1.default.config();
 const orderService_1 = require("../../../service/orderService");
 const cloudinary_connect_1 = __importDefault(require("../../../assets/configs/connect/cloudinary.connect"));
+const meiliSearchHelper_1 = require("../../../utils/helper/meiliSearchHelper");
 //===============================ORDER AUTOCOMPLETE=====================================
 const getOrderIdRaw = async (req, res, next) => {
     const { orderId } = req.query;
@@ -81,6 +82,7 @@ const getOrderAcceptted = async (req, res, next) => {
         else {
             response = await orderService_1.orderService.getOrderAcceptted(ownOnly, req.user);
         }
+        (0, meiliSearchHelper_1.setDegradedHeaderIfNeeded)(res, response);
         return res.status(200).json(response);
     }
     catch (error) {
