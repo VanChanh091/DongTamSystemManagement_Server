@@ -8,7 +8,7 @@ import { OutboundDetail } from "../../models/warehouse/outbound/outboundDetail";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { DeliveryRequest } from "../../models/delivery/deliveryRequest";
 import { deliveryRepository } from "../../repository/deliveryRepository";
-import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
+import { safeMeiliSearch } from "../../utils/helper/meiliSearchHelper";
 
 export const deliveryRequestService = {
   getDeliveryRequest: async () => {
@@ -29,10 +29,8 @@ export const deliveryRequestService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
-      const index = meiliClient.index("deliveryRequest");
-
-      // Tìm kiếm trên Meilisearch để lấy orderId
-      const searchResult = await index.search(keyword, {
+      // Tìm kiếm trên Meilisearch để lấy requestId
+      const searchResult = await safeMeiliSearch("deliveryRequest", keyword, {
         filter: 'status = "requested"',
         attributesToSearchOn: [field],
         attributesToRetrieve: ["requestId"], // Chỉ lấy requestId
@@ -59,6 +57,7 @@ export const deliveryRequestService = {
       };
     } catch (error) {
       console.error("❌ get delivery request failed:", error);
+      if (error instanceof AppError) throw error;
       throw AppError.ServerError(error);
     }
   },

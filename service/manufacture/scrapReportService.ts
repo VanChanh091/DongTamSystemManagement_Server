@@ -10,7 +10,7 @@ import { ScrapReport } from "../../models/scrap/scrapReport";
 import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { manufactureRepo } from "../../repository/production/manufactureRepository";
-import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
+import { safeMeiliSearch } from "../../utils/helper/meiliSearchHelper";
 import { meiliTransformer } from "../../assets/configs/meilisearch/meiliTransformer";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { safeRedis } from "../../assets/configs/connect/redis.connect";
@@ -127,8 +127,6 @@ export const scrapReportService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
-      const index = meiliClient.index("scrapReports");
-
       let searchKeyword = keyword;
       let filter = [];
 
@@ -156,7 +154,7 @@ export const scrapReportService = {
         hitsPerPage: Number(pageSize) || 25, //pageSize
       };
 
-      const searchResult = await index.search(searchKeyword, searchOptions);
+      const searchResult = await safeMeiliSearch("scrapReports", searchKeyword, searchOptions);
 
       const scrapIds = searchResult.hits.map((hit: any) => hit.scrapId);
       if (scrapIds.length === 0) {
@@ -189,6 +187,7 @@ export const scrapReportService = {
       };
     } catch (error) {
       console.error("❌ get scrap reports by field failed:", error);
+      if (error instanceof AppError) throw error;
       throw AppError.ServerError(error);
     }
   },

@@ -5,7 +5,7 @@ import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { PaperRequirements } from "../../models/planning/requirement/paperRequirements";
 import { paperRequirementRepo } from "../../repository/planning/paperRequirementRepository";
-import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
+import { safeMeiliSearch } from "../../utils/helper/meiliSearchHelper";
 import { Op } from "sequelize";
 
 const devEnvironment = process.env.NODE_ENV !== "production";
@@ -80,10 +80,9 @@ export const paperRequirementService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
-      const index = meiliClient.index("planningPapers");
       const filterStatus = ["planning", "lackQty", "producing", "requested"];
 
-      const searchResult = await index.search(keyword, {
+      const searchResult = await safeMeiliSearch("planningPapers", keyword, {
         attributesToSearchOn: [field],
         attributesToRetrieve: ["planningId"],
         filter: `chooseMachine = "${machine}" AND status IN ${JSON.stringify(filterStatus)}`,

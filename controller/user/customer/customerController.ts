@@ -2,6 +2,7 @@ import { Order } from "../../../models/order/order";
 import { NextFunction, Request, Response } from "express";
 import { customerService } from "../../../service/customerService";
 import { AppError } from "../../../utils/appError";
+import { setDegradedHeaderIfNeeded } from "../../../utils/helper/meiliSearchHelper";
 
 export const getCustomers = async (req: Request, res: Response, next: NextFunction) => {
   const {
@@ -45,6 +46,7 @@ export const getCustomers = async (req: Request, res: Response, next: NextFuncti
       });
     }
 
+    setDegradedHeaderIfNeeded(res, response);
     return res.status(200).json(response);
   } catch (error) {
     next(error);

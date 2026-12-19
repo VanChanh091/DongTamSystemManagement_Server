@@ -18,7 +18,10 @@ import { runInTransaction } from "../utils/helper/transactionHelper";
 import { customerRepository } from "../repository/customerRepository";
 import { exportExcelStreamResponse } from "../utils/helper/export/excelExporter";
 import { exportCustomerInfoPDF } from "../utils/helper/export/exportPDF";
-import { meiliClient } from "../assets/configs/connect/meilisearch.connect";
+import {
+  isMeiliUnavailableError,
+  safeMeiliSearch,
+} from "../utils/helper/meiliSearchHelper";
 import { meiliTransformer } from "../assets/configs/meilisearch/meiliTransformer";
 import { customerColumns, mappingCustomerRow } from "../utils/mapping/customerRowAndColumn";
 import { createDataTable, updateChildTable } from "../utils/helper/modelHelper/order/orderHelpers";
@@ -119,8 +122,6 @@ export const customerService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
-      const index = meiliClient.index("customers");
-
       // Lọc theo ngày nếu có
       let searchKeyword = keyword;
       let filters = [];
@@ -135,41 +136,80 @@ export const customerService = {
           const endTimestamp = dayjsUtc.tz(endDate, VN_TZ).endOf("day").unix();
           filters.push(`createdAt <= ${endTimestamp}`);
         }
-
-        // console.log(`start: ${startDate} - end: ${endDate}`);
-        // console.log(`filter: ${filters.join(" AND ")}`);
       }
 
-      const searchResult = await index.search(searchKeyword, {
-        filter: filters.join(" AND "),
-        attributesToRetrieve: ["customerId"],
-        attributesToSearchOn: searchKeyword ? [field] : [],
-        sort: ["customerSeq:desc"],
-        page: Number(page) || 1,
-        hitsPerPage: Number(pageSize) || 25, //pageSize
-      });
+      const safePage = Math.max(1, Number(page) || 1);
+      const safePageSize = Math.min(100, Math.max(1, Number(pageSize) || 25));
 
-      const customerIds = searchResult.hits.map((hit: any) => hit.customerId);
-      if (customerIds.length === 0) {
-        return {
-          message: "No customers found",
-          data: [],
-          totalCustomers: 0,
-          totalPages: 0,
-          currentPage: page,
-        };
+      let finalData: Customer[] = [];
+      let totalCustomers = 0;
+      let totalPages = 0;
+      let currentPage = safePage;
+      let isDegraded = false;
+
+      try {
+        const searchResult = await safeMeiliSearch("customers", searchKeyword, {
+          filter: filters.join(" AND "),
+          attributesToRetrieve: ["customerId"],
+          attributesToSearchOn: searchKeyword ? [field] : [],
+          sort: ["customerSeq:desc"],
+          page: safePage,
+          hitsPerPage: safePageSize,
+        });
+
+        const customerIds = searchResult.hits.map((hit: any) => hit.customerId);
+        if (customerIds.length === 0) {
+          return {
+            message: "No customers found",
+            data: [],
+            totalCustomers: 0,
+            totalPages: 0,
+            currentPage: safePage,
+          };
+        }
+
+        //query db
+        const options = customerRepository.buildCustomersOptions({
+          whereCondition: { customerId: { [Op.in]: customerIds } },
+        });
+        const customers = await Customer.findAll(options);
+
+        // Sắp xếp lại thứ tự của SQL theo đúng thứ tự của Meilisearch
+        finalData = customerIds
+          .map((id) => customers.find((customer) => customer.customerId === id))
+          .filter((customer): customer is Customer => Boolean(customer));
+        totalCustomers = searchResult.totalHits ?? finalData.length;
+        totalPages = searchResult.totalPages ?? 1;
+        currentPage = searchResult.page ?? safePage;
+      } catch (err) {
+        // Fallback sang MySQL bằng kỹ thuật limit + 1 (không chạy COUNT(*)) khi Meilisearch lỗi
+        if (!isMeiliUnavailableError(err)) throw err;
+
+        isDegraded = true;
+        const trimmed = (keyword || "").trim();
+        const whereCondition: any = {};
+
+        if (field === "customerId" || field === "phone") {
+          whereCondition[field] = { [Op.like]: `${trimmed}%` };
+        } else if (field === "customerName" || field === "cskh") {
+          whereCondition[field] = { [Op.like]: `%${trimmed}%` };
+        } else if (field === "createdAt" && startDate && endDate) {
+          const startDt = dayjsUtc.tz(startDate, VN_TZ).startOf("day").toDate();
+          const endDt = dayjsUtc.tz(endDate, VN_TZ).endOf("day").toDate();
+          whereCondition.createdAt = { [Op.between]: [startDt, endDt] };
+        }
+
+        const fallbackOptions = customerRepository.buildCustomersOptions({ whereCondition });
+        fallbackOptions.offset = (safePage - 1) * safePageSize;
+        fallbackOptions.limit = safePageSize + 1;
+        fallbackOptions.order = [["customerSeq", "DESC"]];
+
+        const rows = await Customer.findAll(fallbackOptions);
+        const hasMore = rows.length > safePageSize;
+        finalData = hasMore ? rows.slice(0, safePageSize) : rows;
+        totalCustomers = (safePage - 1) * safePageSize + finalData.length + (hasMore ? 1 : 0);
+        totalPages = hasMore ? safePage + 1 : safePage;
       }
-
-      //query db
-      const options = customerRepository.buildCustomersOptions({
-        whereCondition: { customerId: { [Op.in]: customerIds } },
-      });
-      const customers = await Customer.findAll(options);
-
-      // Sắp xếp lại thứ tự của SQL theo đúng thứ tự của Meilisearch
-      const finalData = customerIds
-        .map((id) => customers.find((customer) => customer.customerId === id))
-        .filter((customer): customer is Customer => Boolean(customer));
 
       // Gắn nợ động từ debtRepository (giống luồng duyệt đơn)
       const validCustomerIds = finalData.map((c) => c.customerId).filter(Boolean);
@@ -197,11 +237,14 @@ export const customerService = {
       }));
 
       return {
-        message: "Get customers from Meilisearch & DB successfully",
+        message: isDegraded
+          ? "Get customers from MySQL fallback successfully"
+          : "Get customers from Meilisearch & DB successfully",
         data: enrichedData,
-        totalCustomers: searchResult.totalHits,
-        totalPages: searchResult.totalPages,
-        currentPage: searchResult.page,
+        totalCustomers,
+        totalPages,
+        currentPage,
+        ...(isDegraded ? { isDegraded: true } : {}),
       };
     } catch (error) {
       console.error(`Failed to get customers by ${field}`, error);

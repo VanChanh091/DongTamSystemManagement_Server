@@ -14,7 +14,7 @@ import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { PlanningPaper } from "../../models/planning/planningPaper";
 import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { exportExcelDbPlanning } from "../../utils/helper/export/excelExporter";
-import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
+import { safeMeiliSearch } from "../../utils/helper/meiliSearchHelper";
 import { syntheticRepository } from "../../repository/synthetic/syntheticRepository";
 import { buildStagesDetails } from "../../utils/helper/modelHelper/planning.timeRunning.helper";
 
@@ -95,10 +95,8 @@ export const syntheticPlanningService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
-      const index = meiliClient.index("dashboard");
-
       // Tìm kiếm trên Meilisearch để lấy planningId
-      const searchResult = await index.search(keyword, {
+      const searchResult = await safeMeiliSearch("dashboard", keyword, {
         attributesToSearchOn: [field],
         attributesToRetrieve: ["planningId"], // Chỉ lấy planningId
         page: Number(page) || 1,

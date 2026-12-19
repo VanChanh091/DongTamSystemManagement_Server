@@ -276,6 +276,7 @@ describe("orderService", () => {
     expect(searchMock).toHaveBeenCalledWith(
       "DH",
       expect.objectContaining({ filter: 'status IN ["accept"] AND userId = 2' }),
+      expect.objectContaining({ signal: expect.anything() }),
     );
 
     searchMock.mockResolvedValueOnce({

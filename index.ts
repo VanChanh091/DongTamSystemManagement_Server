@@ -49,6 +49,8 @@ import {
 import { stopCronJobs } from "./utils/cronJob/cronjob";
 import { closeInspectionWorker } from "./assets/configs/queue/inspection.worker";
 import { closeInspectionQueue } from "./assets/configs/queue/inspection.queue";
+import { closeMeiliSyncWorker } from "./assets/configs/queue/meiliSync.worker";
+import { closeMeiliSyncQueue } from "./assets/configs/queue/meiliSync.queue";
 import { closeRedisConnections } from "./assets/configs/connect/redis.connect";
 
 import { connectMeilisearch } from "./assets/configs/connect/meilisearch.connect";
@@ -206,7 +208,12 @@ const gracefulShutdown = async (signal: string) => {
       io.close(() => resolve());
     });
 
-    await Promise.allSettled([closeInspectionWorker(), closeInspectionQueue()]);
+    await Promise.allSettled([
+      closeInspectionWorker(),
+      closeInspectionQueue(),
+      closeMeiliSyncWorker(),
+      closeMeiliSyncQueue(),
+    ]);
     await closeRedisConnections();
     await sequelize.close();
 

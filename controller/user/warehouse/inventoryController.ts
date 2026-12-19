@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import { inventoryService } from "../../../service/inventory/inventoryService";
 import { AppError } from "../../../utils/appError";
+import { setDegradedHeaderIfNeeded } from "../../../utils/helper/meiliSearchHelper";
 import { liquidationInvService } from "../../../service/inventory/liquidationInvService";
 import { inventoryLogService } from "../../../service/inventory/inventoryLogService";
 import { invWipSheetService } from "../../../service/inventory/inventoryWipSheetService";
@@ -30,6 +31,7 @@ export const getAllInventory = async (req: Request, res: Response, next: NextFun
       response = await inventoryService.getAllInventory(Number(page), Number(pageSize), filter);
     }
 
+    setDegradedHeaderIfNeeded(res, response);
     return res.status(200).json(response);
   } catch (error) {
     next(error);

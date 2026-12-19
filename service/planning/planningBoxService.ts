@@ -14,7 +14,12 @@ import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { CrudHelper } from "../../repository/helper/crud.helper.repository";
-import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
+import { Order } from "../../models/order/order";
+import { Customer } from "../../models/customer/customer";
+import {
+  isMeiliUnavailableError,
+  safeMeiliSearch,
+} from "../../utils/helper/meiliSearchHelper";
 import { timeOverflowPlanning } from "../../models/planning/timeOverflowPlanning";
 import { meiliTransformer } from "../../assets/configs/meilisearch/meiliTransformer";
 import { planningBoxRepository } from "../../repository/planning/planningBoxRepository";
@@ -151,18 +156,78 @@ export const planningBoxService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
-      const index = meiliClient.index("planningBoxes");
+      let planningBoxIdsArr: number[] = [];
+      let isDegraded = false;
 
-      const searchResult = await index.search(keyword, {
-        attributesToSearchOn: [field],
-        attributesToRetrieve: ["planningBoxId"],
-        filter: `boxTimes.machine = "${machine}" AND boxTimes.status IN ${JSON.stringify(filterStatus)}`,
-        limit: 100,
-      });
+      try {
+        const searchResult = await safeMeiliSearch("planningBoxes", keyword, {
+          attributesToSearchOn: [field],
+          attributesToRetrieve: ["planningBoxId"],
+          filter: `boxTimes.machine = "${machine}" AND boxTimes.status IN ${JSON.stringify(filterStatus)}`,
+          limit: 100,
+        });
+        planningBoxIdsArr = searchResult.hits.map((hit: any) => hit.planningBoxId);
+      } catch (err) {
+        // Fallback sang MySQL (Sequelize ORM, giới hạn 100 bản ghi) khi Meilisearch lỗi
+        if (!isMeiliUnavailableError(err)) throw err;
 
-      const planningBoxIdsArr = searchResult.hits.map((hit: any) => hit.planningBoxId);
+        isDegraded = true;
+        const trimmed = (keyword || "").trim();
+        const whereCondition: any = {};
+        const include: any[] = [
+          {
+            model: PlanningBoxTime,
+            as: "boxTimes",
+            attributes: [],
+            where: {
+              machine,
+              status: { [Op.in]: filterStatus },
+            },
+            required: true,
+          },
+        ];
+
+        if (field === "orderId") {
+          whereCondition.orderId = { [Op.like]: `${trimmed}%` };
+        } else if (field === "QC_box") {
+          include.push({
+            model: Order,
+            attributes: [],
+            where: { QC_box: { [Op.like]: `%${trimmed}%` } },
+            required: true,
+          });
+        } else if (field === "customerName") {
+          include.push({
+            model: Order,
+            attributes: [],
+            required: true,
+            include: [
+              {
+                model: Customer,
+                attributes: [],
+                where: { customerName: { [Op.like]: `%${trimmed}%` } },
+                required: true,
+              },
+            ],
+          });
+        }
+
+        const matched = await PlanningBox.findAll({
+          attributes: ["planningBoxId"],
+          where: whereCondition,
+          include,
+          limit: 100,
+          subQuery: false,
+        });
+        planningBoxIdsArr = [...new Set(matched.map((m) => m.planningBoxId))];
+      }
+
       if (!planningBoxIdsArr || planningBoxIdsArr.length === 0) {
-        return { message: "No planning boxes found", data: [] };
+        return {
+          message: "No planning boxes found",
+          data: [],
+          ...(isDegraded ? { isDegraded: true } : {}),
+        };
       }
 
       //query db
@@ -177,8 +242,11 @@ export const planningBoxService = {
         .filter(Boolean);
 
       return {
-        message: `Search by ${field} from Meilisearch & DB`,
+        message: isDegraded
+          ? `Search by ${field} from MySQL fallback`
+          : `Search by ${field} from Meilisearch & DB`,
         data: finalData,
+        ...(isDegraded ? { isDegraded: true } : {}),
       };
     } catch (error) {
       console.error(`Failed to get customers by ${field}`, error);

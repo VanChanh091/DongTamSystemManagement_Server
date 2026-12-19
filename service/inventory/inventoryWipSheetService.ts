@@ -5,7 +5,7 @@ import { inventoryRepository } from "../../repository/warehouse/inventoryReposit
 import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { CacheKey } from "../../utils/helper/cache/cacheKey";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
-import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
+import { safeMeiliSearch } from "../../utils/helper/meiliSearchHelper";
 import { Op } from "sequelize";
 import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
 import { Response } from "express";
@@ -90,9 +90,7 @@ export const invWipSheetService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
-      const index = meiliClient.index("invWipSheets");
-
-      const searchResult = await index.search(keyword, {
+      const searchResult = await safeMeiliSearch("invWipSheets", keyword, {
         attributesToSearchOn: [field],
         attributesToRetrieve: ["wipSheetId"],
         filter: "qtyRemaining > 0",
@@ -137,6 +135,7 @@ export const invWipSheetService = {
       };
     } catch (error) {
       console.error("Failed to get inventory wip sheets:", error);
+      if (error instanceof AppError) throw error;
       throw AppError.ServerError(error);
     }
   },

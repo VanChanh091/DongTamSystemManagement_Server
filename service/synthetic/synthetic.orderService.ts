@@ -17,7 +17,7 @@ import { inventoryLogService } from "../inventory/inventoryLogService";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { syntheticRepository } from "../../repository/synthetic/syntheticRepository";
 import { exportExcelStreamResponse } from "../../utils/helper/export/excelExporter";
-import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
+import { safeMeiliSearch } from "../../utils/helper/meiliSearchHelper";
 import { mappingOrderRow, orderColumns } from "../../utils/mapping/orderRowAndColumn";
 
 const devEnvironment = process.env.NODE_ENV !== "production";
@@ -149,6 +149,7 @@ export const syntheticOrderService = {
       return { message: "Get box detail successfully", data };
     } catch (error) {
       console.error("Error get box detail:", error);
+      if (error instanceof AppError) throw error;
       throw AppError.ServerError(error);
     }
   },
@@ -183,7 +184,6 @@ export const syntheticOrderService = {
       }
 
       const effectiveUserId = resolveEffectiveUserId(user, saleUserId);
-      const index = meiliClient.index("orders");
 
       let statusFilter: string[];
       if (allOrders === "all") {
@@ -218,7 +218,7 @@ export const syntheticOrderService = {
         console.log(`filter: ${filters.join(" AND ")}`);
       }
 
-      const searchResult = await index.search(searchKeyword, {
+      const searchResult = await safeMeiliSearch("orders", searchKeyword, {
         filter: filters.join(" AND "),
         attributesToRetrieve: ["orderId"],
         attributesToSearchOn: searchKeyword ? [field] : [],
@@ -260,6 +260,7 @@ export const syntheticOrderService = {
       };
     } catch (error) {
       console.error("Error get box detail:", error);
+      if (error instanceof AppError) throw error;
       throw AppError.ServerError(error);
     }
   },

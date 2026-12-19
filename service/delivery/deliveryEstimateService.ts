@@ -12,7 +12,7 @@ import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { DeliveryRequest } from "../../models/delivery/deliveryRequest";
 import { deliveryRepository } from "../../repository/deliveryRepository";
 import { calculateVolume } from "../../utils/helper/modelHelper/order/orderHelpers";
-import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
+import { safeMeiliSearch } from "../../utils/helper/meiliSearchHelper";
 import { PlanningBoxTime } from "../../models/planning/planningBoxMachineTime";
 import { meiliTransformer } from "../../assets/configs/meilisearch/meiliTransformer";
 import { warehouseRepository } from "../../repository/warehouse/warehouseRepository";
@@ -104,8 +104,6 @@ export const deliveryEstimateService = {
     field: string;
     keyword: string;
   }) => {
-    const index = meiliClient.index("planningPapers");
-
     try {
       const validFields = ["orderId", "customerName"];
       if (!validFields.includes(field)) {
@@ -121,7 +119,7 @@ export const deliveryEstimateService = {
       // console.log(`filter: ${filters.join(" AND ")}`);
       // console.log(`keyword: ${keyword}`);
 
-      const searchResult = await index.search(keyword, {
+      const searchResult = await safeMeiliSearch("planningPapers", keyword, {
         filter: filters.join(" AND "),
         attributesToRetrieve: ["planningId"],
         attributesToSearchOn: [field],

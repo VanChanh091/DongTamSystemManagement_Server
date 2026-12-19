@@ -17,7 +17,12 @@ import { safeRedis } from "../assets/configs/connect/redis.connect";
 import { CacheManager } from "../utils/helper/cache/cacheManager";
 import { runInTransaction } from "../utils/helper/transactionHelper";
 import { CrudHelper } from "../repository/helper/crud.helper.repository";
-import { meiliClient } from "../assets/configs/connect/meilisearch.connect";
+import { Customer } from "../models/customer/customer";
+import { Product } from "../models/product/product";
+import {
+  isMeiliUnavailableError,
+  safeMeiliSearch,
+} from "../utils/helper/meiliSearchHelper";
 import {
   cachedStatus,
   calculateOrderMetrics,
@@ -136,20 +141,68 @@ export const orderService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
-      const index = meiliClient.index("orders");
-
       // Phân quyền và Trạng thái
       let filters = [`status IN ["accept"]`];
       if (role !== "admin" && role !== "auditor" && role !== "manager") {
         filters.push(`userId = ${userId}`);
       }
 
-      // Tìm kiếm trên Meilisearch để lấy orderId
-      const searchResult = await index.search(keyword, {
-        filter: filters.join(" AND "),
-        attributesToSearchOn: [field],
-        attributesToRetrieve: ["orderId"], // Chỉ lấy orderId
-      });
+      // 1. Tìm kiếm trên Meilisearch (có timeout 850ms + Circuit Breaker)
+      let searchResult;
+      try {
+        searchResult = await safeMeiliSearch("orders", keyword, {
+          filter: filters.join(" AND "),
+          attributesToSearchOn: [field],
+          attributesToRetrieve: ["orderId"], // Chỉ lấy orderId
+        });
+      } catch (err) {
+        // Fallback sang MySQL (Sequelize ORM, giới hạn 100 bản ghi) khi Meilisearch mất kết nối
+        if (isMeiliUnavailableError(err)) {
+          const trimmed = (keyword || "").trim();
+          const whereCondition: any = { status: "accept" };
+          if (role !== "admin" && role !== "auditor" && role !== "manager") {
+            whereCondition.userId = userId;
+          }
+
+          if (field === "orderId") {
+            whereCondition.orderId = { [Op.like]: `${trimmed}%` };
+          } else if (field === "QC_box") {
+            whereCondition.QC_box = { [Op.like]: `%${trimmed}%` };
+          } else if (field === "price") {
+            const numPrice = Number(trimmed);
+            if (Number.isNaN(numPrice)) {
+              return { message: "No orders found", data: [], isDegraded: true };
+            }
+            whereCondition.price = numPrice;
+          }
+
+          const fallbackQuery = orderRepository.buildOrdersOptions({ whereCondition });
+          if (field === "customerName" && Array.isArray(fallbackQuery.include)) {
+            fallbackQuery.include = fallbackQuery.include.map((inc: any) =>
+              inc.model === Customer
+                ? { ...inc, where: { customerName: { [Op.like]: `%${trimmed}%` } }, required: true }
+                : inc,
+            );
+          } else if (field === "productName" && Array.isArray(fallbackQuery.include)) {
+            fallbackQuery.include = fallbackQuery.include.map((inc: any) =>
+              inc.model === Product
+                ? { ...inc, where: { productName: { [Op.like]: `%${trimmed}%` } }, required: true }
+                : inc,
+            );
+          }
+
+          fallbackQuery.limit = 100;
+          const fallbackOrders = await Order.findAll(fallbackQuery);
+          const filteredFallback = await filterUnplannedAndPartialOrders(fallbackOrders);
+
+          return {
+            message: "Get orders from MySQL fallback successfully",
+            data: filteredFallback,
+            isDegraded: true,
+          };
+        }
+        throw err;
+      }
 
       const orderIds = searchResult.hits.map((hit: any) => hit.orderId);
 

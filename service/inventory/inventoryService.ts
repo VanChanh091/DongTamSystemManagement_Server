@@ -17,7 +17,11 @@ import { Inventory } from "../../models/warehouse/inventory/inventory";
 import { PlanningPaper } from "../../models/planning/planningPaper";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { inventoryRepository } from "../../repository/warehouse/inventoryRepository";
-import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
+import { Customer } from "../../models/customer/customer";
+import {
+  isMeiliUnavailableError,
+  safeMeiliSearch,
+} from "../../utils/helper/meiliSearchHelper";
 import { exportExcelStreamResponse } from "../../utils/helper/export/excelExporter";
 import { InventoryTransfers } from "../../models/warehouse/inventory/inventoryTransfers";
 import { LiquidationInventory } from "../../models/warehouse/inventory/liquidationInventory";
@@ -78,25 +82,96 @@ export const inventoryService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
-      const index = meiliClient.index("inventories");
       const filterCondition = filter === "gtZero" ? "qtyInventory > 0" : "qtyInventory < 0";
+      const safePage = Math.max(1, Number(page) || 1);
+      const safePageSize = Math.min(100, Math.max(1, Number(pageSize) || 25));
 
-      const searchResult = await index.search(keyword, {
-        attributesToSearchOn: [field],
-        attributesToRetrieve: ["inventoryId"],
-        filter: filterCondition,
-        page: Number(page) || 1,
-        hitsPerPage: Number(pageSize) || 25, //pageSize
-      });
+      let inventoryIds: number[] = [];
+      let totalInventory = 0;
+      let totalPages = 0;
+      let currentPage = safePage;
+      let isDegraded = false;
 
-      const inventoryIds = searchResult.hits.map((hit: any) => hit.inventoryId);
+      try {
+        const searchResult = await safeMeiliSearch("inventories", keyword, {
+          attributesToSearchOn: [field],
+          attributesToRetrieve: ["inventoryId"],
+          filter: filterCondition,
+          page: safePage,
+          hitsPerPage: safePageSize,
+        });
+
+        inventoryIds = searchResult.hits.map((hit: any) => hit.inventoryId);
+        totalInventory = searchResult.totalHits ?? inventoryIds.length;
+        totalPages = searchResult.totalPages ?? 1;
+        currentPage = searchResult.page ?? safePage;
+      } catch (err) {
+        // Fallback sang MySQL bằng kỹ thuật limit + 1 (không chạy COUNT(*)) khi Meilisearch lỗi
+        if (!isMeiliUnavailableError(err)) throw err;
+
+        isDegraded = true;
+        const trimmed = (keyword || "").trim();
+        const qtyOperator = filter === "gtZero" ? Op.gt : Op.lt;
+        const whereCondition: any = { qtyInventory: { [qtyOperator]: 0 } };
+        const include: any[] = [];
+
+        if (field === "orderId") {
+          whereCondition.orderId = { [Op.like]: `${trimmed}%` };
+        } else if (field === "customerName") {
+          include.push({
+            model: Order,
+            attributes: [],
+            required: true,
+            include: [
+              {
+                model: Customer,
+                attributes: [],
+                where: { customerName: { [Op.like]: `%${trimmed}%` } },
+                required: true,
+              },
+            ],
+          });
+        } else if (field === "fullName") {
+          include.push({
+            model: Order,
+            attributes: [],
+            required: true,
+            include: [
+              {
+                model: User,
+                attributes: [],
+                where: { fullName: { [Op.like]: `%${trimmed}%` } },
+                required: true,
+              },
+            ],
+          });
+        }
+
+        const matched = await Inventory.findAll({
+          attributes: ["inventoryId"],
+          where: whereCondition,
+          include,
+          offset: (safePage - 1) * safePageSize,
+          limit: safePageSize + 1,
+          order: [["inventoryId", "DESC"]],
+          subQuery: false,
+        });
+
+        const hasMore = matched.length > safePageSize;
+        const pageRows = hasMore ? matched.slice(0, safePageSize) : matched;
+        inventoryIds = pageRows.map((item) => item.inventoryId);
+        totalInventory = (safePage - 1) * safePageSize + inventoryIds.length + (hasMore ? 1 : 0);
+        totalPages = hasMore ? safePage + 1 : safePage;
+      }
+
       if (inventoryIds.length === 0) {
         return {
           message: "No inventories found",
           data: [],
           totalInventory: 0,
           totalPages: 0,
-          currentPage: page,
+          currentPage: safePage,
+          ...(isDegraded ? { isDegraded: true } : {}),
         };
       }
 
@@ -105,7 +180,7 @@ export const inventoryService = {
         searching: { inventoryId: { [Op.in]: inventoryIds } },
         filter: filter!,
       });
-      const { rows } = await Inventory.findAndCountAll(options);
+      const rows = await Inventory.findAll(options);
 
       const totals: any = await inventoryRepository.inventoryTotals({
         inventoryId: { [Op.in]: rows.map((inv) => inv.inventoryId) },
@@ -117,15 +192,19 @@ export const inventoryService = {
         .filter(Boolean);
 
       return {
-        message: "Get inventory from Meilisearch & DB successfully",
+        message: isDegraded
+          ? "Get inventory from MySQL fallback successfully"
+          : "Get inventory from Meilisearch & DB successfully",
         data: finalData,
-        totalInventory: searchResult.totalHits,
-        totalPages: searchResult.totalPages,
-        currentPage: searchResult.page,
+        totalInventory,
+        totalPages,
+        currentPage,
         totalValueInventory: totals?.totalValueInventory || 0,
+        ...(isDegraded ? { isDegraded: true } : {}),
       };
     } catch (error) {
       console.error("Failed to get inventory:", error);
+      if (error instanceof AppError) throw error;
       throw AppError.ServerError(error);
     }
   },

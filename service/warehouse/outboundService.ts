@@ -23,7 +23,7 @@ import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { warehouseRepository } from "../../repository/warehouse/warehouseRepository";
 import { inventoryRepository } from "../../repository/warehouse/inventoryRepository";
 import { exportExcelStreamResponse } from "../../utils/helper/export/excelExporter";
-import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
+import { safeMeiliSearch } from "../../utils/helper/meiliSearchHelper";
 import { OutboundDetail } from "../../models/warehouse/outbound/outboundDetail";
 import { OutboundHistory } from "../../models/warehouse/outbound/outboundHistory";
 import { meiliTransformer } from "../../assets/configs/meilisearch/meiliTransformer";
@@ -142,7 +142,6 @@ export const outboundService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
-      const index = meiliClient.index("outbounds");
 
       let searchKeyword = keyword;
       let filter = [];
@@ -171,7 +170,7 @@ export const outboundService = {
         hitsPerPage: Number(pageSize) || 25,
       };
 
-      const searchResult = await index.search(searchKeyword, searchOptions);
+      const searchResult = await safeMeiliSearch("outbounds", searchKeyword, searchOptions);
       const outboundIds = searchResult.hits.map((hit: any) => hit.outboundId);
 
       if (outboundIds.length === 0) {
@@ -219,6 +218,7 @@ export const outboundService = {
       };
     } catch (error) {
       console.error(`Failed to get outbound history by ${field}:`, error);
+      if (error instanceof AppError) throw error;
       throw AppError.ServerError(error);
     }
   },

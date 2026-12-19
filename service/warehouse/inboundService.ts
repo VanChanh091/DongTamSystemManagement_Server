@@ -22,7 +22,7 @@ import { inventoryRepository } from "../../repository/warehouse/inventoryReposit
 import { syntheticRepository } from "../../repository/synthetic/syntheticRepository";
 import { exportExcelStreamResponse } from "../../utils/helper/export/excelExporter";
 import { PlanningBoxTime } from "../../models/planning/planningBoxMachineTime";
-import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
+import { safeMeiliSearch } from "../../utils/helper/meiliSearchHelper";
 import { buildStagesDetails } from "../../utils/helper/modelHelper/planning.timeRunning.helper";
 import { meiliTransformer } from "../../assets/configs/meilisearch/meiliTransformer";
 import {
@@ -580,7 +580,6 @@ export const inboundService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
-      const index = meiliClient.index("inboundHistories");
 
       let searchKeyword = keyword;
       let filter = [];
@@ -609,7 +608,7 @@ export const inboundService = {
         hitsPerPage: Number(pageSize) || 25, //pageSize
       };
 
-      const searchResult = await index.search(searchKeyword, searchOptions);
+      const searchResult = await safeMeiliSearch("inboundHistories", searchKeyword, searchOptions);
 
       const inboundIds = searchResult.hits.map((hit: any) => hit.inboundId);
       if (inboundIds.length === 0) {

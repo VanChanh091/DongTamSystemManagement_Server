@@ -16,7 +16,7 @@ import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { Inventory } from "../../models/warehouse/inventory/inventory";
-import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
+import { safeMeiliSearch } from "../../utils/helper/meiliSearchHelper";
 import { WaveCrestCoefficient } from "../../models/admin/waste/waveCrestCoefficient";
 import { timeOverflowPlanning } from "../../models/planning/timeOverflowPlanning";
 import { meiliTransformer } from "../../assets/configs/meilisearch/meiliTransformer";
@@ -87,10 +87,8 @@ export const planningStatusService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
-      const index = meiliClient.index("orders");
-
       // Tìm kiếm trên Meilisearch để lấy orderId
-      const searchResult = await index.search(keyword, {
+      const searchResult = await safeMeiliSearch("orders", keyword, {
         filter: ["status IN [accept]"],
         attributesToSearchOn: [field],
         attributesToRetrieve: ["orderId"], // Chỉ lấy orderId

@@ -20,7 +20,7 @@ import { PlanningBoxTime } from "../../models/planning/planningBoxMachineTime";
 import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
 import { Op } from "sequelize";
 import { searchFieldAtribute } from "../../interface/types";
-import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
+import { safeMeiliSearch } from "../../utils/helper/meiliSearchHelper";
 import { qcRepository } from "../../repository/production/qcRepository";
 import { Response } from "express";
 import { exportExcelStreamResponse } from "../../utils/helper/export/excelExporter";
@@ -135,9 +135,7 @@ export const qcInspectionService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
-      const index = meiliClient.index("inspection_papers");
-
-      const searchResult = await index.search(keyword, {
+      const searchResult = await safeMeiliSearch("inspection_papers", keyword, {
         attributesToSearchOn: [field],
         attributesToRetrieve: ["inspecPaperId"],
         sort: ["inspecPaperId:desc"],
@@ -178,6 +176,7 @@ export const qcInspectionService = {
       };
     } catch (error) {
       console.error("Failed to get Qc Inspection Paper by field:", error);
+      if (error instanceof AppError) throw error;
       throw AppError.ServerError(error);
     }
   },
@@ -472,9 +471,7 @@ export const qcInspectionService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
-      const index = meiliClient.index("inspection_boxes");
-
-      const searchResult = await index.search(keyword, {
+      const searchResult = await safeMeiliSearch("inspection_boxes", keyword, {
         attributesToSearchOn: [field],
         attributesToRetrieve: ["inspecBoxId"],
         sort: ["inspecBoxId:desc"],
@@ -515,6 +512,7 @@ export const qcInspectionService = {
       };
     } catch (error) {
       console.error("Failed to get Qc Inspection Box by field:", error);
+      if (error instanceof AppError) throw error;
       throw AppError.ServerError(error);
     }
   },

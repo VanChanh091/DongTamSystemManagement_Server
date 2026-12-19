@@ -4,6 +4,7 @@ dotenv.config();
 import { NextFunction, Request, Response } from "express";
 import { orderService } from "../../../service/orderService";
 import cloudinary from "../../../assets/configs/connect/cloudinary.connect";
+import { setDegradedHeaderIfNeeded } from "../../../utils/helper/meiliSearchHelper";
 
 //===============================ORDER AUTOCOMPLETE=====================================
 export const getOrderIdRaw = async (req: Request, res: Response, next: NextFunction) => {
@@ -92,6 +93,7 @@ export const getOrderAcceptted = async (req: Request, res: Response, next: NextF
       response = await orderService.getOrderAcceptted(ownOnly, req.user);
     }
 
+    setDegradedHeaderIfNeeded(res, response);
     return res.status(200).json(response);
   } catch (error) {
     next(error);

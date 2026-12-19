@@ -16,7 +16,7 @@ import {
   reportPaperColumns,
 } from "../../utils/mapping/report/reportPaperRowAndColumn";
 import { ReportPlanningPaper } from "../../models/report/reportPlanningPaper";
-import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
+import { safeMeiliSearch } from "../../utils/helper/meiliSearchHelper";
 import {
   mapReportBoxRow,
   reportBoxColumns,
@@ -107,7 +107,6 @@ export const reportPlanningService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
-      const index = meiliClient.index("reportPapers");
 
       // Lọc theo ngày nếu có
       let searchKeyword = keyword;
@@ -134,7 +133,7 @@ export const reportPlanningService = {
         hitsPerPage: Number(pageSize) || 25,
       };
 
-      const searchResult = await index.search(searchKeyword, searchOptions);
+      const searchResult = await safeMeiliSearch("reportPapers", searchKeyword, searchOptions);
 
       const paperIds = searchResult.hits.map((hit: any) => hit.reportPaperId);
       if (paperIds.length === 0) {
@@ -245,7 +244,6 @@ export const reportPlanningService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
-      const index = meiliClient.index("reportBoxes");
 
       // Lọc theo ngày nếu có
       let searchKeyword = keyword;
@@ -272,7 +270,7 @@ export const reportPlanningService = {
         hitsPerPage: Number(pageSize) || 25,
       };
 
-      const searchResult = await index.search(searchKeyword, searchOptions);
+      const searchResult = await safeMeiliSearch("reportBoxes", searchKeyword, searchOptions);
 
       const boxIds = searchResult.hits.map((hit: any) => hit.reportBoxId);
       if (boxIds.length === 0) {

@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import { productService } from "../../../service/productService";
 import { ProductCreationAttributes } from "../../../models/product/product";
+import { setDegradedHeaderIfNeeded } from "../../../utils/helper/meiliSearchHelper";
 
 export const getProducts = async (req: Request, res: Response, next: NextFunction) => {
   const {
@@ -38,6 +39,7 @@ export const getProducts = async (req: Request, res: Response, next: NextFunctio
       });
     }
 
+    setDegradedHeaderIfNeeded(res, response);
     return res.status(200).json(response);
   } catch (error) {
     next(error);

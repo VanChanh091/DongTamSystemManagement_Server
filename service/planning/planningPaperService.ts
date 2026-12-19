@@ -14,7 +14,11 @@ import { PlanningBox } from "../../models/planning/planningBox";
 import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
-import { meiliClient } from "../../assets/configs/connect/meilisearch.connect";
+import { Customer } from "../../models/customer/customer";
+import {
+  isMeiliUnavailableError,
+  safeMeiliSearch,
+} from "../../utils/helper/meiliSearchHelper";
 import { PlanningBoxTime } from "../../models/planning/planningBoxMachineTime";
 import { timeOverflowPlanning } from "../../models/planning/timeOverflowPlanning";
 import { calculateTimeRunning, updateSortPlanning } from "./helper/timeRunningPaper";
@@ -163,18 +167,68 @@ export const planningPaperService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
-      const index = meiliClient.index("planningPapers");
+      let planningIds: number[] = [];
+      let isDegraded = false;
 
-      const searchResult = await index.search(keyword, {
-        attributesToSearchOn: [field],
-        attributesToRetrieve: ["planningId"],
-        filter: `chooseMachine = "${machine}" AND status IN ${JSON.stringify(filterStatus)}`,
-        limit: 100,
-      });
+      try {
+        const searchResult = await safeMeiliSearch("planningPapers", keyword, {
+          attributesToSearchOn: [field],
+          attributesToRetrieve: ["planningId"],
+          filter: `chooseMachine = "${machine}" AND status IN ${JSON.stringify(filterStatus)}`,
+          limit: 100,
+        });
+        planningIds = searchResult.hits.map((hit: any) => hit.planningId);
+      } catch (err) {
+        // Fallback sang MySQL (Sequelize ORM, giới hạn 100 bản ghi) khi Meilisearch lỗi
+        if (!isMeiliUnavailableError(err)) throw err;
 
-      const planningIds = searchResult.hits.map((hit: any) => hit.planningId);
+        isDegraded = true;
+        const trimmed = (keyword || "").trim();
+        const whereCondition: any = {
+          chooseMachine: machine,
+          status: { [Op.in]: filterStatus },
+        };
+        const include: any[] = [];
+
+        if (field === "orderId") {
+          whereCondition.orderId = { [Op.like]: `${trimmed}%` };
+        } else if (field === "ghepKho") {
+          const numVal = Number(trimmed);
+          if (Number.isNaN(numVal)) {
+            return { message: "No planning papers found", data: [], isDegraded: true };
+          }
+          whereCondition.ghepKho = numVal;
+        } else if (field === "customerName") {
+          include.push({
+            model: Order,
+            attributes: [],
+            required: true,
+            include: [
+              {
+                model: Customer,
+                attributes: [],
+                where: { customerName: { [Op.like]: `%${trimmed}%` } },
+                required: true,
+              },
+            ],
+          });
+        }
+
+        const matched = await PlanningPaper.findAll({
+          attributes: ["planningId"],
+          where: whereCondition,
+          include,
+          limit: 100,
+        });
+        planningIds = matched.map((m) => m.planningId);
+      }
+
       if (!planningIds || planningIds.length === 0) {
-        return { message: "No planning papers found", data: [] };
+        return {
+          message: "No planning papers found",
+          data: [],
+          ...(isDegraded ? { isDegraded: true } : {}),
+        };
       }
 
       //query db
@@ -188,8 +242,11 @@ export const planningPaperService = {
         .filter(Boolean);
 
       return {
-        message: `Search by ${field} from Meilisearch & DB`,
+        message: isDegraded
+          ? `Search by ${field} from MySQL fallback`
+          : `Search by ${field} from Meilisearch & DB`,
         data: finalData,
+        ...(isDegraded ? { isDegraded: true } : {}),
       };
     } catch (error) {
       console.error(`Failed to get planning paper by ${field}`, error);

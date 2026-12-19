@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from "express";
 import { planningBoxService } from "../../../service/planning/planningBoxService";
 import { statusBoxType } from "../../../models/planning/planningBoxMachineTime";
 import { AppError } from "../../../utils/appError";
+import { setDegradedHeaderIfNeeded } from "../../../utils/helper/meiliSearchHelper";
 
 export const getPlanningBoxes = async (req: Request, res: Response, next: NextFunction) => {
   const { machine, field, keyword } = req.query as {
@@ -25,6 +26,7 @@ export const getPlanningBoxes = async (req: Request, res: Response, next: NextFu
       response = await planningBoxService.getPlanningBox(machine);
     }
 
+    setDegradedHeaderIfNeeded(res, response);
     return res.status(200).json(response);
   } catch (error) {
     next(error);

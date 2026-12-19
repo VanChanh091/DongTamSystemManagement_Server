@@ -14,7 +14,7 @@ import { exportExcelStreamResponse } from "../utils/helper/export/excelExporter"
 import { runInTransaction } from "../utils/helper/transactionHelper";
 import { employeeRepository } from "../repository/employeeRepository";
 import { EmployeeBasicInfo } from "../models/employee/employeeBasicInfo";
-import { meiliClient } from "../assets/configs/connect/meilisearch.connect";
+import { safeMeiliSearch } from "../utils/helper/meiliSearchHelper";
 import { EmployeeCompanyInfo } from "../models/employee/employeeCompanyInfo";
 import { meiliTransformer } from "../assets/configs/meilisearch/meiliTransformer";
 import { createDataTable, updateChildTable } from "../utils/helper/modelHelper/order/orderHelpers";
@@ -92,9 +92,7 @@ export const employeeService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
-      const index = meiliClient.index("employees");
-
-      const searchResult = await index.search(keyword, {
+      const searchResult = await safeMeiliSearch("employees", keyword, {
         attributesToSearchOn: [field],
         attributesToRetrieve: ["employeeId"],
         page: Number(page) || 1,

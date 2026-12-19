@@ -2,6 +2,7 @@ import { AppError } from "../../../utils/appError";
 import { OrderStatus } from "../../../models/order/order";
 import { NextFunction, Request, Response } from "express";
 import { planningPaperService } from "../../../service/planning/planningPaperService";
+import { setDegradedHeaderIfNeeded } from "../../../utils/helper/meiliSearchHelper";
 
 export const getPlanningPapers = async (req: Request, res: Response, next: NextFunction) => {
   const { machine, field, keyword } = req.query as {
@@ -25,6 +26,7 @@ export const getPlanningPapers = async (req: Request, res: Response, next: NextF
       response = await planningPaperService.getPlanningPaperByMachine(machine);
     }
 
+    setDegradedHeaderIfNeeded(res, response);
     return res.status(200).json(response);
   } catch (error) {
     next(error);
