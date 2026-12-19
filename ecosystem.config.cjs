@@ -16,8 +16,9 @@ module.exports = {
       instances: 4,
 
       // dùng cho socket adapter, để các instance socket có thể giao tiếp với nhau
-      kill_timeout: 3000, // Chờ 3s cho các socket đóng trước khi kill hẳn
+      kill_timeout: 8000, // Chờ 8s cho HTTP, Socket.IO, BullMQ, Redis và MySQL đóng gọn khi pm2 reload
       listen_timeout: 5000,
+      shutdown_with_message: true, // Bắt buộc trên Windows để PM2 gửi IPC 'shutdown' kích hoạt Graceful Shutdown
 
       // Log files (PM2 sẽ lưu trong C:\\Users\userName\.pm2\logs\)
       error_file: "./logs/err/dongtam-api-error.log",

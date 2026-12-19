@@ -13,13 +13,16 @@ import { UserNotifications } from "../../../models/notification/userNotification
 import { InspectionRequest } from "../../../models/qualityControl/inspection/inspection_request";
 
 const devEnvironment = process.env.NODE_ENV !== "production";
+const isPrimaryWorkerInstance =
+  process.env.NODE_APP_INSTANCE === undefined || process.env.NODE_APP_INSTANCE === "0";
 
 interface InspectionJobData {
   inspectionId: number;
 }
 
-export const inspectionWorker = new Worker<InspectionJobData>(
-  "INSPECTION_TIMER_QUEUE",
+export const inspectionWorker: Worker<InspectionJobData> | null = isPrimaryWorkerInstance
+  ? new Worker<InspectionJobData>(
+      "INSPECTION_TIMER_QUEUE",
   async (job: Job<InspectionJobData>) => {
     const { inspectionId } = job.data;
 
@@ -100,31 +103,45 @@ export const inspectionWorker = new Worker<InspectionJobData>(
 
   {
     connection: bullmqWorkerConfig,
-    concurrency: 5, // Cho phép xử lý đồng thời tối đa 5 jobs
+    concurrency: 5, // Chạy duy nhất trên PM2 instance 0
   },
-);
+    )
+  : null;
 
 let isWorkerErrorLogged = false;
-inspectionWorker.on("error", (err: any) => {
-  if (!isWorkerErrorLogged) {
-    isWorkerErrorLogged = true;
-    const time = dayjsUtc.tz(new Date(), VN_TZ).format("YYYY-MM-DD HH:mm:ss");
-    console.warn(`[${time}] ⚠️ [BullMQ Worker] Mất kết nối Redis: ${err?.code || err?.message}. Đang tự động thử lại...`);
-    setTimeout(() => {
-      isWorkerErrorLogged = false;
-    }, 15000);
+if (inspectionWorker) {
+  inspectionWorker.on("error", (err: any) => {
+    if (!isWorkerErrorLogged) {
+      isWorkerErrorLogged = true;
+      const time = dayjsUtc.tz(new Date(), VN_TZ).format("YYYY-MM-DD HH:mm:ss");
+      console.warn(
+        `[${time}] ⚠️ [BullMQ Worker] Mất kết nối Redis: ${err?.code || err?.message}. Đang tự động thử lại...`,
+      );
+      setTimeout(() => {
+        isWorkerErrorLogged = false;
+      }, 5000);
+    }
+  });
+
+  inspectionWorker.on("completed", (job: Job<InspectionJobData>) => {
+    if (devEnvironment)
+      console.log(`[InspectionWorker] Job ${job.id} (${job.name}) hoàn thành thành công.`);
+  });
+
+  inspectionWorker.on("failed", (job: Job<InspectionJobData> | undefined, err: Error) => {
+    if (devEnvironment)
+      console.error(
+        `[InspectionWorker] ❌ Job ${job?.id} (inspectionId: ${job?.data?.inspectionId}) thất bại:`,
+        err,
+      );
+  });
+}
+
+export async function closeInspectionWorker(): Promise<void> {
+  if (!inspectionWorker) return;
+  try {
+    await inspectionWorker.close();
+  } catch (err) {
+    console.warn("⚠️ [BullMQ Worker] Lỗi khi đóng inspectionWorker:", err);
   }
-});
-
-inspectionWorker.on("completed", (job: Job<InspectionJobData>) => {
-  if (devEnvironment)
-    console.log(`[InspectionWorker] Job ${job.id} (${job.name}) hoàn thành thành công.`);
-});
-
-inspectionWorker.on("failed", (job: Job<InspectionJobData> | undefined, err: Error) => {
-  if (devEnvironment)
-    console.error(
-      `[InspectionWorker] ❌ Job ${job?.id} (inspectionId: ${job?.data?.inspectionId}) thất bại:`,
-      err,
-    );
-});
+}

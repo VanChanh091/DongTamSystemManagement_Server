@@ -3,7 +3,11 @@ dotenv.config();
 
 import { CacheKey } from "./cacheKey";
 import { checkLastChange } from "./checkLastChangeHelper";
-import redisCache, { isRedisCacheReady, safeRedis } from "../../../assets/configs/connect/redis.connect";
+import redisCache, {
+  isRedisCacheReady,
+  redisCacheBreaker,
+  safeRedis,
+} from "../../../assets/configs/connect/redis.connect";
 
 const devEnvironment = process.env.NODE_ENV !== "production";
 
@@ -63,9 +67,11 @@ const CACHE_CONFIG = {
 };
 
 export const CacheManager = {
-  //Xóa cache theo prefix (non-blocking bằng SCAN + UNLINK, bỏ qua nếu Redis đang down)
+  //Xóa cache theo prefix (non-blocking bằng SCAN + UNLINK, bỏ qua nếu Redis đang down hoặc Circuit OPEN)
   async clearByPrefix(prefix: string) {
     if (!isRedisCacheReady()) return;
+    const permit = redisCacheBreaker.beginRequest();
+    if (!permit.allowed) return;
 
     try {
       let totalCleared = 0;
@@ -85,11 +91,13 @@ export const CacheManager = {
         });
         stream.on("error", reject);
       });
+      redisCacheBreaker.onSuccess(permit.isProbe);
 
       if (totalCleared > 0 && devEnvironment) {
         console.log(`🧹 Cleared ${totalCleared} keys for prefix: ${prefix}`);
       }
     } catch (err: any) {
+      redisCacheBreaker.onFailure(err, permit.isProbe);
       console.warn(
         `⚠️ [CacheManager] Bỏ qua clearByPrefix(${prefix}) do lỗi Redis:`,
         err?.code || err?.message || err,

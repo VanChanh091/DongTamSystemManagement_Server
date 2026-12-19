@@ -38,13 +38,25 @@ const meiliClient = new Meilisearch({
 // console.log("MEILI_HOST:", meiliConfig.host);
 // console.log("MEILI_PORT:", meiliConfig.port);
 
-const connectMeilisearch = async () => {
+const connectMeilisearch = async (timeoutMs = 2000): Promise<boolean> => {
   try {
-    await meiliClient.health();
+    await Promise.race([
+      meiliClient.health(),
+      new Promise<never>((_, reject) =>
+        setTimeout(
+          () => reject(new Error(`Meilisearch health check timeout (${timeoutMs}ms)`)),
+          timeoutMs,
+        ),
+      ),
+    ]);
     console.log("✅ Meilisearch connected!");
+    return true;
   } catch (error) {
-    console.error("❌ Lỗi kết nối Meilisearch:", error);
-    process.exit(1);
+    console.warn(
+      "⚠️ Không thể kết nối Meilisearch lúc khởi động (server vẫn tiếp tục chạy ở chế độ không chặn boot):",
+      (error as any)?.message || error,
+    );
+    return false;
   }
 };
 

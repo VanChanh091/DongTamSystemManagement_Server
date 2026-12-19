@@ -46,11 +46,16 @@ import {
 } from "./utils/telegram/telegramSendAlert";
 
 //cron job
-import "./utils/cronJob/cronjob";
-import "./assets/configs/queue/inspection.worker";
+import { stopCronJobs } from "./utils/cronJob/cronjob";
+import { closeInspectionWorker } from "./assets/configs/queue/inspection.worker";
+import { closeInspectionQueue } from "./assets/configs/queue/inspection.queue";
+import { closeRedisConnections } from "./assets/configs/connect/redis.connect";
 
 import { connectMeilisearch } from "./assets/configs/connect/meilisearch.connect";
 import { setupMeilisearch } from "./assets/configs/meilisearch/configs";
+
+const isPrimaryInstance =
+  process.env.NODE_APP_INSTANCE === undefined || process.env.NODE_APP_INSTANCE === "0";
 
 const app = express();
 
@@ -120,6 +125,10 @@ sequelize
   .catch((err) => console.error("❌ Error syncing database:", err));
 
 app.use((err: any, req: Request, res: Response, next: NextFunction) => {
+  if (res.headersSent) {
+    return next(err);
+  }
+
   // Lỗi nghiệp vụ (client gây ra)
   if (err instanceof AppError && err.isOperational) {
     return res.status(err.statusCode).json({
@@ -163,7 +172,58 @@ server.listen({ port: Number(process.env.PORT) || 5000, host: "0.0.0.0" }, async
 
   await connectDB();
 
-  // meilisearch
-  await connectMeilisearch();
-  await setupMeilisearch();
+  // Meilisearch: không chặn/crash boot nếu LAN rớt; chỉ instance 0 chạy setupMeilisearch()
+  const meiliConnected = await connectMeilisearch();
+  if (meiliConnected && isPrimaryInstance) {
+    try {
+      await setupMeilisearch();
+    } catch (meiliErr) {
+      console.warn("⚠️ Không thể cập nhật settings Meilisearch lúc khởi động:", meiliErr);
+    }
+  }
+});
+
+let isShuttingDown = false;
+const gracefulShutdown = async (signal: string) => {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  console.log(`\n🛑 [${signal}] Đang thực hiện Graceful Shutdown (PID: ${process.pid})...`);
+
+  const forceExitTimer = setTimeout(() => {
+    console.error("⚠️ Graceful Shutdown vượt quá 7s, buộc thoát tiến trình.");
+    process.exit(1);
+  }, 7000);
+  forceExitTimer.unref();
+
+  try {
+    stopCronJobs();
+
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+    });
+
+    await new Promise<void>((resolve) => {
+      io.close(() => resolve());
+    });
+
+    await Promise.allSettled([closeInspectionWorker(), closeInspectionQueue()]);
+    await closeRedisConnections();
+    await sequelize.close();
+
+    clearTimeout(forceExitTimer);
+    console.log(`✅ Graceful Shutdown hoàn tất (PID: ${process.pid}).`);
+    process.exit(0);
+  } catch (err) {
+    clearTimeout(forceExitTimer);
+    console.error("❌ Lỗi trong quá trình Graceful Shutdown:", err);
+    process.exit(1);
+  }
+};
+
+process.on("SIGINT", () => void gracefulShutdown("SIGINT"));
+process.on("SIGTERM", () => void gracefulShutdown("SIGTERM"));
+process.on("message", (msg) => {
+  if (msg === "shutdown") {
+    void gracefulShutdown("PM2_SHUTDOWN");
+  }
 });

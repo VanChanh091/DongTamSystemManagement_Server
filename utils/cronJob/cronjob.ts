@@ -85,80 +85,96 @@ export const cleanupOldOrderImages = async (): Promise<number> => {
 //4. tháng 1-12
 //5. ngày trong tuần 0-6 (chủ nhật là 0 hoặc 7)
 
-// Lịch chạy lúc 02:00 mỗi ngày: chỉ xóa ảnh cũ hơn 30 ngày trong folder orders/
-cron.schedule(
-  "0 2 * * *",
-  async () => {
-    if (!isPrimaryCronInstance) return;
-    console.log("--- [CRONJOB] Kiểm tra ảnh cũ quá 30 ngày trong folder orders/ ---");
+const scheduledCronTasks: Array<{ stop?: () => void } | undefined> = [];
 
-    try {
-      const deletedCount = await cleanupOldOrderImages();
-      console.log(`✅ [CRONJOB] Đã xóa ${deletedCount} ảnh cũ trong folder orders/`);
-    } catch (error) {
-      console.error("[CRON ERROR] Lỗi khi xóa ảnh cũ:", error);
-    }
-  },
-  { timezone: TIMEZONE },
+// Lịch chạy lúc 02:00 mỗi ngày: chỉ xóa ảnh cũ hơn 30 ngày trong folder orders/
+scheduledCronTasks.push(
+  cron.schedule(
+    "0 2 * * *",
+    async () => {
+      if (!isPrimaryCronInstance) return;
+      console.log("--- [CRONJOB] Kiểm tra ảnh cũ quá 30 ngày trong folder orders/ ---");
+
+      try {
+        const deletedCount = await cleanupOldOrderImages();
+        console.log(`✅ [CRONJOB] Đã xóa ${deletedCount} ảnh cũ trong folder orders/`);
+      } catch (error) {
+        console.error("[CRON ERROR] Lỗi khi xóa ảnh cũ:", error);
+      }
+    },
+    { timezone: TIMEZONE },
+  ),
 );
 
 // Lịch chạy vào lúc 23:59 mỗi ngày để chốt công nợ tự động
-cron.schedule(
-  "59 23 * * *",
-  //   "*/10 * * * * *",
-  async () => {
-    const startTime = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+scheduledCronTasks.push(
+  cron.schedule(
+    "59 23 * * *",
+    //   "*/10 * * * * *",
+    async () => {
+      if (!isPrimaryCronInstance) return;
+      const startTime = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
 
-    console.log(`\n======================================================`);
-    console.log(`[CRONJOB] [${startTime}] --- BẮT ĐẦU CHỐT CÔNG NỢ TỰ ĐỘNG ---`);
+      console.log(`\n======================================================`);
+      console.log(`[CRONJOB] [${startTime}] --- BẮT ĐẦU CHỐT CÔNG NỢ TỰ ĐỘNG ---`);
 
-    try {
-      const result = await debtManagementService.processAutoDebtClosing();
-
-      console.log(`[CRONJOB SUCCESS] ${result.message}`);
-      console.log(`Thời gian xử lý: ${result.processedAt}`);
-
-      // Chụp snapshot công nợ ngày 1 và 15 cho Kế hoạch hành động năm
       try {
-        const snapResult = await actionPlanService.captureDebtSnapshot({
-          snapshotDate: new Date(),
-          isCron: true,
-        });
-        console.log(`[CRONJOB ACTION PLAN SNAPSHOT] ${snapResult.message}`);
-      } catch (snapError) {
-        console.error(`[CRONJOB ACTION PLAN SNAPSHOT ERROR]:`, snapError);
+        const result = await debtManagementService.processAutoDebtClosing();
+
+        console.log(`[CRONJOB SUCCESS] ${result.message}`);
+        console.log(`Thời gian xử lý: ${result.processedAt}`);
+
+        // Chụp snapshot công nợ ngày 1 và 15 cho Kế hoạch hành động năm
+        try {
+          const snapResult = await actionPlanService.captureDebtSnapshot({
+            snapshotDate: new Date(),
+            isCron: true,
+          });
+          console.log(`[CRONJOB ACTION PLAN SNAPSHOT] ${snapResult.message}`);
+        } catch (snapError) {
+          console.error(`[CRONJOB ACTION PLAN SNAPSHOT ERROR]:`, snapError);
+        }
+      } catch (error) {
+        console.error(`[CRONJOB ERROR] [${startTime}] Lỗi khi chạy chốt công nợ:`, error);
       }
-    } catch (error) {
-      console.error(`[CRONJOB ERROR] [${startTime}] Lỗi khi chạy chốt công nợ:`, error);
-    }
-  },
-  { timezone: TIMEZONE },
+    },
+    { timezone: TIMEZONE },
+  ),
 );
 
 // Lịch chạy để end ca làm việc cho QC, 1 tiếng check 1 lần
-cron.schedule(
-  "0 * * * *",
-  // "*/10 * * * * *", // Dùng cho dev test nhanh
-  async () => {
-    try {
-      const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000); // 12 giờ trước
+scheduledCronTasks.push(
+  cron.schedule(
+    "0 * * * *",
+    // "*/10 * * * * *", // Dùng cho dev test nhanh
+    async () => {
+      if (!isPrimaryCronInstance) return;
+      try {
+        const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000); // 12 giờ trước
 
-      // console.log(`\n=========================CRONJOB=============================`);
-      // console.log(`----- KIỂM TRA VÀ KẾT THÚC CA LÀM VIỆC QC -----`);
+        // console.log(`\n=========================CRONJOB=============================`);
+        // console.log(`----- KIỂM TRA VÀ KẾT THÚC CA LÀM VIỆC QC -----`);
 
-      const [affectedRows] = await QcShift.update(
-        { isActive: false, endedAt: new Date() },
-        { where: { isActive: true, startedAt: { [Op.lte]: twelveHoursAgo } } },
-      );
-
-      if (affectedRows > 0) {
-        console.log(
-          `✅ Đã tự động kết thúc ${affectedRows} ca làm việc QC đã hoạt động quá 12 giờ.`,
+        const [affectedRows] = await QcShift.update(
+          { isActive: false, endedAt: new Date() },
+          { where: { isActive: true, startedAt: { [Op.lte]: twelveHoursAgo } } },
         );
+
+        if (affectedRows > 0) {
+          console.log(
+            `✅ Đã tự động kết thúc ${affectedRows} ca làm việc QC đã hoạt động quá 12 giờ.`,
+          );
+        }
+      } catch (error) {
+        console.error("Lỗi khi kiểm tra ca làm việc:", error);
       }
-    } catch (error) {
-      console.error("Lỗi khi kiểm tra ca làm việc:", error);
-    }
-  },
-  { timezone: TIMEZONE },
+    },
+    { timezone: TIMEZONE },
+  ),
 );
+
+export const stopCronJobs = (): void => {
+  for (const task of scheduledCronTasks) {
+    task?.stop?.();
+  }
+};
