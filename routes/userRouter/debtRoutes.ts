@@ -3,6 +3,7 @@ import authenticate from "../../middlewares/authMiddleware";
 import { authorizeAccess } from "../../middlewares/permissionMiddleware";
 import {
   exportDebtCustomer,
+  getAvailableSurplusForDeposit,
   getCustomerDebtSummary,
   getCustomerSurpluses,
   handleClosingDebt,
@@ -85,6 +86,12 @@ router.get(
   authorizeAccess({ departments: ["Accountant", "Sale"], permissions: ["accountant", "sale"] }),
   getCustomerSurpluses,
 );
+router.get(
+  "/surpluses/deposit-available",
+  authenticate,
+  authorizeAccess({ departments: ["Accountant", "Sale"], permissions: ["accountant", "sale"] }),
+  getAvailableSurplusForDeposit,
+);
 
 //=================================DEDUCTION REQUESTS===========================
 router.get(
@@ -121,7 +128,12 @@ router.put(
   cancelOrderDepositRequest,
 );
 
-router.post("/deduction-requests/export", authenticate, exportExcelReportDebt);
+router.post(
+  "/deduction-requests/export",
+  authenticate,
+  authorizeAccess({ departments: ["Accountant"], roles: ["manager"], requireDept: true }),
+  exportExcelReportDebt,
+);
 
 //=================================CREDIT REQUESTS=======================================
 router.get(

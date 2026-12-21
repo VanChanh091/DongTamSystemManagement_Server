@@ -34,7 +34,7 @@ jest.mock("../utils/helper/cache/cacheManager", () => ({
 jest.mock("../service/system/meiliService", () => ({
   meiliService: { syncOrUpdateMeiliData: jest.fn(), deleteMeiliData: jest.fn() },
 }));
-jest.mock("../utils/helper/modelHelper/orderHelpers", () => ({
+jest.mock("../utils/helper/modelHelper/order/orderHelpers", () => ({
   calculateVolume: jest.fn(async () => 1.25),
 }));
 

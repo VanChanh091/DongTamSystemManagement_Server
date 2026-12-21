@@ -166,6 +166,7 @@ export const outboundService = {
         attributesToSearchOn: searchKeyword ? [field] : [],
         attributesToRetrieve: ["outboundId"],
         sort: ["outboundId:desc"],
+        ...(searchKeyword ? { matchingStrategy: "all" } : {}),
         page: Number(page) || 1,
         hitsPerPage: Number(pageSize) || 25,
       };
@@ -180,32 +181,54 @@ export const outboundService = {
           totalOutbounds: 0,
           totalPages: 0,
           currentPage: page,
+          totalPriceByDate: {},
+          grandTotal: {
+            totalPriceOrder: 0,
+            totalPriceVAT: 0,
+            totalPricePayment: 0,
+          },
         };
       }
 
-      //query db
-      const { rows } = await warehouseRepository.getOutboundByPage({
-        whereCondition: { outboundId: { [Op.in]: outboundIds } },
-      });
+      const MEILI_MAX_TOTAL_HITS = 1000;
+      const totalHits = searchResult.totalHits ?? outboundIds.length;
+
+      // Chạy song song: lấy dữ liệu trang hiện tại + xác định điều kiện tổng tiền khớp 100% tập kết quả
+      const [{ rows }, searchWhereCondition] = await Promise.all([
+        warehouseRepository.getOutboundByPage({
+          whereCondition: { outboundId: { [Op.in]: outboundIds } },
+        }),
+        (async () => {
+          if (field === "customerName") {
+            if (totalHits <= outboundIds.length) {
+              return { outboundId: { [Op.in]: outboundIds } };
+            }
+
+            if (totalHits <= MEILI_MAX_TOTAL_HITS) {
+              const allSearchResult = await safeMeiliSearch("outbounds", searchKeyword, {
+                ...searchOptions,
+                page: 1,
+                hitsPerPage: totalHits,
+              });
+              const allMatchedIds = allSearchResult.hits.map((hit: any) => hit.outboundId);
+              return { outboundId: { [Op.in]: allMatchedIds } };
+            }
+          }
+
+          return await buildSearchWhereCondition(field, keyword, startDate, endDate);
+        })(),
+      ]);
 
       // Sắp xếp lại thứ tự của SQL theo đúng thứ tự của Meilisearch
       const finalData = outboundIds
         .map((id) => rows.find((o) => o.outboundId === id))
         .filter(Boolean);
 
-      //total price by date
-      const searchWhereCondition = await buildSearchWhereCondition(
-        field,
-        keyword,
-        startDate,
-        endDate,
-      );
-
-      // console.log("condition:", searchWhereCondition);
-
-      //dùng bộ lọc chung đó vào cho để tự tính toán độc lập
-      const totalPriceByDate = await calculateTotalPriceByDate(finalData, searchWhereCondition);
-      const grandTotal = await calculateGrandTotal(searchWhereCondition);
+      // Dùng bộ lọc chung đó để tính toán song song tổng theo ngày & tổng toàn bộ
+      const [totalPriceByDate, grandTotal] = await Promise.all([
+        calculateTotalPriceByDate(finalData, searchWhereCondition),
+        calculateGrandTotal(searchWhereCondition),
+      ]);
 
       return {
         message: "Get outbound records from Meilisearch & DB successfully",

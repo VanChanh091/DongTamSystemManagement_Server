@@ -91,6 +91,7 @@ jest.mock("../repository/planning/planningPaperRepository", () => ({
 jest.mock("../repository/planning/planningBoxRepository", () => ({
   planningBoxRepository: {
     getPlanningBox: jest.fn(),
+    getAllPlanningBox: jest.fn(),
     getBoxsById: jest.fn(),
     getBoxTimeByIds: jest.fn(),
     getBoxByPlanningBoxIds: jest.fn(),
@@ -321,6 +322,58 @@ describe("planningBoxService, planningStatusService, paperRequirementService & t
       statusCode: 409,
       errorCode: "CANNOT_PAUSE_NO_SORT",
     });
+  });
+
+  it("planningBoxService.getPlanningBoxSorted: đặt qtyPaper, runningPlan và totalPrice bằng 0 cho phần tràn giờ", async () => {
+    const bt = {
+      boxTimeId: 10,
+      machine: "Máy Dán",
+      sortPlanning: 1,
+      runningPlan: 35200,
+      qtyProduced: 0,
+      dayStart: "2026-12-21",
+      dayCompleted: null,
+      timeRunning: "22:00:00",
+      toJSON() {
+        return { ...this };
+      },
+    };
+    const planningRecord = {
+      planningBoxId: 1,
+      orderId: "176/12/26/D001",
+      qtyPaper: 35200,
+      Order: { flute: "3B", totalPrice: 5000000 },
+      boxTimes: [bt],
+      timeOverFlow: [
+        {
+          overflowDayStart: "2026-12-22",
+          overflowDayCompleted: null,
+          overflowTimeRunning: "10:30:00",
+        },
+      ],
+      toJSON() {
+        return {
+          planningBoxId: this.planningBoxId,
+          orderId: this.orderId,
+          qtyPaper: this.qtyPaper,
+          Order: { ...this.Order },
+          boxTimes: [bt.toJSON()],
+          timeOverFlow: this.timeOverFlow,
+        };
+      },
+    };
+
+    jest.mocked(planningBoxRepository.getAllPlanningBox).mockResolvedValueOnce([planningRecord] as any);
+
+    const result = await planningBoxService.getPlanningBoxSorted("Máy Dán");
+    expect(result).toHaveLength(2);
+    expect(result[0].qtyPaper).toBe(35200);
+    expect(result[0].boxTimes[0].runningPlan).toBe(35200);
+    expect(result[0].Order.totalPrice).toBe(5000000);
+    expect(result[1].isOverflow).toBe(true);
+    expect(result[1].qtyPaper).toBe(0);
+    expect(result[1].boxTimes[0].runningPlan).toBe(0);
+    expect(result[1].Order.totalPrice).toBe(0);
   });
 
   it("planningStatusService: planningOrder tính định mức giấy và backOrderToReject chặn tồn kho != 0", async () => {

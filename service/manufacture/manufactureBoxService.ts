@@ -51,8 +51,11 @@ export const manuBoxService = {
           planning.timeOverFlow.forEach((of) => {
             const overflowPlanning = {
               ...original,
+              isOverflow: true,
+              qtyPaper: 0,
               boxTimes: (planning.boxTimes || []).map((bt) => ({
-                ...bt.dataValues,
+                ...(typeof bt.toJSON === "function" ? bt.toJSON() : bt.dataValues),
+                runningPlan: 0,
                 dayStart: of.overflowDayStart,
                 dayCompleted: of.overflowDayCompleted,
                 timeRunning: of.overflowTimeRunning,

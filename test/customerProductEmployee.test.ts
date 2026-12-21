@@ -49,8 +49,8 @@ jest.mock("../utils/image/converToWebp", () => ({
   uploadImageToCloudinary: jest.fn(),
   getCloudinaryPublicId: jest.fn(),
 }));
-jest.mock("../utils/helper/excelExporter", () => ({ exportExcelStreamResponse: jest.fn() }));
-jest.mock("../utils/helper/modelHelper/orderHelpers", () => ({
+jest.mock("../utils/helper/export/excelExporter", () => ({ exportExcelStreamResponse: jest.fn() }));
+jest.mock("../utils/helper/modelHelper/order/orderHelpers", () => ({
   createDataTable: jest.fn(),
   updateChildTable: jest.fn(),
 }));

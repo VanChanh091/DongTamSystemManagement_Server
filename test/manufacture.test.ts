@@ -111,6 +111,7 @@ jest.mock("../repository/production/manufactureRepository", () => ({
     getOldPlanningPaper: jest.fn(),
     getInvWipSheetByPlanningId: jest.fn(),
     getPlanningBox: jest.fn(),
+    buildQueryManuBoxes: jest.fn(),
     getBoxById: jest.fn(),
     getBoxByPK: jest.fn(),
     getAllBoxTimeById: jest.fn(),
@@ -243,6 +244,61 @@ describe("manuPaperService & manuBoxService", () => {
     await expect(
       manuBoxService.confirmProducingBox({} as any, 1, "Máy In", {} as any),
     ).rejects.toMatchObject({ statusCode: 400, errorCode: "PLANNING_HAS_COMPLETED" });
+  });
+
+  it("manuBoxService.getPlanningBox: đặt qtyPaper và runningPlan bằng 0 cho phần tràn giờ", async () => {
+    const bt = {
+      boxTimeId: 10,
+      machine: "Máy Dán",
+      runningPlan: 35200,
+      qtyProduced: 0,
+      dayStart: "2026-12-21",
+      dayCompleted: null,
+      timeRunning: "22:00:00",
+      dataValues: {
+        boxTimeId: 10,
+        machine: "Máy Dán",
+        runningPlan: 35200,
+        qtyProduced: 0,
+        dayStart: "2026-12-21",
+        dayCompleted: null,
+        timeRunning: "22:00:00",
+      },
+    };
+    const planningRecord = {
+      planningBoxId: 1,
+      orderId: "176/12/26/D001",
+      qtyPaper: 35200,
+      boxTimes: [bt],
+      timeOverFlow: [
+        {
+          overflowDayStart: "2026-12-22",
+          overflowDayCompleted: null,
+          overflowTimeRunning: "10:30:00",
+        },
+      ],
+      toJSON() {
+        return {
+          planningBoxId: this.planningBoxId,
+          orderId: this.orderId,
+          qtyPaper: this.qtyPaper,
+          boxTimes: [bt.dataValues],
+          timeOverFlow: this.timeOverFlow,
+        };
+      },
+    };
+
+    jest.mocked(manufactureRepo.buildQueryManuBoxes).mockResolvedValueOnce([planningRecord] as any);
+
+    const result = await manuBoxService.getPlanningBox("Máy Dán");
+    expect(result.data).toHaveLength(2);
+    expect(result.data[0].qtyPaper).toBe(35200);
+    expect(result.data[0].boxTimes[0].runningPlan).toBe(35200);
+    expect(result.data[1].isOverflow).toBe(true);
+    expect(result.data[1].qtyPaper).toBe(0);
+    expect(result.data[1].boxTimes[0].runningPlan).toBe(0);
+    expect(result.data[1].boxTimes[0].dayStart).toBe("2026-12-22");
+    expect(result.data[1].boxTimes[0].timeRunning).toBe("10:30:00");
   });
 });
 

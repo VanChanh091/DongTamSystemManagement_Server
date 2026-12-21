@@ -19,6 +19,7 @@ import { planningPaperRepository } from "../../../../repository/planning/plannin
 import { scrapReportRepository } from "../../../../repository/production/scrapReportRepository";
 import { reportRepository } from "../../../../repository/production/reportRepository";
 import { qcRepository } from "../../../../repository/production/qcRepository";
+import { debtDeductionRepository } from "../../../../repository/debt/debtDeductionRepository";
 
 interface SyncMeiliData {
   data: any[];
@@ -381,6 +382,22 @@ export const syncDashboardToMeili = async (options?: SyncOptions) => {
     indexName: "dashboard",
     displayName: "dashboard",
     primaryKey: "planningId",
+    isDeleteAll,
+    isResync,
+  });
+};
+
+//sync debt deduction & order deposit
+export const syncDebtDeductionToMeili = async (options?: SyncOptions) => {
+  const { isDeleteAll, isResync } = parseSyncOptions(options);
+  const requests = await debtDeductionRepository.syncAllDebtDeductionsForMeili();
+  const flattenData = requests.map(meiliTransformer.debtDeduction);
+
+  return await syncMeiliData({
+    data: flattenData,
+    indexName: "debtDeductions",
+    displayName: "debtDeductions",
+    primaryKey: "requestId",
     isDeleteAll,
     isResync,
   });

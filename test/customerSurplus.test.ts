@@ -28,6 +28,12 @@ jest.mock("../utils/socket/socket", () => ({
 jest.mock("../utils/telegram/telegramSendAlert", () => ({
   sendTelegramAlertOtp: jest.fn(async () => undefined),
 }));
+jest.mock("../service/system/meiliService", () => ({
+  meiliService: {
+    syncOrUpdateMeiliData: jest.fn(async () => undefined),
+    deleteMeiliData: jest.fn(async () => undefined),
+  },
+}));
 
 jest.mock("../models/user/user", () => ({ User: { findAll: jest.fn(async () => []) } }));
 jest.mock("../models/order/order", () => ({ Order: { findAll: jest.fn(), findOne: jest.fn() } }));
@@ -45,6 +51,8 @@ jest.mock("../models/warehouse/inventory/inventory", () => ({
 jest.mock("../models/customer/customerSurplus", () => ({
   CustomerSurplus: {
     create: jest.fn(),
+    bulkCreate: jest.fn(),
+    update: jest.fn(),
     findAll: jest.fn(),
     findAndCountAll: jest.fn(),
     count: jest.fn(),
@@ -56,6 +64,7 @@ jest.mock("../models/debt/debtDeductionRequest", () => ({
     findAll: jest.fn(),
     findAndCountAll: jest.fn(),
     create: jest.fn(),
+    sum: jest.fn(async () => 0),
   },
 }));
 jest.mock("../models/warehouse/outbound/outboundHistory", () => ({ OutboundHistory: {} }));
@@ -80,12 +89,14 @@ jest.mock("../repository/debt/debtRepository", () => ({
     bulkUpdateOutboundStatus: jest.fn(),
     bulkCreatePaymentAllocation: jest.fn(),
     getGroupTotalsByOrderGroups: jest.fn(async () => new Map()),
+    getGroupTotalByOrderGroup: jest.fn(async () => ({ totalPriceVAT: 0, itemCount: 0 })),
   },
 }));
 jest.mock("../repository/debt/debtDeductionRepository", () => ({
   debtDeductionRepository: {
     getDebtDeductionById: jest.fn(),
     buildDebtDeductionOptions: jest.fn(),
+    syncDebtDeductionForMeili: jest.fn(async () => null),
   },
 }));
 jest.mock("../repository/debt/paymentAllocationRepository", () => ({
@@ -103,6 +114,7 @@ jest.mock("../repository/debt/customerSurplusRepository", () => ({
 }));
 
 import redisCache from "../assets/configs/connect/redis.connect";
+import { Customer } from "../models/customer/customer";
 import { CustomerPayment } from "../models/customer/customerPayment";
 import { CustomerSurplus } from "../models/customer/customerSurplus";
 import { DebtDeductionRequest } from "../models/debt/debtDeductionRequest";
@@ -116,6 +128,8 @@ import { debtDeductionService } from "../service/debt/debtDeductionService";
 import { debtManagementService } from "../service/debt/debtManagementService";
 import {
   applyCustomerSurplusToOutbound,
+  convertFreeSurplusToOrderDeposit,
+  getAvailableSurplusSummaryForDeposit,
   restoreSurplusAllocations,
   revokeApprovedOrderDepositSurplus,
   saveCustomerSurplus,
@@ -692,5 +706,397 @@ describe("debtDeductionService & debtManagementService surplus flows", () => {
     const allRes = await debtManagementService.getCustomerSurpluses({ status: "available" });
     expect(allRes.totalRecords).toBe(2);
     expect(allRes.data).toHaveLength(2);
+  });
+});
+
+describe("Surplus-funded Order Deposit (>= 30%)", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(DebtDeductionRequest.sum).mockResolvedValue(0 as any);
+  });
+
+  it("getAvailableSurplusSummaryForDeposit loại trừ cọc đơn đang chạy, gộp cọc đơn đã xong và trừ phiếu cọc tiền dư đang pending", async () => {
+    const freeDebt = makeSurplusRow({
+      surplusId: 1,
+      sourceType: "DEBT_DEDUCTION",
+      remainingAmount: 40_000_000,
+    });
+    const activeOrderDeposit = makeSurplusRow({
+      surplusId: 2,
+      sourceType: "ORDER_DEPOSIT",
+      orderGroupCode: "100/26/12/D",
+      remainingAmount: 60_000_000,
+    });
+    const finishedOrderDeposit = makeSurplusRow({
+      surplusId: 3,
+      sourceType: "ORDER_DEPOSIT",
+      orderGroupCode: "099/26/12/D",
+      remainingAmount: 5_000_000,
+    });
+
+    jest
+      .mocked(customerSurplusRepo.getAvailableByCustomer)
+      .mockResolvedValueOnce([freeDebt, activeOrderDeposit, finishedOrderDeposit] as any);
+    jest.mocked(Order.findAll).mockResolvedValueOnce([
+      { orderId: "100/26/12/D001", status: "accept", quantityCustomer: 100 },
+      { orderId: "099/26/12/D001", status: "completed", quantityCustomer: 50 },
+    ] as any);
+    jest
+      .mocked(Inventory.findAll)
+      .mockResolvedValueOnce([{ orderId: "100/26/12/D001", totalQtyOutbound: 20 }] as any);
+    jest.mocked(DebtDeductionRequest.sum).mockResolvedValueOnce(10_000_000 as any);
+
+    const summary = await getAvailableSurplusSummaryForDeposit({
+      customerId: "KH01",
+      excludeRequestId: 999,
+    });
+
+    expect(summary).toEqual({
+      customerId: "KH01",
+      totalSurplusBalance: 105_000_000,
+      lockedDepositBalance: 60_000_000,
+      freeSurplusBalance: 45_000_000,
+      pendingSurplusDeposit: 10_000_000,
+      usableSurplusForDeposit: 35_000_000,
+    });
+    expect(DebtDeductionRequest.sum).toHaveBeenCalledWith("amountRequested", {
+      where: {
+        customerId: "KH01",
+        requestType: "ORDER_DEPOSIT",
+        paymentMethod: "surplus",
+        status: "pending",
+        requestId: { [Op.ne]: 999 },
+      },
+      transaction: undefined,
+    });
+  });
+
+  it("createRequest chặn paymentMethod='surplus' cho DEBT_DEDUCTION và kiểm tra chặt ngưỡng 30% / tiền dư khả dụng / tổng đơn", async () => {
+    const saleUser = { userId: 10, fullName: "Sale A", department: "Sale" };
+
+    // 1. Sai loại yêu cầu
+    await expect(
+      debtDeductionService.createRequest({
+        currentUser: saleUser,
+        customerId: "KH01",
+        amountRequested: 30_000_000,
+        paymentMethod: "surplus",
+        requestType: "DEBT_DEDUCTION",
+      }),
+    ).rejects.toMatchObject({ errorCode: "INVALID_PAYMENT_METHOD" });
+
+    // Setup chung cho các case ORDER_DEPOSIT (đơn B = 150tr -> 30% = 45tr; có 60tr khóa cọc đơn A + 40tr dư tự do)
+    const setupCustomerAndOrder = (groupTotal: number, freeAmount: number, lockedAmount = 60_000_000) => {
+      jest.mocked(Customer.findByPk).mockResolvedValueOnce({
+        customerId: "KH01",
+        customerName: "Công ty A",
+      } as any);
+      jest
+        .mocked(Order.findAll)
+        .mockResolvedValueOnce([
+          { orderId: "200/26/12/D001", customerId: "KH01", status: "pending" },
+        ] as any);
+      if (lockedAmount > 0) {
+        jest
+          .mocked(Order.findAll)
+          .mockResolvedValueOnce([
+            { orderId: "100/26/12/D001", status: "accept", quantityCustomer: 100 },
+          ] as any);
+        jest
+          .mocked(Inventory.findAll)
+          .mockResolvedValueOnce([{ orderId: "100/26/12/D001", totalQtyOutbound: 0 }] as any);
+      }
+      jest.mocked(debtRepository.getGroupTotalByOrderGroup).mockResolvedValueOnce({
+        totalPriceVAT: groupTotal,
+        itemCount: 1,
+      });
+      const surpluses: any[] = [];
+      if (freeAmount > 0) {
+        surpluses.push(
+          makeSurplusRow({ surplusId: 1, sourceType: "DEBT_DEDUCTION", remainingAmount: freeAmount }),
+        );
+      }
+      if (lockedAmount > 0) {
+        surpluses.push(
+          makeSurplusRow({
+            surplusId: 2,
+            sourceType: "ORDER_DEPOSIT",
+            orderGroupCode: "100/26/12/D",
+            remainingAmount: lockedAmount,
+          }),
+        );
+      }
+      jest.mocked(customerSurplusRepo.getAvailableByCustomer).mockResolvedValueOnce(surpluses);
+      jest.mocked(DebtDeductionRequest.sum).mockResolvedValueOnce(0 as any);
+    };
+
+    // 2. Tiền dư khả dụng (40tr) < 30% đơn 150tr (45tr) -> chặn dù tổng surplusBalance = 100tr
+    setupCustomerAndOrder(150_000_000, 40_000_000, 60_000_000);
+    await expect(
+      debtDeductionService.createRequest({
+        currentUser: saleUser,
+        customerId: "KH01",
+        amountRequested: 40_000_000,
+        paymentMethod: "surplus",
+        requestType: "ORDER_DEPOSIT",
+        orderGroupCode: "200/26/12/D",
+      }),
+    ).rejects.toMatchObject({ errorCode: "INSUFFICIENT_SURPLUS_FOR_DEPOSIT" });
+
+    // 3. Đủ dư (40tr >= 30tr của đơn 100tr), nhưng Sale nhập < 30% (20tr) -> chặn
+    setupCustomerAndOrder(100_000_000, 40_000_000, 60_000_000);
+    await expect(
+      debtDeductionService.createRequest({
+        currentUser: saleUser,
+        customerId: "KH01",
+        amountRequested: 20_000_000,
+        paymentMethod: "surplus",
+        requestType: "ORDER_DEPOSIT",
+        orderGroupCode: "200/26/12/D",
+      }),
+    ).rejects.toMatchObject({ errorCode: "SURPLUS_DEPOSIT_BELOW_MINIMUM" });
+
+    // 4. Nhập vượt tiền dư khả dụng (50tr > 40tr) -> chặn
+    setupCustomerAndOrder(100_000_000, 40_000_000, 60_000_000);
+    await expect(
+      debtDeductionService.createRequest({
+        currentUser: saleUser,
+        customerId: "KH01",
+        amountRequested: 50_000_000,
+        paymentMethod: "surplus",
+        requestType: "ORDER_DEPOSIT",
+        orderGroupCode: "200/26/12/D",
+      }),
+    ).rejects.toMatchObject({ errorCode: "INSUFFICIENT_SURPLUS" });
+
+    // 5. Nhập vượt tổng giá trị đơn hàng (120tr > 100tr dù dư 150tr) -> chặn
+    setupCustomerAndOrder(100_000_000, 150_000_000, 0);
+    await expect(
+      debtDeductionService.createRequest({
+        currentUser: saleUser,
+        customerId: "KH01",
+        amountRequested: 120_000_000,
+        paymentMethod: "surplus",
+        requestType: "ORDER_DEPOSIT",
+        orderGroupCode: "200/26/12/D",
+      }),
+    ).rejects.toMatchObject({ errorCode: "DEPOSIT_EXCEEDS_ORDER_TOTAL" });
+
+    // 6. Hợp lệ (35tr nằm trong [30tr, 40tr] của đơn 100tr) -> tạo thành công
+    setupCustomerAndOrder(100_000_000, 40_000_000, 60_000_000);
+    jest.mocked(DebtDeductionRequest.create).mockResolvedValueOnce({
+      requestId: 301,
+      requestType: "ORDER_DEPOSIT",
+      paymentMethod: "surplus",
+      orderGroupCode: "200/26/12/D",
+      amountRequested: 35_000_000,
+      status: "pending",
+    } as any);
+
+    const created = await debtDeductionService.createRequest({
+      currentUser: saleUser,
+      customerId: "KH01",
+      amountRequested: 35_000_000,
+      paymentMethod: "surplus",
+      requestType: "ORDER_DEPOSIT",
+      orderGroupCode: "200/26/12/D",
+    });
+    expect(created.data).toMatchObject({
+      requestId: 301,
+      paymentMethod: "surplus",
+      amountRequested: 35_000_000,
+    });
+  });
+
+  it("DUYỆT ORDER_DEPOSIT bằng tiền dư: trừ FIFO tiền dư tự do, tạo ORDER_DEPOSIT cho đơn chỉ định và giữ nguyên surplusBalance", async () => {
+    const depReq: any = {
+      requestId: 401,
+      requestType: "ORDER_DEPOSIT",
+      status: "pending",
+      userId: 9,
+      customerId: "KH01",
+      orderGroupCode: "200/26/12/D",
+      amountRequested: 35_000_000,
+      paymentMethod: "surplus",
+      note: "Cọc từ tiền dư",
+      Customer: { customerName: "Công ty A" },
+      save: jest.fn(),
+    };
+    const payment = makePaymentRow(100_000_000);
+    const free1 = makeSurplusRow({
+      surplusId: 10,
+      sourceType: "DEBT_DEDUCTION",
+      initialAmount: 20_000_000,
+      usedAmount: 0,
+      remainingAmount: 20_000_000,
+    });
+    const free2 = makeSurplusRow({
+      surplusId: 11,
+      sourceType: "DIRECT_PAYMENT",
+      initialAmount: 20_000_000,
+      usedAmount: 0,
+      remainingAmount: 20_000_000,
+    });
+    const lockedOther = makeSurplusRow({
+      surplusId: 12,
+      sourceType: "ORDER_DEPOSIT",
+      orderGroupCode: "100/26/12/D",
+      initialAmount: 60_000_000,
+      usedAmount: 0,
+      remainingAmount: 60_000_000,
+    });
+
+    jest.mocked(debtDeductionRepository.getDebtDeductionById).mockResolvedValueOnce(depReq);
+    jest
+      .mocked(Order.findAll)
+      .mockResolvedValueOnce([{ orderId: "200/26/12/D001", status: "pending" }] as any)
+      .mockResolvedValueOnce([{ orderId: "100/26/12/D001", status: "accept", quantityCustomer: 100 }] as any);
+    jest
+      .mocked(Inventory.findAll)
+      .mockResolvedValueOnce([{ orderId: "100/26/12/D001", totalQtyOutbound: 10 }] as any);
+    jest.mocked(debtRepository.getGroupTotalByOrderGroup).mockResolvedValueOnce({
+      totalPriceVAT: 100_000_000,
+      itemCount: 1,
+    });
+    jest.mocked(CustomerPayment.findOne).mockResolvedValueOnce(payment);
+    jest
+      .mocked(customerSurplusRepo.getAvailableByCustomer)
+      .mockResolvedValueOnce([free1, free2, lockedOther] as any);
+    jest.mocked(CustomerSurplus.create).mockResolvedValueOnce({
+      surplusId: 99,
+      sourceType: "ORDER_DEPOSIT",
+      orderGroupCode: "200/26/12/D",
+      paymentMethod: "surplus",
+      initialAmount: 35_000_000,
+      remainingAmount: 35_000_000,
+    } as any);
+
+    const res: any = await debtDeductionService.updateRequestStatus({
+      currentUser: { userId: 1, role: "manager", fullName: "Kế toán", department: "Accountant" },
+      requestId: 401,
+      newStatus: "approved",
+    });
+
+    expect(depReq.status).toBe("approved");
+    expect(free1.usedAmount).toBe(20_000_000);
+    expect(free1.remainingAmount).toBe(0);
+    expect(free1.status).toBe("exhausted");
+    expect(free2.usedAmount).toBe(15_000_000);
+    expect(free2.remainingAmount).toBe(5_000_000);
+    expect(free2.status).toBe("available");
+    // Cọc của đơn khác (100/26/12/D) tuyệt đối không bị đụng vào và update gom thành 1 batch query
+    expect(lockedOther.remainingAmount).toBe(60_000_000);
+    expect(CustomerSurplus.bulkCreate).toHaveBeenCalledTimes(1);
+    expect(CustomerSurplus.bulkCreate).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          surplusId: 10,
+          usedAmount: 20_000_000,
+          remainingAmount: 0,
+          status: "exhausted",
+        }),
+        expect.objectContaining({
+          surplusId: 11,
+          usedAmount: 15_000_000,
+          remainingAmount: 5_000_000,
+          status: "available",
+        }),
+      ],
+      {
+        updateOnDuplicate: ["usedAmount", "remainingAmount", "status"],
+        transaction: mockTx,
+      },
+    );
+
+    expect(CustomerSurplus.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customerId: "KH01",
+        sourceType: "ORDER_DEPOSIT",
+        requestId: 401,
+        orderGroupCode: "200/26/12/D",
+        paymentMethod: "surplus",
+        initialAmount: 35_000_000,
+        remainingAmount: 35_000_000,
+      }),
+      { transaction: mockTx },
+    );
+    // Tổng surplusBalance không bị cộng đôi cũng không bị trừ mất
+    expect(payment.surplusBalance).toBe(100_000_000);
+    expect(res.orderGroupCode).toBe("200/26/12/D");
+  });
+
+  it("cancelDepositRequest với phiếu cọc từ tiền dư đã duyệt (chưa xuất PXK): hoàn về tiền dư tự do và giữ nguyên surplusBalance", async () => {
+    const depReq: any = {
+      requestId: 402,
+      requestType: "ORDER_DEPOSIT",
+      customerId: "KH01",
+      orderGroupCode: "200/26/12/D",
+      paymentMethod: "surplus",
+      status: "approved",
+      userId: 9,
+      save: jest.fn(),
+    };
+    const payment = makePaymentRow(100_000_000);
+    const surplusDepositRow = makeSurplusRow({
+      surplusId: 99,
+      sourceType: "ORDER_DEPOSIT",
+      orderGroupCode: "200/26/12/D",
+      requestId: 402,
+      paymentMethod: "surplus",
+      initialAmount: 35_000_000,
+      usedAmount: 0,
+      remainingAmount: 35_000_000,
+      status: "available",
+    });
+
+    jest.mocked(debtDeductionRepository.getDebtDeductionById).mockResolvedValueOnce(depReq);
+    jest.mocked(CustomerPayment.findOne).mockResolvedValueOnce(payment);
+    jest.mocked(CustomerSurplus.findAll).mockResolvedValueOnce([surplusDepositRow] as any);
+    jest.mocked(PaymentAllocation.count).mockResolvedValue(0);
+
+    await debtDeductionService.cancelDepositRequest({
+      currentUser: { userId: 1, role: "admin", fullName: "Admin" },
+      requestId: 402,
+      reason: "Khách hủy đơn",
+    });
+
+    expect(depReq.status).toBe("cancelled");
+    expect(CustomerSurplus.destroy).not.toHaveBeenCalled();
+    expect(CustomerSurplus.update).toHaveBeenCalledTimes(1);
+    expect(CustomerSurplus.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sourceType: "DEBT_DEDUCTION",
+        orderGroupCode: null,
+        requestId: null,
+        paymentMethod: "MANUAL",
+      }),
+      {
+        where: { surplusId: { [Op.in]: [99] } },
+        transaction: mockTx,
+      },
+    );
+    expect(payment.surplusBalance).toBe(100_000_000);
+  });
+
+  it("convertFreeSurplusToOrderDeposit chặn nếu tại thời điểm duyệt tiền dư tự do không còn đủ", async () => {
+    const payment = makePaymentRow(15_000_000);
+    const free1 = makeSurplusRow({
+      surplusId: 20,
+      sourceType: "DEBT_DEDUCTION",
+      remainingAmount: 15_000_000,
+    });
+    jest.mocked(CustomerPayment.findOne).mockResolvedValueOnce(payment);
+    jest.mocked(customerSurplusRepo.getAvailableByCustomer).mockResolvedValueOnce([free1] as any);
+
+    await expect(
+      convertFreeSurplusToOrderDeposit({
+        customerId: "KH01",
+        amount: 30_000_000,
+        requestId: 403,
+        orderGroupCode: "200/26/12/D",
+        minRequiredAmount: 30_000_000,
+        transaction: mockTx,
+      }),
+    ).rejects.toMatchObject({ errorCode: "INSUFFICIENT_SURPLUS_FOR_DEPOSIT" });
   });
 });

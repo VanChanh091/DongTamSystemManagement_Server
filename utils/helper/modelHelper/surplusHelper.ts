@@ -1,14 +1,18 @@
-import { Op, Transaction } from "sequelize";
+import { FindOptions, Op, Transaction } from "sequelize";
 import { CustomerPayment } from "../../../models/customer/customerPayment";
 import { round2 } from "../core_debt_helper";
-import { CustomerSurplus, SurplusSourceType } from "../../../models/customer/customerSurplus";
+import {
+  CustomerSurplus,
+  CustomerSurplusStatus,
+  SurplusSourceType,
+} from "../../../models/customer/customerSurplus";
+import { DebtDeductionRequest } from "../../../models/debt/debtDeductionRequest";
 import { OutboundHistory } from "../../../models/warehouse/outbound/outboundHistory";
 import { customerSurplusRepo } from "../../../repository/debt/customerSurplusRepository";
 import {
   PaymentAllocation,
   PaymentMethodType,
 } from "../../../models/warehouse/payment/paymentAllocation";
-import { paymentAllocationRepository } from "../../../repository/debt/paymentAllocationRepository";
 import { Order } from "../../../models/order/order";
 import { Inventory } from "../../../models/warehouse/inventory/inventory";
 import { extractOrderGroupPrefix } from "./order/orderHelpers";
@@ -127,15 +131,18 @@ export const getFinishedOrderGroupSet = async ({
   groupCodes,
   pendingOutboundQtyByOrder,
   transaction,
+  lock,
 }: {
   groupCodes: string[];
   pendingOutboundQtyByOrder?: Map<string, number>;
-  transaction: Transaction;
+  transaction?: Transaction;
+  lock?: FindOptions["lock"];
 }): Promise<Set<string>> => {
   const uniquePrefixes = [...new Set(groupCodes.map(extractOrderGroupPrefix).filter(Boolean))];
   const finishedSet = new Set<string>();
   if (uniquePrefixes.length === 0) return finishedSet;
 
+  const effectiveLock = lock ?? transaction?.LOCK.UPDATE;
   const prefixSet = new Set(uniquePrefixes);
   const orders = await Order.findAll({
     where: {
@@ -144,7 +151,7 @@ export const getFinishedOrderGroupSet = async ({
     attributes: ["orderId", "status", "quantityCustomer"],
     raw: true,
     transaction,
-    lock: transaction.LOCK.UPDATE,
+    lock: effectiveLock,
   });
 
   const activeOrderIds = (orders as any[])
@@ -161,7 +168,7 @@ export const getFinishedOrderGroupSet = async ({
       attributes: ["orderId", "totalQtyOutbound"],
       raw: true,
       transaction,
-      lock: transaction.LOCK.UPDATE,
+      lock: effectiveLock,
     });
     for (const inv of inventories as any[]) {
       inventoryMap.set(inv.orderId, Number(inv.totalQtyOutbound || 0));
@@ -194,6 +201,278 @@ export const getFinishedOrderGroupSet = async ({
   }
 
   return finishedSet;
+};
+
+/**
+ * Lọc danh sách khoản tiền dư TỰ DO có thể dùng để cọc cho đơn mới:
+ * - Tiền dư tự do (DEBT_DEDUCTION, DIRECT_PAYMENT, EXCEL_IMPORT)
+ * - Phần cọc ORDER_DEPOSIT còn thừa của các nhóm đơn ĐÃ HOÀN TẤT (không đụng vào cọc đơn đang chạy)
+ */
+export const getFreeAvailableSurplusesForCustomer = async ({
+  customerId,
+  transaction,
+  lock,
+}: {
+  customerId: string;
+  transaction?: Transaction;
+  lock?: FindOptions["lock"];
+}) => {
+  const allAvailableSurpluses = await customerSurplusRepo.getAvailableByCustomer({
+    customerId,
+    transaction,
+    lock,
+  });
+
+  const depositGroupCodes = [
+    ...new Set(
+      allAvailableSurpluses
+        .filter((s) => s.sourceType === "ORDER_DEPOSIT" && Boolean(s.orderGroupCode))
+        .map((s) => s.orderGroupCode as string),
+    ),
+  ];
+
+  const finishedGroupSet =
+    depositGroupCodes.length > 0
+      ? await getFinishedOrderGroupSet({
+          groupCodes: depositGroupCodes,
+          transaction,
+        })
+      : new Set<string>();
+
+  const freeSurpluses = allAvailableSurpluses.filter((s) => {
+    if (s.sourceType !== "ORDER_DEPOSIT" || !s.orderGroupCode) return true;
+    return finishedGroupSet.has(s.orderGroupCode);
+  });
+
+  const totalSurplusBalance = round2(
+    allAvailableSurpluses.reduce((sum, s) => sum + Number(s.remainingAmount || 0), 0),
+  );
+  const freeSurplusBalance = round2(
+    freeSurpluses.reduce((sum, s) => sum + Number(s.remainingAmount || 0), 0),
+  );
+  const lockedDepositBalance = Math.max(0, round2(totalSurplusBalance - freeSurplusBalance));
+
+  return {
+    allAvailableSurpluses,
+    freeSurpluses,
+    totalSurplusBalance,
+    freeSurplusBalance,
+    lockedDepositBalance,
+  };
+};
+
+export interface AvailableSurplusForDepositSummary {
+  customerId: string;
+  totalSurplusBalance: number;
+  lockedDepositBalance: number;
+  freeSurplusBalance: number;
+  pendingSurplusDeposit: number;
+  usableSurplusForDeposit: number;
+}
+
+/**
+ * Tính tổng hợp tiền dư khả dụng cho cọc đơn hàng:
+ * - Loại trừ cọc ORDER_DEPOSIT đang khóa cho đơn khác chưa hoàn tất
+ * - Trừ các phiếu cọc từ tiền dư đang ở trạng thái pending (tránh tạo trùng vượt số dư)
+ */
+export const getAvailableSurplusSummaryForDeposit = async ({
+  customerId,
+  excludeRequestId,
+  transaction,
+  lock,
+}: {
+  customerId: string;
+  excludeRequestId?: number;
+  transaction?: Transaction;
+  lock?: FindOptions["lock"];
+}): Promise<AvailableSurplusForDepositSummary> => {
+  const { totalSurplusBalance, lockedDepositBalance, freeSurplusBalance } =
+    await getFreeAvailableSurplusesForCustomer({
+      customerId,
+      transaction,
+      lock,
+    });
+
+  const pendingWhere: any = {
+    customerId,
+    requestType: "ORDER_DEPOSIT",
+    paymentMethod: "surplus",
+    status: "pending",
+  };
+  if (excludeRequestId) {
+    pendingWhere.requestId = { [Op.ne]: excludeRequestId };
+  }
+
+  const rawPending = await DebtDeductionRequest.sum("amountRequested", {
+    where: pendingWhere,
+    transaction,
+  });
+  const pendingSurplusDeposit = round2(Number(rawPending || 0));
+  const usableSurplusForDeposit = Math.max(0, round2(freeSurplusBalance - pendingSurplusDeposit));
+
+  return {
+    customerId,
+    totalSurplusBalance,
+    lockedDepositBalance,
+    freeSurplusBalance,
+    pendingSurplusDeposit,
+    usableSurplusForDeposit,
+  };
+};
+
+/**
+ * Chuyển đổi một phần tiền dư tự do (theo thứ tự FIFO) thành khoản cọc ORDER_DEPOSIT
+ * gắn riêng cho orderGroupCode. Tổng CustomerPayment.surplusBalance giữ nguyên (chỉ trừ lẻ < 1đ nếu có).
+ */
+export const convertFreeSurplusToOrderDeposit = async ({
+  customerId,
+  amount,
+  requestId,
+  orderGroupCode,
+  minRequiredAmount,
+  note,
+  transaction,
+}: {
+  customerId: string;
+  amount: number;
+  requestId: number;
+  orderGroupCode: string;
+  minRequiredAmount?: number;
+  note?: string | null;
+  transaction: Transaction;
+}) => {
+  const roundedAmount = round2(amount);
+  if (roundedAmount < SURPLUS_EPSILON) {
+    throw AppError.BadRequest("Số tiền cọc từ tiền dư không hợp lệ", "INVALID_AMOUNT");
+  }
+
+  // Khóa CustomerPayment trước để giữ đúng thứ tự lock (CustomerPayment -> CustomerSurplus -> Order -> Inventory)
+  const lockedPayment = await lockCustomerPaymentRow({
+    customerId,
+    createIfMissing: false,
+    transaction,
+  });
+
+  const { freeSurpluses, freeSurplusBalance } = await getFreeAvailableSurplusesForCustomer({
+    customerId,
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
+
+  if (minRequiredAmount !== undefined && minRequiredAmount > 0) {
+    if (freeSurplusBalance < minRequiredAmount) {
+      throw AppError.BadRequest(
+        `Tiền dư khả dụng (${Math.round(freeSurplusBalance).toLocaleString()}đ) chưa đủ tối thiểu (${Math.round(minRequiredAmount).toLocaleString()}đ) để cọc!`,
+        "INSUFFICIENT_SURPLUS_FOR_DEPOSIT",
+      );
+    }
+    if (roundedAmount < minRequiredAmount) {
+      throw AppError.BadRequest(
+        `Số tiền cọc từ tiền dư phải tối thiểu ${Math.round(minRequiredAmount).toLocaleString()}đ!`,
+        "SURPLUS_DEPOSIT_BELOW_MINIMUM",
+      );
+    }
+  }
+
+  if (freeSurplusBalance < roundedAmount) {
+    throw AppError.BadRequest(
+      `Số dư tiền thừa khả dụng (${Math.round(freeSurplusBalance).toLocaleString()}đ) không đủ để trích cọc ${Math.round(roundedAmount).toLocaleString()}đ!`,
+      "INSUFFICIENT_SURPLUS",
+    );
+  }
+
+  let remainingToConvert = roundedAmount;
+  let actualConverted = 0;
+  let totalRemovedFromFree = 0;
+  const surplusUpdates: Array<{
+    surplusId: number;
+    customerId: string;
+    sourceType: SurplusSourceType;
+    paymentMethod: string;
+    initialAmount: number;
+    usedAmount: number;
+    remainingAmount: number;
+    status: CustomerSurplusStatus;
+  }> = [];
+
+  for (const surplus of freeSurpluses) {
+    if (remainingToConvert < SURPLUS_EPSILON) break;
+    const currentRemaining = round2(Number(surplus.remainingAmount || 0));
+    if (currentRemaining < SURPLUS_EPSILON) continue;
+
+    const takeAmount = round2(Math.min(currentRemaining, remainingToConvert));
+    if (takeAmount <= 0) continue;
+
+    const rawNextRemaining = round2(currentRemaining - takeAmount);
+    const isExhausted = rawNextRemaining < SURPLUS_EPSILON;
+    const nextRemaining = isExhausted ? 0 : rawNextRemaining;
+    const nextUsed = isExhausted
+      ? round2(Number(surplus.initialAmount || 0))
+      : round2(Number(surplus.usedAmount || 0) + takeAmount);
+    const nextStatus: CustomerSurplusStatus = isExhausted ? "exhausted" : "available";
+
+    surplusUpdates.push({
+      surplusId: surplus.surplusId,
+      customerId: surplus.customerId,
+      sourceType: surplus.sourceType,
+      paymentMethod: surplus.paymentMethod || "MANUAL",
+      initialAmount: Number(surplus.initialAmount || 0),
+      usedAmount: nextUsed,
+      remainingAmount: nextRemaining,
+      status: nextStatus,
+    });
+
+    surplus.usedAmount = nextUsed;
+    surplus.remainingAmount = nextRemaining;
+    surplus.status = nextStatus;
+
+    totalRemovedFromFree = round2(totalRemovedFromFree + (currentRemaining - nextRemaining));
+    actualConverted = round2(actualConverted + takeAmount);
+    remainingToConvert = Math.max(0, round2(remainingToConvert - takeAmount));
+  }
+
+  if (actualConverted < roundedAmount) {
+    throw AppError.BadRequest(
+      "Số dư tiền thừa khả dụng không đủ để trích cọc cho đơn hàng này!",
+      "INSUFFICIENT_SURPLUS",
+    );
+  }
+
+  if (surplusUpdates.length > 0) {
+    await CustomerSurplus.bulkCreate(surplusUpdates, {
+      updateOnDuplicate: ["usedAmount", "remainingAmount", "status"],
+      transaction,
+    });
+  }
+
+  const depositSurplus = await CustomerSurplus.create(
+    {
+      customerId,
+      sourceType: "ORDER_DEPOSIT",
+      requestId,
+      orderGroupCode,
+      paymentMethod: "surplus",
+      initialAmount: actualConverted,
+      usedAmount: 0,
+      remainingAmount: actualConverted,
+      status: "available",
+      note: note?.trim() || `Tiền cọc đơn hàng #${orderGroupCode} (trích từ tiền dư)`,
+    },
+    { transaction },
+  );
+
+  // Tổng surplusBalance không thay đổi vì chỉ chuyển từ tiền dư tự do sang cọc đơn hàng
+  // (chỉ đồng bộ chênh lệch làm tròn < 1đ nếu có bản ghi exhausted)
+  const balanceDelta = round2(actualConverted - totalRemovedFromFree);
+  if (balanceDelta !== 0) {
+    await applySurplusBalanceDelta({
+      lockedPayment,
+      delta: balanceDelta,
+      transaction,
+    });
+  }
+
+  return depositSurplus;
 };
 
 /**
@@ -488,17 +767,43 @@ export const revokeApprovedOrderDepositSurplus = async ({
   }
 
   if (surplusIds.length > 0) {
-    const totalToRevoke = round2(
-      surplusRecords.reduce((sum, s) => sum + Number(s.remainingAmount || 0), 0),
-    );
-    await CustomerSurplus.destroy({
-      where: { surplusId: { [Op.in]: surplusIds } },
-      transaction,
-    });
-    await applySurplusBalanceDelta({
-      lockedPayment,
-      delta: -totalToRevoke,
-      transaction,
-    });
+    const surplusFundedRecords = surplusRecords.filter((s) => s.paymentMethod === "surplus");
+    const externalFundedRecords = surplusRecords.filter((s) => s.paymentMethod !== "surplus");
+
+    // Khoản cọc trích từ tiền dư -> hoàn về lại tiền dư tự do (không trừ surplusBalance)
+    if (surplusFundedRecords.length > 0) {
+      const surplusFundedIds = surplusFundedRecords.map((s) => s.surplusId);
+      const firstGroupCode = surplusFundedRecords.find((s) => s.orderGroupCode)?.orderGroupCode;
+      await CustomerSurplus.update(
+        {
+          sourceType: "DEBT_DEDUCTION",
+          orderGroupCode: null,
+          requestId: null,
+          paymentMethod: "MANUAL",
+          note: `Hoàn tiền dư từ hủy phiếu cọc #${requestId}${firstGroupCode ? ` (đơn ${firstGroupCode})` : ""}`,
+        },
+        {
+          where: { surplusId: { [Op.in]: surplusFundedIds } },
+          transaction,
+        },
+      );
+    }
+
+    // Khoản cọc tiền mặt/chuyển khoản -> thu hồi và trừ khỏi surplusBalance như cũ
+    if (externalFundedRecords.length > 0) {
+      const externalIds = externalFundedRecords.map((s) => s.surplusId);
+      const totalToRevoke = round2(
+        externalFundedRecords.reduce((sum, s) => sum + Number(s.remainingAmount || 0), 0),
+      );
+      await CustomerSurplus.destroy({
+        where: { surplusId: { [Op.in]: externalIds } },
+        transaction,
+      });
+      await applySurplusBalanceDelta({
+        lockedPayment,
+        delta: -totalToRevoke,
+        transaction,
+      });
+    }
   }
 };

@@ -1,13 +1,12 @@
 import { exportWarehouse } from "../utils/helper/export/exportPDF";
+import { warehouseRepository } from "../repository/warehouse/warehouseRepository";
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import { PassThrough } from "stream";
 import PDFDocument from "pdfkit";
 
-const mockFindOneForExportPDF = jest.fn();
-
 jest.mock("../repository/warehouse/warehouseRepository", () => ({
   warehouseRepository: {
-    findOneForExportPDF: mockFindOneForExportPDF,
+    findOneForExportPDF: jest.fn(),
   },
 }));
 
@@ -69,7 +68,7 @@ describe("exportWarehouse FSC section", () => {
 
   it("xuất PDF có dòng chứng nhận FSC khi tất cả đơn có isFSC = true", async () => {
     const textSpy = jest.spyOn(PDFDocument.prototype, "text");
-    mockFindOneForExportPDF.mockResolvedValueOnce(
+    jest.mocked(warehouseRepository.findOneForExportPDF).mockResolvedValueOnce(
       buildOutbound([{ orderId: "DH001", isFSC: true }]) as never,
     );
 
@@ -84,7 +83,7 @@ describe("exportWarehouse FSC section", () => {
 
   it("xuất PDF liệt kê mã đơn FSC khi có đơn hỗn hợp FSC và không FSC", async () => {
     const textSpy = jest.spyOn(PDFDocument.prototype, "text");
-    mockFindOneForExportPDF.mockResolvedValueOnce(
+    jest.mocked(warehouseRepository.findOneForExportPDF).mockResolvedValueOnce(
       buildOutbound([
         { orderId: "DH001", isFSC: true },
         { orderId: "DH002", isFSC: false },
@@ -104,7 +103,7 @@ describe("exportWarehouse FSC section", () => {
 
   it("không hiển thị dòng chứng nhận FSC khi không có đơn FSC", async () => {
     const textSpy = jest.spyOn(PDFDocument.prototype, "text");
-    mockFindOneForExportPDF.mockResolvedValueOnce(
+    jest.mocked(warehouseRepository.findOneForExportPDF).mockResolvedValueOnce(
       buildOutbound([{ orderId: "DH001", isFSC: false }]) as never,
     );
 

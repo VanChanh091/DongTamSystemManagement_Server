@@ -1,8 +1,6 @@
 import { Op, Transaction } from "sequelize";
-import { Order } from "../../../models/order/order";
 import { Customer } from "../../../models/customer/customer";
 import { dayjsUtc, VN_TZ } from "../../../assets/configs/dayjs/dayjs.config";
-import { OutboundDetail } from "../../../models/warehouse/outbound/outboundDetail";
 import { OutboundHistory } from "../../../models/warehouse/outbound/outboundHistory";
 import { warehouseRepository } from "../../../repository/warehouse/warehouseRepository";
 import { inventoryRepository } from "../../../repository/warehouse/inventoryRepository";
@@ -12,6 +10,7 @@ import { MEILI_INDEX } from "../../../assets/labelFields";
 import { AppError } from "../../appError";
 import { debtDeductionRepository } from "../../../repository/debt/debtDeductionRepository";
 import { paymentAllocationRepository } from "../../../repository/debt/paymentAllocationRepository";
+import { matchesVietnameseKeyword, normalizeVietnamese } from "../unicodeHelper";
 import { extractOrderGroupPrefix } from "./order/orderHelpers";
 import { applyCustomerSurplusToOutbound, restoreSurplusAllocations } from "./surplusHelper";
 
@@ -48,38 +47,23 @@ export const buildSearchWhereCondition = async (
       };
     }
   } else if (field === "customerName" && keyword) {
-    const matchedRecords = await OutboundHistory.findAll({
-      attributes: ["outboundId"],
-      include: [
-        {
-          model: OutboundDetail,
-          as: "detail",
-          required: true,
-          attributes: [],
-          include: [
-            {
-              model: Order,
-              required: true,
-              attributes: [],
-              include: [
-                {
-                  model: Customer,
-                  required: true,
-                  attributes: [],
-                  where: { customerName: { [Op.like]: `%${keyword}%` } },
-                },
-              ],
-            },
-          ],
-        },
-      ],
+    if (!normalizeVietnamese(keyword)) {
+      return { outboundId: { [Op.in]: [] } };
+    }
+
+    const allCustomers = await Customer.findAll({
+      attributes: ["customerId", "customerName"],
       raw: true,
     });
 
-    const allCustomerOutboundIds = Array.from(
-      new Set(matchedRecords.map((item: any) => item.outboundId)),
-    );
-    searchWhereCondition = { outboundId: { [Op.in]: allCustomerOutboundIds } };
+    const matchedCustomerIds = allCustomers
+      .filter((customer) => matchesVietnameseKeyword(customer.customerName, keyword))
+      .map((customer) => customer.customerId);
+
+    searchWhereCondition =
+      matchedCustomerIds.length > 0
+        ? { customerId: { [Op.in]: matchedCustomerIds } }
+        : { outboundId: { [Op.in]: [] } };
   }
 
   return searchWhereCondition;

@@ -1,5 +1,14 @@
 import { User } from "../models/user/user";
 import { Order } from "../models/order/order";
+import { Customer } from "../models/customer/customer";
+import { meiliClient } from "../assets/configs/connect/meilisearch.connect";
+import { warehouseRepository } from "../repository/warehouse/warehouseRepository";
+import { buildSearchWhereCondition } from "../utils/helper/modelHelper/warehouseHelper";
+import {
+  matchesVietnameseKeyword,
+  normalizeUnicodeDeep,
+  toNFC,
+} from "../utils/helper/unicodeHelper";
 import { PlanningPaper } from "../models/planning/planningPaper";
 import { InboundHistory } from "../models/warehouse/inboundHistory";
 import { Inventory } from "../models/warehouse/inventory/inventory";
@@ -45,7 +54,7 @@ jest.mock("../service/system/meiliService", () => ({
 jest.mock("../models/user/user", () => ({ User: { findOne: jest.fn() } }));
 jest.mock("../models/order/order", () => ({ Order: { findAll: jest.fn(), findOne: jest.fn() } }));
 jest.mock("../models/product/product", () => ({ Product: {} }));
-jest.mock("../models/customer/customer", () => ({ Customer: {} }));
+jest.mock("../models/customer/customer", () => ({ Customer: { findAll: jest.fn() } }));
 jest.mock("../models/planning/planningPaper", () => ({
   PlanningPaper: { update: jest.fn(), findAll: jest.fn(), sum: jest.fn() },
 }));
@@ -104,6 +113,7 @@ jest.mock("../repository/warehouse/warehouseRepository", () => ({
   warehouseRepository: {
     getBoxCheckedDetail: jest.fn(),
     syncInboundForMeili: jest.fn(),
+    getOutboundByPage: jest.fn(),
     getOutboundDetailById: jest.fn(),
     getOrderInboundQty: jest.fn(),
     sumOutboundQty: jest.fn(async () => 0),
@@ -112,7 +122,7 @@ jest.mock("../repository/warehouse/warehouseRepository", () => ({
     getTotalPriceGrandTotal: jest.fn(async () => ({})),
   },
 }));
-jest.mock("../utils/helper/excelExporter", () => ({ exportExcelStreamResponse: jest.fn() }));
+jest.mock("../utils/helper/export/excelExporter", () => ({ exportExcelStreamResponse: jest.fn() }));
 jest.mock("../repository/warehouse/inventoryRepository", () => ({
   inventoryRepository: {
     findInvByOrderId: jest.fn(),
@@ -333,6 +343,87 @@ describe("outboundService", () => {
       expect.any(Object),
     );
     expect(destroyOutbound).toHaveBeenCalled();
+  });
+
+  it("unicodeHelper chuẩn hóa NFC/NFD/tổ hợp và giữ nguyên password", () => {
+    const composite = "HIÊ\u0323P THA\u0300NH TIÊ\u0301N";
+    const nfc = "HIỆP THÀNH TIẾN";
+
+    expect(toNFC(composite)).toBe(nfc);
+    expect(matchesVietnameseKeyword(composite, "hiệp thành tiến")).toBe(true);
+    expect(matchesVietnameseKeyword(composite, "hiep thanh tien")).toBe(true);
+    expect(matchesVietnameseKeyword(composite, "tiến hiệp")).toBe(true);
+    expect(matchesVietnameseKeyword(composite, "tiến hiệp", "phrase")).toBe(false);
+
+    const payload = normalizeUnicodeDeep({
+      customerName: composite,
+      password: "mâ\u0323t_khâ\u0309u",
+      nested: [{ note: "Xuâ\u0301t kho" }],
+    });
+    expect(payload.customerName).toBe(nfc);
+    expect(payload.password).toBe("mâ\u0323t_khâ\u0309u");
+    expect(payload.nested[0].note).toBe("Xuất kho");
+  });
+
+  it("buildSearchWhereCondition khớp KH Unicode tổ hợp và getOutboundByField tính đúng tổng tiền", async () => {
+    jest.mocked(Customer.findAll).mockResolvedValueOnce([
+      { customerId: "HTHANHTIEN0383", customerName: "HIÊ\u0323P THA\u0300NH TIÊ\u0301N" },
+      { customerId: "OTHER0001", customerName: "KHÁCH HÀNG KHÁC" },
+    ] as any);
+
+    const condition = await buildSearchWhereCondition("customerName", "hiệp thành tiến");
+    expect(condition).toEqual({ customerId: { [Op.in]: ["HTHANHTIEN0383"] } });
+
+    const searchMock = jest
+      .fn<any>()
+      .mockResolvedValueOnce({
+        hits: [{ outboundId: 101 }],
+        totalHits: 2,
+        totalPages: 2,
+        page: 1,
+      })
+      .mockResolvedValueOnce({
+        hits: [{ outboundId: 101 }, { outboundId: 100 }],
+        totalHits: 2,
+        totalPages: 1,
+        page: 1,
+      });
+    jest.mocked(meiliClient.index).mockReturnValue({ search: searchMock } as any);
+    jest.mocked(warehouseRepository.getOutboundByPage).mockResolvedValueOnce({
+      rows: [{ outboundId: 101, dateOutbound: "2026-12-17T12:40:32.000Z" }],
+      count: 1,
+    } as any);
+    jest
+      .mocked(warehouseRepository.getTotalPriceByDateRanges)
+      .mockResolvedValueOnce([{ dateStr: "2026-12-17", total: 49824600 }] as any);
+    jest.mocked(warehouseRepository.getTotalPriceGrandTotal).mockResolvedValueOnce({
+      totalPriceOrder: 90000000,
+      totalPriceVAT: 7200000,
+      totalPricePayment: 97200000,
+    } as any);
+
+    const res = await outboundService.getOutboundByField({
+      field: "customerName",
+      keyword: "hiệp thành tiến",
+      page: 1,
+      pageSize: 1,
+    });
+
+    expect(searchMock).toHaveBeenNthCalledWith(
+      1,
+      "hiệp thành tiến",
+      expect.objectContaining({ matchingStrategy: "all" }),
+      expect.any(Object),
+    );
+    expect(warehouseRepository.getTotalPriceGrandTotal).toHaveBeenCalledWith({
+      outboundId: { [Op.in]: [101, 100] },
+    });
+    expect(res.totalPriceByDate).toEqual({ "2026-12-17": 49824600 });
+    expect(res.grandTotal).toEqual({
+      totalPriceOrder: 90000000,
+      totalPriceVAT: 7200000,
+      totalPricePayment: 97200000,
+    });
   });
 });
 

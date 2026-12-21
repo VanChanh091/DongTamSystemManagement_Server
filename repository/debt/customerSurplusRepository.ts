@@ -54,8 +54,8 @@ export const customerSurplusRepo = {
     lock,
   }: {
     customerId: string;
-    transaction: Transaction;
-    lock: FindOptions["lock"];
+    transaction?: Transaction;
+    lock?: FindOptions["lock"];
   }) => {
     return await CustomerSurplus.findAll({
       where: {

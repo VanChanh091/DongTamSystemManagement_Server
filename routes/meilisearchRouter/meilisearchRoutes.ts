@@ -4,6 +4,7 @@ import {
   resetMeiliIndex,
   syncCustomerToMeili,
   syncDashboardToMeili,
+  syncDebtDeductionToMeili,
   syncDeliveryRequestToMeili,
   syncEmployeeToMeili,
   syncInboundToMeili,
@@ -43,6 +44,7 @@ const syncFunctions: Record<string, (options?: any) => Promise<any>> = {
   inspectionPaper: syncInspectionPaperToMeili,
   inspectionBox: syncInspectionBoxToMeili,
   dashboard: syncDashboardToMeili,
+  debtDeductions: syncDebtDeductionToMeili,
 };
 
 const parseSyncQuery = (query: Record<string, any>) => {

@@ -18,6 +18,7 @@ import {
   syncInspectionPaperToMeili,
   syncInspectionBoxToMeili,
   syncInvWipSheetToMeili,
+  syncDebtDeductionToMeili,
 } from "./syncMeili";
 
 const syncFunctions = [
@@ -38,6 +39,7 @@ const syncFunctions = [
   syncInspectionPaperToMeili,
   syncInspectionBoxToMeili,
   syncInvWipSheetToMeili,
+  syncDebtDeductionToMeili,
 ];
 
 /**

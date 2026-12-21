@@ -2,6 +2,7 @@ import { meiliClient } from "../../connect/meilisearch.connect";
 import {
   customersSettings,
   dashboardSettings,
+  debtDeductionSettings,
   deliveryRequestSettings,
   employeesSettings,
   inboundSettings,
@@ -50,5 +51,8 @@ export const setupMeilisearch = async () => {
     meiliClient.index("inspection_papers").updateSettings(inspectionPaperSettings),
     meiliClient.index("inspection_boxes").updateSettings(inspectionBoxSettings),
     meiliClient.index("dashboard").updateSettings(dashboardSettings),
+
+    //debt deduction
+    meiliClient.index("debtDeductions").updateSettings(debtDeductionSettings),
   ]);
 };

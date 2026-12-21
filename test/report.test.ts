@@ -26,7 +26,7 @@ jest.mock("../assets/configs/connect/meilisearch.connect", () => ({
 jest.mock("../utils/helper/cache/cacheManager", () => ({
   CacheManager: { check: jest.fn(), clear: jest.fn() },
 }));
-jest.mock("../utils/helper/excelExporter", () => ({
+jest.mock("../utils/helper/export/excelExporter", () => ({
   exportExcelStreamResponse: jest.fn(),
 }));
 jest.mock("../models/report/reportPlanningPaper", () => ({

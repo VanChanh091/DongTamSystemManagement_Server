@@ -64,6 +64,7 @@ const MEILI_INDEX = {
   REPORT_BOXES: "reportBoxes",
   DASHBOARD: "dashboard",
   DELIVERY_REQUEST: "deliveryRequest",
+  DEBT_DEDUCTIONS: "debtDeductions",
 };
 
 const isTwoLayerMachine = (machineName?: string | null): boolean =>

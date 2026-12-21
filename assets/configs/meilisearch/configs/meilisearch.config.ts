@@ -142,3 +142,11 @@ export const dashboardSettings: Settings = {
   filterableAttributes: ["status"],
   rankingRules: rule,
 };
+
+//debt deduction & order deposit
+export const debtDeductionSettings: Settings = {
+  searchableAttributes: ["customerName", "orderGroupCode", "requestedBy"],
+  filterableAttributes: ["status", "requestType", "userId", "createdAt"],
+  sortableAttributes: ["createdAt", "requestId"],
+  rankingRules: rule,
+};

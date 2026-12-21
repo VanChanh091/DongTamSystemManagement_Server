@@ -170,3 +170,34 @@ export const getCustomerSurpluses = async (req: Request, res: Response, next: Ne
     next(error);
   }
 };
+
+export const getAvailableSurplusForDeposit = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  const { customerId, excludeRequestId } = req.query as {
+    customerId: string;
+    excludeRequestId?: string;
+  };
+
+  try {
+    if (!customerId || !customerId.trim()) {
+      throw AppError.BadRequest("Cần truyền mã khách hàng", "MISSING_CUSTOMER_ID");
+    }
+
+    const parsedExcludeId =
+      excludeRequestId !== undefined && excludeRequestId !== ""
+        ? Number(excludeRequestId)
+        : undefined;
+
+    const response = await debtManagementService.getAvailableSurplusForDeposit({
+      customerId: customerId.trim(),
+      excludeRequestId:
+        parsedExcludeId && Number.isFinite(parsedExcludeId) ? parsedExcludeId : undefined,
+    });
+    return res.status(200).json(response);
+  } catch (error) {
+    next(error);
+  }
+};

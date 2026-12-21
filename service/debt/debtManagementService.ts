@@ -26,7 +26,10 @@ import {
   processDebtAggregation,
   round2,
 } from "../../utils/helper/core_debt_helper";
-import { saveCustomerSurplus } from "../../utils/helper/modelHelper/surplusHelper";
+import {
+  getAvailableSurplusSummaryForDeposit,
+  saveCustomerSurplus,
+} from "../../utils/helper/modelHelper/surplusHelper";
 import { CustomerSurplus } from "../../models/customer/customerSurplus";
 import { customerSurplusRepo } from "../../repository/debt/customerSurplusRepository";
 
@@ -572,6 +575,35 @@ export const debtManagementService = {
       };
     } catch (error) {
       console.error("Error in getCustomerSurpluses:", error);
+      if (error instanceof AppError) throw error;
+      throw AppError.ServerError(error);
+    }
+  },
+
+  getAvailableSurplusForDeposit: async ({
+    customerId,
+    excludeRequestId,
+  }: {
+    customerId: string;
+    excludeRequestId?: number;
+  }) => {
+    try {
+      const trimmedId = customerId?.trim();
+      if (!trimmedId) {
+        throw AppError.BadRequest("Thiếu mã khách hàng", "MISSING_CUSTOMER_ID");
+      }
+
+      const summary = await getAvailableSurplusSummaryForDeposit({
+        customerId: trimmedId,
+        excludeRequestId,
+      });
+
+      return {
+        message: "Lấy số dư tiền thừa khả dụng cho cọc thành công",
+        data: summary,
+      };
+    } catch (error) {
+      console.error("Error get available surplus for deposit:", error);
       if (error instanceof AppError) throw error;
       throw AppError.ServerError(error);
     }

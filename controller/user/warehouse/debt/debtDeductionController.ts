@@ -2,19 +2,19 @@ import { NextFunction, Request, Response } from "express";
 import { AppError } from "../../../../utils/appError";
 import { DebtRequestType } from "../../../../models/debt/debtDeductionRequest";
 import { debtDeductionService } from "../../../../service/debt/debtDeductionService";
+import { setDegradedHeaderIfNeeded } from "../../../../utils/helper/meiliSearchHelper";
 
 export const getDebtDeductionRequests = async (req: Request, res: Response, next: NextFunction) => {
-  const { page, pageSize, status, customerId, userId, requestType, orderGroupCode, orderId } =
-    req.query as {
-      page: string;
-      pageSize: string;
-      status: string[];
-      customerId?: string;
-      userId?: string;
-      requestType?: string;
-      orderGroupCode?: string;
-      orderId?: string;
-    };
+  const { page, pageSize, status, requestType, field, keyword, startDate, endDate } = req.query as {
+    page: string;
+    pageSize: string;
+    status: string[];
+    requestType?: string;
+    field?: string;
+    keyword?: string;
+    startDate?: string;
+    endDate?: string;
+  };
 
   try {
     if (!page || !pageSize) {
@@ -25,17 +25,28 @@ export const getDebtDeductionRequests = async (req: Request, res: Response, next
 
     const arrayStatus = Array.isArray(status) ? status : status ? [status] : [];
 
-    const result = await debtDeductionService.getDebtDeductionRequests({
-      page: Number(page),
-      pageSize: Number(pageSize),
-      status: arrayStatus,
-      currentUser: req.user,
-      targetUserId: userId ? Number(userId) : undefined,
-      customerId: customerId ? customerId : undefined,
-      requestType: requestType || undefined,
-      orderGroupCode: orderGroupCode || orderId || undefined,
-    });
+    const result =
+      field && keyword
+        ? await debtDeductionService.getDebtDeductionByFields({
+            field,
+            keyword,
+            page: Number(page),
+            pageSize: Number(pageSize),
+            requestType: requestType || undefined,
+            startDate,
+            endDate,
+            currentUser: req.user,
+          })
+        : await debtDeductionService.getDebtDeductionRequests({
+            page: Number(page),
+            pageSize: Number(pageSize),
+            status: arrayStatus,
+            requestType: requestType || undefined,
+            currentUser: req.user,
+          });
 
+    if (res.headersSent || req.abortSignal?.aborted) return;
+    setDegradedHeaderIfNeeded(res, result);
     return res.status(200).json(result);
   } catch (error) {
     next(error);
