@@ -11,19 +11,31 @@ histogram.enable();
 let prevElu = performance.eventLoopUtilization();
 let currentP99Ms = 0;
 let currentEluPercent = 0;
+let consecutiveOverloadSamples = 0;
 let isOverloaded = false;
 let lastWarnAt = 0;
 
 const monitorTimer = setInterval(() => {
-  // Đổi nanosecond -> millisecond
-  currentP99Ms = Math.round((histogram.percentile(99) / 1e6) * 100) / 100;
+  // Bảo vệ histogram.count > 0 trước khi đọc percentile(99)
+  currentP99Ms =
+    histogram.count > 0 ? Math.round((histogram.percentile(99) / 1e6) * 100) / 100 : 0;
   histogram.reset();
 
-  const nextElu = performance.eventLoopUtilization(prevElu);
-  prevElu = performance.eventLoopUtilization();
-  currentEluPercent = Math.round(nextElu.utilization * 1000) / 10;
+  // Dùng chung 1 mốc currentElu để tránh hở thời gian giữa 2 lần gọi eventLoopUtilization
+  const currentElu = performance.eventLoopUtilization();
+  const diffElu = performance.eventLoopUtilization(currentElu, prevElu);
+  prevElu = currentElu;
+  currentEluPercent = Math.round(diffElu.utilization * 1000) / 10;
 
-  isOverloaded = currentP99Ms > OVERLOAD_LAG_MS;
+  if (currentP99Ms > OVERLOAD_LAG_MS) {
+    consecutiveOverloadSamples += 1;
+  } else {
+    consecutiveOverloadSamples = 0;
+  }
+
+  // Yêu cầu 2 chu kỳ liên tiếp > 250ms HOẶC đồng thời lag > 250ms & ELU > 75% để tránh báo động giả
+  isOverloaded =
+    consecutiveOverloadSamples >= 2 || (currentP99Ms > OVERLOAD_LAG_MS && currentEluPercent > 75);
 
   if (currentP99Ms >= WARN_LAG_MS) {
     const now = Date.now();
@@ -42,7 +54,7 @@ monitorTimer.unref();
 
 /**
  * Middleware chống quá tải Event Loop:
- * - Nếu p99 lag > 250ms -> tạm từ chối request mới bằng 503 để cứu PM2 worker không bị đứng cứng.
+ * - Nếu quá tải thật sự -> tạm từ chối request mới bằng 503 để cứu PM2 worker không bị đứng cứng.
  */
 export const overloadGuard = (req: Request, res: Response, next: NextFunction) => {
   if (!isOverloaded) {

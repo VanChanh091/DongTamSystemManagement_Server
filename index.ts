@@ -10,8 +10,13 @@ import path from "path";
 import { connectDB, sequelize } from "./assets/configs/connect/database.connect";
 import authenticate from "./middlewares/authMiddleware";
 import { blockReadOnlyRole } from "./middlewares/permissionMiddleware";
+import { normalizeUnicodeMiddleware } from "./middlewares/normalizeUnicodeMiddleware";
 import { requestDeadline } from "./middlewares/requestDeadlineMiddleware";
-import { overloadGuard, stopEventLoopMonitor } from "./middlewares/eventLoopMonitor";
+import {
+  getEventLoopStats,
+  overloadGuard,
+  stopEventLoopMonitor,
+} from "./middlewares/eventLoopMonitor";
 
 //routes
 import {
@@ -84,8 +89,18 @@ app.use(
 );
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use(normalizeUnicodeMiddleware);
 //test: curl -I http://localhost:5000/updates/dongtam.exe
 app.use("/updates", express.static(path.join(process.cwd(), "updates")));
+
+// Route nội bộ theo dõi Event Loop (đặt TRƯỚC overloadGuard để luôn đọc được lúc server đang lag)
+app.get("/internal/metrics", (req: Request, res: Response) => {
+  return res.status(200).json({
+    pid: process.pid,
+    instance: process.env.NODE_APP_INSTANCE ?? "0",
+    ...getEventLoopStats(),
+  });
+});
 
 // Bảo vệ Event Loop quá tải (503) & giới hạn deadline tổng cho HTTP request (504)
 app.use(overloadGuard);
@@ -137,8 +152,16 @@ sequelize
   .catch((err) => console.error("❌ Error syncing database:", err));
 
 app.use((err: any, req: Request, res: Response, next: NextFunction) => {
-  if (res.headersSent) {
-    return next(err);
+  const rootErrorName = err?.cause?.name ?? err?.name;
+  if (res.headersSent || req.abortSignal?.aborted || rootErrorName === "ClientDisconnectedError") {
+    return;
+  }
+
+  if (rootErrorName === "RequestDeadlineError") {
+    return res.status(504).json({
+      message: "Yêu cầu xử lý quá thời gian cho phép, vui lòng thử lại.",
+      errorCode: "REQUEST_TIMEOUT",
+    });
   }
 
   // Lỗi nghiệp vụ (client gây ra)
@@ -209,16 +232,44 @@ const gracefulShutdown = async (signal: string) => {
 
   try {
     stopCronJobs();
-    stopOutboxRelay();
+    await stopOutboxRelay();
     stopEventLoopMonitor();
 
-    await new Promise<void>((resolve) => {
-      server.close(() => resolve());
-    });
-
-    await new Promise<void>((resolve) => {
-      io.close(() => resolve());
-    });
+    // Ngắt Socket.IO đang kết nối và đóng các HTTP Keep-Alive rảnh (có timeout bảo vệ 2.5s)
+    io.disconnectSockets(true);
+    let ioCloseTimer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([
+        new Promise<void>((resolve) => {
+          io.close(() => resolve());
+          server.closeIdleConnections?.();
+        }),
+        new Promise<void>((resolve) => {
+          ioCloseTimer = setTimeout(resolve, 2500);
+          ioCloseTimer.unref();
+        }),
+      ]);
+    } finally {
+      if (ioCloseTimer) clearTimeout(ioCloseTimer);
+    }
+    server.closeIdleConnections?.();
+    if (server.listening) {
+      let srvCloseTimer: NodeJS.Timeout | undefined;
+      try {
+        await Promise.race([
+          new Promise<void>((resolve) => {
+            server.close(() => resolve());
+            server.closeIdleConnections?.();
+          }),
+          new Promise<void>((resolve) => {
+            srvCloseTimer = setTimeout(resolve, 1500);
+            srvCloseTimer.unref();
+          }),
+        ]);
+      } finally {
+        if (srvCloseTimer) clearTimeout(srvCloseTimer);
+      }
+    }
 
     await Promise.allSettled([
       closeInspectionWorker(),

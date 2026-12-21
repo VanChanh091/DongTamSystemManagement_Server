@@ -39,6 +39,7 @@ export const getProducts = async (req: Request, res: Response, next: NextFunctio
       });
     }
 
+    if (res.headersSent || req.abortSignal?.aborted) return;
     setDegradedHeaderIfNeeded(res, response);
     return res.status(200).json(response);
   } catch (error) {

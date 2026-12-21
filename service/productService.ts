@@ -20,6 +20,7 @@ import { exportExcelStreamResponse } from "../utils/helper/export/excelExporter"
 import { mappingProductRow, productColumns } from "../utils/mapping/productRowAndColumn";
 import { runInTransaction } from "../utils/helper/transactionHelper";
 import {
+  escapeLike,
   isMeiliUnavailableError,
   safeMeiliSearch,
 } from "../utils/helper/meiliSearchHelper";
@@ -118,10 +119,11 @@ export const productService = {
         if (!isMeiliUnavailableError(err)) throw err;
 
         const trimmed = (keyword || "").trim();
+        const escaped = escapeLike(trimmed);
         const whereCondition =
           field === "productId"
-            ? { productId: { [Op.like]: `${trimmed}%` } }
-            : { productName: { [Op.like]: `%${trimmed}%` } };
+            ? { productId: { [Op.like]: `${escaped}%` } }
+            : { productName: { [Op.like]: `%${escaped}%` } };
 
         const fallbackOptions = productRepository.buildProductOptions({ whereCondition });
         fallbackOptions.offset = (safePage - 1) * safePageSize;
@@ -131,6 +133,18 @@ export const productService = {
         const rows = await Product.findAll(fallbackOptions);
         const hasMore = rows.length > safePageSize;
         const data = hasMore ? rows.slice(0, safePageSize) : rows;
+
+        if (data.length === 0) {
+          return {
+            message: "No products found",
+            data: [],
+            totalProducts: 0,
+            totalPages: 0,
+            currentPage: safePage,
+            isDegraded: true,
+          };
+        }
+
         const totalProducts = (safePage - 1) * safePageSize + data.length + (hasMore ? 1 : 0);
 
         return {

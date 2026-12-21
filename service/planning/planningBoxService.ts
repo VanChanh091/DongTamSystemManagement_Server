@@ -17,6 +17,7 @@ import { CrudHelper } from "../../repository/helper/crud.helper.repository";
 import { Order } from "../../models/order/order";
 import { Customer } from "../../models/customer/customer";
 import {
+  escapeLike,
   isMeiliUnavailableError,
   safeMeiliSearch,
 } from "../../utils/helper/meiliSearchHelper";
@@ -120,7 +121,7 @@ export const planningBoxService = {
       // 4. Gộp đơn overflow nếu có
       const allPlannings: any[] = [];
       sortedPlannings.forEach((planning) => {
-        const original = {
+        const original: any = {
           ...planning.toJSON(),
           // dayStart: planning.boxTimes?.[0].dayStart ?? null,
         };
@@ -130,8 +131,19 @@ export const planningBoxService = {
           planning.timeOverFlow.forEach((of: any) => {
             const overflowPlanning = {
               ...original,
+              isOverflow: true,
+              qtyPaper: 0,
+              ...(original.Order
+                ? {
+                    Order: {
+                      ...original.Order,
+                      totalPrice: 0,
+                    },
+                  }
+                : {}),
               boxTimes: (planning.boxTimes || []).map((bt: any) => ({
-                ...bt.toJSON(),
+                ...(typeof bt.toJSON === "function" ? bt.toJSON() : bt.dataValues),
+                runningPlan: 0,
                 dayStart: of.overflowDayStart,
                 dayCompleted: of.overflowDayCompleted,
                 timeRunning: of.overflowTimeRunning,
@@ -173,6 +185,7 @@ export const planningBoxService = {
 
         isDegraded = true;
         const trimmed = (keyword || "").trim();
+        const escaped = escapeLike(trimmed);
         const whereCondition: any = {};
         const include: any[] = [
           {
@@ -188,12 +201,12 @@ export const planningBoxService = {
         ];
 
         if (field === "orderId") {
-          whereCondition.orderId = { [Op.like]: `${trimmed}%` };
+          whereCondition.orderId = { [Op.like]: `${escaped}%` };
         } else if (field === "QC_box") {
           include.push({
             model: Order,
             attributes: [],
-            where: { QC_box: { [Op.like]: `%${trimmed}%` } },
+            where: { QC_box: { [Op.like]: `%${escaped}%` } },
             required: true,
           });
         } else if (field === "customerName") {
@@ -205,7 +218,7 @@ export const planningBoxService = {
               {
                 model: Customer,
                 attributes: [],
-                where: { customerName: { [Op.like]: `%${trimmed}%` } },
+                where: { customerName: { [Op.like]: `%${escaped}%` } },
                 required: true,
               },
             ],
@@ -216,10 +229,12 @@ export const planningBoxService = {
           attributes: ["planningBoxId"],
           where: whereCondition,
           include,
+          group: ["PlanningBox.planningBoxId"],
+          order: [["planningBoxId", "DESC"]],
           limit: 100,
           subQuery: false,
         });
-        planningBoxIdsArr = [...new Set(matched.map((m) => m.planningBoxId))];
+        planningBoxIdsArr = matched.map((m) => m.planningBoxId);
       }
 
       if (!planningBoxIdsArr || planningBoxIdsArr.length === 0) {

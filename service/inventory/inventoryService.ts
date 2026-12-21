@@ -19,6 +19,7 @@ import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { inventoryRepository } from "../../repository/warehouse/inventoryRepository";
 import { Customer } from "../../models/customer/customer";
 import {
+  escapeLike,
   isMeiliUnavailableError,
   safeMeiliSearch,
 } from "../../utils/helper/meiliSearchHelper";
@@ -111,12 +112,13 @@ export const inventoryService = {
 
         isDegraded = true;
         const trimmed = (keyword || "").trim();
+        const escaped = escapeLike(trimmed);
         const qtyOperator = filter === "gtZero" ? Op.gt : Op.lt;
         const whereCondition: any = { qtyInventory: { [qtyOperator]: 0 } };
         const include: any[] = [];
 
         if (field === "orderId") {
-          whereCondition.orderId = { [Op.like]: `${trimmed}%` };
+          whereCondition.orderId = { [Op.like]: `${escaped}%` };
         } else if (field === "customerName") {
           include.push({
             model: Order,
@@ -126,7 +128,7 @@ export const inventoryService = {
               {
                 model: Customer,
                 attributes: [],
-                where: { customerName: { [Op.like]: `%${trimmed}%` } },
+                where: { customerName: { [Op.like]: `%${escaped}%` } },
                 required: true,
               },
             ],
@@ -140,7 +142,7 @@ export const inventoryService = {
               {
                 model: User,
                 attributes: [],
-                where: { fullName: { [Op.like]: `%${trimmed}%` } },
+                where: { fullName: { [Op.like]: `%${escaped}%` } },
                 required: true,
               },
             ],

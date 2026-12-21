@@ -26,6 +26,7 @@ export const getPlanningPapers = async (req: Request, res: Response, next: NextF
       response = await planningPaperService.getPlanningPaperByMachine(machine);
     }
 
+    if (res.headersSent || req.abortSignal?.aborted) return;
     setDegradedHeaderIfNeeded(res, response);
     return res.status(200).json(response);
   } catch (error) {

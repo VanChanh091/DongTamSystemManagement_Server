@@ -10,6 +10,21 @@ const isPrimaryWorkerInstance =
 
 const SYNC_TIMEOUT_MS = 3000;
 
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timeout (${timeoutMs}ms)`)), timeoutMs);
+        timer.unref();
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export const meiliSyncWorker: Worker<MeiliSyncJobData> | null = isPrimaryWorkerInstance
   ? new Worker<MeiliSyncJobData>(
       "MEILI_SYNC_QUEUE",
@@ -37,19 +52,11 @@ export const meiliSyncWorker: Worker<MeiliSyncJobData> | null = isPrimaryWorkerI
           }
         };
 
-        await Promise.race([
-          runSync(),
-          new Promise<never>((_, reject) =>
-            setTimeout(
-              () => reject(new Error(`MeiliSync timeout (${SYNC_TIMEOUT_MS}ms) on ${indexKey}`)),
-              SYNC_TIMEOUT_MS,
-            ),
-          ),
-        ]);
+        await withTimeout(runSync(), SYNC_TIMEOUT_MS, `MeiliSync on ${indexKey}`);
       },
       {
         connection: bullmqWorkerConfig,
-        concurrency: 3, // Chạy duy nhất trên PM2 instance 0
+        concurrency: 1, // Giữ đúng thứ tự ghi/xóa, tránh job retry cũ ghi đè dữ liệu mới
       },
     )
   : null;
@@ -70,9 +77,10 @@ if (meiliSyncWorker) {
   });
 
   meiliSyncWorker.on("failed", (job: Job<MeiliSyncJobData> | undefined, err: Error) => {
-    if (devEnvironment) {
+    const isFinalAttempt = job ? job.attemptsMade >= (job.opts.attempts ?? 1) : true;
+    if (devEnvironment || isFinalAttempt) {
       console.warn(
-        `[MeiliSyncWorker] ⚠️ Job ${job?.id} (${job?.data?.action} ${job?.data?.indexKey}) thất bại:`,
+        `[MeiliSyncWorker] ⚠️ Job ${job?.id} (${job?.data?.action} ${job?.data?.indexKey}) thất bại (lần ${job?.attemptsMade}):`,
         err.message,
       );
     }

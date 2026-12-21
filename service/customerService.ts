@@ -19,6 +19,7 @@ import { customerRepository } from "../repository/customerRepository";
 import { exportExcelStreamResponse } from "../utils/helper/export/excelExporter";
 import { exportCustomerInfoPDF } from "../utils/helper/export/exportPDF";
 import {
+  escapeLike,
   isMeiliUnavailableError,
   safeMeiliSearch,
 } from "../utils/helper/meiliSearchHelper";
@@ -182,21 +183,39 @@ export const customerService = {
         totalPages = searchResult.totalPages ?? 1;
         currentPage = searchResult.page ?? safePage;
       } catch (err) {
-        // Fallback sang MySQL bằng kỹ thuật limit + 1 (không chạy COUNT(*)) khi Meilisearch lỗi
+        // Fallback sang MySQL bằng kỹ thuật limit + 1 khi Meilisearch lỗi
         if (!isMeiliUnavailableError(err)) throw err;
 
         isDegraded = true;
         const trimmed = (keyword || "").trim();
+        const escaped = escapeLike(trimmed);
         const whereCondition: any = {};
 
         if (field === "customerId" || field === "phone") {
-          whereCondition[field] = { [Op.like]: `${trimmed}%` };
+          whereCondition[field] = { [Op.like]: `${escaped}%` };
         } else if (field === "customerName" || field === "cskh") {
-          whereCondition[field] = { [Op.like]: `%${trimmed}%` };
-        } else if (field === "createdAt" && startDate && endDate) {
-          const startDt = dayjsUtc.tz(startDate, VN_TZ).startOf("day").toDate();
-          const endDt = dayjsUtc.tz(endDate, VN_TZ).endOf("day").toDate();
-          whereCondition.createdAt = { [Op.between]: [startDt, endDt] };
+          whereCondition[field] = { [Op.like]: `%${escaped}%` };
+        } else if (field === "createdAt" && !startDate && !endDate) {
+          return {
+            message: "No customers found",
+            data: [],
+            totalCustomers: 0,
+            totalPages: 0,
+            currentPage: safePage,
+            isDegraded: true,
+          };
+        }
+
+        // Lọc theo ngày độc lập (hỗ trợ cả lọc 1 đầu ngày hoặc kết hợp với field khác)
+        if (startDate || endDate) {
+          const createdAtRange: any = {};
+          if (startDate) {
+            createdAtRange[Op.gte] = dayjsUtc.tz(startDate, VN_TZ).startOf("day").toDate();
+          }
+          if (endDate) {
+            createdAtRange[Op.lte] = dayjsUtc.tz(endDate, VN_TZ).endOf("day").toDate();
+          }
+          whereCondition.createdAt = createdAtRange;
         }
 
         const fallbackOptions = customerRepository.buildCustomersOptions({ whereCondition });
@@ -207,6 +226,18 @@ export const customerService = {
         const rows = await Customer.findAll(fallbackOptions);
         const hasMore = rows.length > safePageSize;
         finalData = hasMore ? rows.slice(0, safePageSize) : rows;
+
+        if (finalData.length === 0) {
+          return {
+            message: "No customers found",
+            data: [],
+            totalCustomers: 0,
+            totalPages: 0,
+            currentPage: safePage,
+            isDegraded: true,
+          };
+        }
+
         totalCustomers = (safePage - 1) * safePageSize + finalData.length + (hasMore ? 1 : 0);
         totalPages = hasMore ? safePage + 1 : safePage;
       }

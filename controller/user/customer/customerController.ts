@@ -46,6 +46,7 @@ export const getCustomers = async (req: Request, res: Response, next: NextFuncti
       });
     }
 
+    if (res.headersSent || req.abortSignal?.aborted) return;
     setDegradedHeaderIfNeeded(res, response);
     return res.status(200).json(response);
   } catch (error) {

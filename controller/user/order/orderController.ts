@@ -93,6 +93,7 @@ export const getOrderAcceptted = async (req: Request, res: Response, next: NextF
       response = await orderService.getOrderAcceptted(ownOnly, req.user);
     }
 
+    if (res.headersSent || req.abortSignal?.aborted) return;
     setDegradedHeaderIfNeeded(res, response);
     return res.status(200).json(response);
   } catch (error) {

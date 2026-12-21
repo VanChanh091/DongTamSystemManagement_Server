@@ -89,6 +89,10 @@ export function initOutboxEventModel(sequelize: Sequelize): typeof OutboxEvent {
           name: "idx_outbox_status_locked",
           fields: ["status", "lockedUntil"],
         },
+        {
+          name: "idx_outbox_status_updated",
+          fields: ["status", "updatedAt"],
+        },
       ],
     },
   );

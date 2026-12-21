@@ -39,15 +39,17 @@ const meiliClient = new Meilisearch({
 // console.log("MEILI_PORT:", meiliConfig.port);
 
 const connectMeilisearch = async (timeoutMs = 2000): Promise<boolean> => {
+  let timer: NodeJS.Timeout | undefined;
   try {
     await Promise.race([
       meiliClient.health(),
-      new Promise<never>((_, reject) =>
-        setTimeout(
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
           () => reject(new Error(`Meilisearch health check timeout (${timeoutMs}ms)`)),
           timeoutMs,
-        ),
-      ),
+        );
+        timer.unref();
+      }),
     ]);
     console.log("✅ Meilisearch connected!");
     return true;
@@ -57,6 +59,8 @@ const connectMeilisearch = async (timeoutMs = 2000): Promise<boolean> => {
       (error as any)?.message || error,
     );
     return false;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 };
 

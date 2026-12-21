@@ -16,6 +16,7 @@ import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { Customer } from "../../models/customer/customer";
 import {
+  escapeLike,
   isMeiliUnavailableError,
   safeMeiliSearch,
 } from "../../utils/helper/meiliSearchHelper";
@@ -184,6 +185,7 @@ export const planningPaperService = {
 
         isDegraded = true;
         const trimmed = (keyword || "").trim();
+        const escaped = escapeLike(trimmed);
         const whereCondition: any = {
           chooseMachine: machine,
           status: { [Op.in]: filterStatus },
@@ -191,10 +193,10 @@ export const planningPaperService = {
         const include: any[] = [];
 
         if (field === "orderId") {
-          whereCondition.orderId = { [Op.like]: `${trimmed}%` };
+          whereCondition.orderId = { [Op.like]: `${escaped}%` };
         } else if (field === "ghepKho") {
           const numVal = Number(trimmed);
-          if (Number.isNaN(numVal)) {
+          if (!trimmed || Number.isNaN(numVal)) {
             return { message: "No planning papers found", data: [], isDegraded: true };
           }
           whereCondition.ghepKho = numVal;
@@ -207,7 +209,7 @@ export const planningPaperService = {
               {
                 model: Customer,
                 attributes: [],
-                where: { customerName: { [Op.like]: `%${trimmed}%` } },
+                where: { customerName: { [Op.like]: `%${escaped}%` } },
                 required: true,
               },
             ],
@@ -218,6 +220,7 @@ export const planningPaperService = {
           attributes: ["planningId"],
           where: whereCondition,
           include,
+          order: [["planningId", "DESC"]],
           limit: 100,
         });
         planningIds = matched.map((m) => m.planningId);

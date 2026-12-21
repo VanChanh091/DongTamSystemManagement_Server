@@ -43,6 +43,7 @@ export const redisCacheConfig: RedisOptions = {
 export const redisPubSubConfig: RedisOptions = {
   ...baseHostPort,
   ...commonSocketOptions,
+  connectTimeout: 3000,
   maxRetriesPerRequest: null,
   enableOfflineQueue: true,
 };
@@ -60,6 +61,7 @@ export const bullmqQueueConfig: RedisOptions = {
 export const bullmqWorkerConfig: RedisOptions = {
   ...baseHostPort,
   ...commonSocketOptions,
+  connectTimeout: 3000,
   maxRetriesPerRequest: null, // BẮT BUỘC đối với BullMQ Worker
   enableOfflineQueue: true,
 };
@@ -84,6 +86,17 @@ export const redisCacheBreaker = new LocalCircuitBreaker({
   },
 });
 
+// Local In-process Circuit Breaker riêng cho BullMQ Producer (meiliSyncQueue & inspectionQueue)
+export const bullmqQueueBreaker = new LocalCircuitBreaker({
+  name: "BullMQQueue",
+  failureThreshold: 3,
+  cooldownMs: 8000,
+  cooldownJitterMs: 2000,
+  shouldCountFailure: (err: any) => {
+    return err?.name !== "ClientDisconnectedError" && err?.name !== "AbortError";
+  },
+});
+
 // Gộp log của cả 3 client vào 1 dòng duy nhất
 const connectedClients = new Set<string>();
 let isRedisDown = false;
@@ -100,10 +113,10 @@ function handleClientReady(name: string) {
   // Khi cả 3 client đều đã sẵn sàng thì mới log 1 dòng duy nhất
   if (connectedClients.size === 3) {
     if (isRedisDown) {
-      console.log(`✅ Redis đã kết nối lại thành công! (Cache, Pub, Sub) [${getTimestamp()}]`);
+      console.log(`✅ Redis đã kết nối lại thành công! (Cache, Pub, Sub)`);
       isRedisDown = false;
     } else {
-      console.log(`✅ Redis connected! (Cache, Pub, Sub) [${getTimestamp()}]`);
+      console.log(`✅ Redis connected! (Cache, Pub, Sub)`);
     }
   }
 }
@@ -243,7 +256,10 @@ export async function execRedisOtp<T>(fn: () => Promise<T>): Promise<T> {
     redisCacheBreaker.onSuccess(permit.isProbe);
     return result;
   } catch (err: any) {
-    if (err instanceof AppError) throw err;
+    if (err instanceof AppError) {
+      redisCacheBreaker.onSuccess(permit.isProbe);
+      throw err;
+    }
     redisCacheBreaker.onFailure(err, permit.isProbe);
     throw AppError.ServiceUnavailable(
       "Hệ thống xác thực OTP đang tạm gián đoạn do mất kết nối máy chủ bộ nhớ đệm, vui lòng thử lại sau ít giây.",
@@ -255,19 +271,23 @@ export async function execRedisOtp<T>(fn: () => Promise<T>): Promise<T> {
 
 export async function closeRedisConnections(): Promise<void> {
   const closeClient = async (client: RedisClient) => {
+    let timer: NodeJS.Timeout | undefined;
     try {
       if (client.status === "end") return;
       await Promise.race([
         client.quit(),
-        new Promise<void>((resolve) =>
-          setTimeout(() => {
+        new Promise<void>((resolve) => {
+          timer = setTimeout(() => {
             client.disconnect();
             resolve();
-          }, 1500),
-        ),
+          }, 1500);
+          timer.unref();
+        }),
       ]);
     } catch {
       client.disconnect();
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   };
 

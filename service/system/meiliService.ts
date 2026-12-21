@@ -39,9 +39,13 @@ async function saveAndDispatchMeiliEvent(payload: MeiliSyncJobData, transaction?
       return;
     }
 
-    await fastPathDispatch(outboxEvent.eventId, payload);
+    // Không cần await để tránh chặn HTTP response khi Redis lag nhẹ
+    void fastPathDispatch(outboxEvent.eventId, payload);
   } catch (err: any) {
-    // Trường hợp hiếm bảng outbox chưa sẵn sàng (ví dụ môi trường test) -> fallback đẩy thẳng BullMQ
+    if (transaction) {
+      // Nếu ghi Outbox thất bại trong transaction nghiệp vụ -> throw để rollback, tuyệt đối không đẩy dữ liệu chưa commit
+      throw err;
+    }
     console.warn(
       "[MeiliOutbox] Không thể ghi outbox_events, fallback đẩy trực tiếp queue:",
       err?.message || err,
