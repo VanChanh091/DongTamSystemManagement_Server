@@ -13,6 +13,7 @@ const path_1 = __importDefault(require("path"));
 const database_connect_1 = require("./assets/configs/connect/database.connect");
 const authMiddleware_1 = __importDefault(require("./middlewares/authMiddleware"));
 const permissionMiddleware_1 = require("./middlewares/permissionMiddleware");
+const normalizeUnicodeMiddleware_1 = require("./middlewares/normalizeUnicodeMiddleware");
 const requestDeadlineMiddleware_1 = require("./middlewares/requestDeadlineMiddleware");
 const eventLoopMonitor_1 = require("./middlewares/eventLoopMonitor");
 //routes
@@ -49,8 +50,17 @@ app.use((0, cors_1.default)({
 }));
 app.use(express_1.default.json());
 app.use(express_1.default.urlencoded({ extended: true }));
+app.use(normalizeUnicodeMiddleware_1.normalizeUnicodeMiddleware);
 //test: curl -I http://localhost:5000/updates/dongtam.exe
 app.use("/updates", express_1.default.static(path_1.default.join(process.cwd(), "updates")));
+// Route nội bộ theo dõi Event Loop (đặt TRƯỚC overloadGuard để luôn đọc được lúc server đang lag)
+app.get("/internal/metrics", (req, res) => {
+    return res.status(200).json({
+        pid: process.pid,
+        instance: process.env.NODE_APP_INSTANCE ?? "0",
+        ...(0, eventLoopMonitor_1.getEventLoopStats)(),
+    });
+});
 // Bảo vệ Event Loop quá tải (503) & giới hạn deadline tổng cho HTTP request (504)
 app.use(eventLoopMonitor_1.overloadGuard);
 app.use(requestDeadlineMiddleware_1.requestDeadline);
@@ -94,8 +104,15 @@ database_connect_1.sequelize
 })
     .catch((err) => console.error("❌ Error syncing database:", err));
 app.use((err, req, res, next) => {
-    if (res.headersSent) {
-        return next(err);
+    const rootErrorName = err?.cause?.name ?? err?.name;
+    if (res.headersSent || req.abortSignal?.aborted || rootErrorName === "ClientDisconnectedError") {
+        return;
+    }
+    if (rootErrorName === "RequestDeadlineError") {
+        return res.status(504).json({
+            message: "Yêu cầu xử lý quá thời gian cho phép, vui lòng thử lại.",
+            errorCode: "REQUEST_TIMEOUT",
+        });
     }
     // Lỗi nghiệp vụ (client gây ra)
     if (err instanceof appError_1.AppError && err.isOperational) {
@@ -157,14 +174,47 @@ const gracefulShutdown = async (signal) => {
     forceExitTimer.unref();
     try {
         (0, cronjob_1.stopCronJobs)();
-        (0, outboxRelay_1.stopOutboxRelay)();
+        await (0, outboxRelay_1.stopOutboxRelay)();
         (0, eventLoopMonitor_1.stopEventLoopMonitor)();
-        await new Promise((resolve) => {
-            server.close(() => resolve());
-        });
-        await new Promise((resolve) => {
-            io.close(() => resolve());
-        });
+        // Ngắt Socket.IO đang kết nối và đóng các HTTP Keep-Alive rảnh (có timeout bảo vệ 2.5s)
+        io.disconnectSockets(true);
+        let ioCloseTimer;
+        try {
+            await Promise.race([
+                new Promise((resolve) => {
+                    io.close(() => resolve());
+                    server.closeIdleConnections?.();
+                }),
+                new Promise((resolve) => {
+                    ioCloseTimer = setTimeout(resolve, 2500);
+                    ioCloseTimer.unref();
+                }),
+            ]);
+        }
+        finally {
+            if (ioCloseTimer)
+                clearTimeout(ioCloseTimer);
+        }
+        server.closeIdleConnections?.();
+        if (server.listening) {
+            let srvCloseTimer;
+            try {
+                await Promise.race([
+                    new Promise((resolve) => {
+                        server.close(() => resolve());
+                        server.closeIdleConnections?.();
+                    }),
+                    new Promise((resolve) => {
+                        srvCloseTimer = setTimeout(resolve, 1500);
+                        srvCloseTimer.unref();
+                    }),
+                ]);
+            }
+            finally {
+                if (srvCloseTimer)
+                    clearTimeout(srvCloseTimer);
+            }
+        }
         await Promise.allSettled([
             (0, inspection_worker_1.closeInspectionWorker)(),
             (0, inspection_queue_1.closeInspectionQueue)(),

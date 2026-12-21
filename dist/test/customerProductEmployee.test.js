@@ -49,8 +49,8 @@ globals_1.jest.mock("../utils/image/converToWebp", () => ({
     uploadImageToCloudinary: globals_1.jest.fn(),
     getCloudinaryPublicId: globals_1.jest.fn(),
 }));
-globals_1.jest.mock("../utils/helper/excelExporter", () => ({ exportExcelStreamResponse: globals_1.jest.fn() }));
-globals_1.jest.mock("../utils/helper/modelHelper/orderHelpers", () => ({
+globals_1.jest.mock("../utils/helper/export/excelExporter", () => ({ exportExcelStreamResponse: globals_1.jest.fn() }));
+globals_1.jest.mock("../utils/helper/modelHelper/order/orderHelpers", () => ({
     createDataTable: globals_1.jest.fn(),
     updateChildTable: globals_1.jest.fn(),
 }));

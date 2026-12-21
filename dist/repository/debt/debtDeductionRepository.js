@@ -5,16 +5,14 @@ const customer_1 = require("../../models/customer/customer");
 const sequelize_1 = require("sequelize");
 const debtDeductionRequest_1 = require("../../models/debt/debtDeductionRequest");
 exports.debtDeductionRepository = {
-    buildDebtDeductionOptions: ({ page, pageSize, isExport = false, status, filterUserId, customerId, requestType, orderGroupCode, }) => {
-        const debtCondition = { status: { [sequelize_1.Op.in]: status } };
-        if (customerId)
-            debtCondition.customerId = customerId;
+    buildDebtDeductionOptions: ({ page, pageSize, isExport = false, status, filterUserId, requestType, whereCondition, }) => {
+        const debtCondition = whereCondition ? { ...whereCondition } : {};
+        if (!whereCondition && status)
+            debtCondition.status = { [sequelize_1.Op.in]: status };
         if (filterUserId)
             debtCondition.userId = filterUserId;
         if (requestType)
             debtCondition.requestType = requestType;
-        if (orderGroupCode)
-            debtCondition.orderGroupCode = orderGroupCode;
         const queryOptions = {
             where: debtCondition,
             attributes: { exclude: ["updatedAt"] },
@@ -95,6 +93,35 @@ exports.debtDeductionRepository = {
             transaction,
         });
         return rows.map((r) => r.requestId);
+    },
+    //------------------------MEILISEARCH-----------------------------
+    buildMeiliDebtDeductionOptions: ({ whereCondition, transaction, }) => ({
+        where: whereCondition,
+        attributes: [
+            "requestId",
+            "requestType",
+            "status",
+            "userId",
+            "orderGroupCode",
+            "requestedBy",
+            "createdAt",
+        ],
+        include: [{ model: customer_1.Customer, attributes: ["customerName"] }],
+        order: [["createdAt", "DESC"]],
+        raw: true,
+        nest: true,
+        transaction,
+    }),
+    syncDebtDeductionForMeili: async (requestId, transaction) => {
+        return await debtDeductionRequest_1.DebtDeductionRequest.findOne(exports.debtDeductionRepository.buildMeiliDebtDeductionOptions({
+            whereCondition: { requestId, status: "approved" },
+            transaction,
+        }));
+    },
+    syncAllDebtDeductionsForMeili: async () => {
+        return await debtDeductionRequest_1.DebtDeductionRequest.findAll(exports.debtDeductionRepository.buildMeiliDebtDeductionOptions({
+            whereCondition: { status: "approved" },
+        }));
     },
 };
 //# sourceMappingURL=debtDeductionRepository.js.map

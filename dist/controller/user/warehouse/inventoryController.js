@@ -24,6 +24,8 @@ const getAllInventory = async (req, res, next) => {
         else {
             response = await inventoryService_1.inventoryService.getAllInventory(Number(page), Number(pageSize), filter);
         }
+        if (res.headersSent || req.abortSignal?.aborted)
+            return;
         (0, meiliSearchHelper_1.setDegradedHeaderIfNeeded)(res, response);
         return res.status(200).json(response);
     }

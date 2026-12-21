@@ -19,6 +19,8 @@ const getPlanningPapers = async (req, res, next) => {
         else {
             response = await planningPaperService_1.planningPaperService.getPlanningPaperByMachine(machine);
         }
+        if (res.headersSent || req.abortSignal?.aborted)
+            return;
         (0, meiliSearchHelper_1.setDegradedHeaderIfNeeded)(res, response);
         return res.status(200).json(response);
     }

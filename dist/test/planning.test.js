@@ -87,6 +87,7 @@ globals_1.jest.mock("../repository/planning/planningPaperRepository", () => ({
 globals_1.jest.mock("../repository/planning/planningBoxRepository", () => ({
     planningBoxRepository: {
         getPlanningBox: globals_1.jest.fn(),
+        getAllPlanningBox: globals_1.jest.fn(),
         getBoxsById: globals_1.jest.fn(),
         getBoxTimeByIds: globals_1.jest.fn(),
         getBoxByPlanningBoxIds: globals_1.jest.fn(),
@@ -296,6 +297,55 @@ globals_1.jest.mock("../repository/helper/crud.helper.repository", () => ({
             statusCode: 409,
             errorCode: "CANNOT_PAUSE_NO_SORT",
         });
+    });
+    (0, globals_1.it)("planningBoxService.getPlanningBoxSorted: đặt qtyPaper, runningPlan và totalPrice bằng 0 cho phần tràn giờ", async () => {
+        const bt = {
+            boxTimeId: 10,
+            machine: "Máy Dán",
+            sortPlanning: 1,
+            runningPlan: 35200,
+            qtyProduced: 0,
+            dayStart: "2026-12-21",
+            dayCompleted: null,
+            timeRunning: "22:00:00",
+            toJSON() {
+                return { ...this };
+            },
+        };
+        const planningRecord = {
+            planningBoxId: 1,
+            orderId: "176/12/26/D001",
+            qtyPaper: 35200,
+            Order: { flute: "3B", totalPrice: 5000000 },
+            boxTimes: [bt],
+            timeOverFlow: [
+                {
+                    overflowDayStart: "2026-12-22",
+                    overflowDayCompleted: null,
+                    overflowTimeRunning: "10:30:00",
+                },
+            ],
+            toJSON() {
+                return {
+                    planningBoxId: this.planningBoxId,
+                    orderId: this.orderId,
+                    qtyPaper: this.qtyPaper,
+                    Order: { ...this.Order },
+                    boxTimes: [bt.toJSON()],
+                    timeOverFlow: this.timeOverFlow,
+                };
+            },
+        };
+        globals_1.jest.mocked(planningBoxRepository_1.planningBoxRepository.getAllPlanningBox).mockResolvedValueOnce([planningRecord]);
+        const result = await planningBoxService_1.planningBoxService.getPlanningBoxSorted("Máy Dán");
+        (0, globals_1.expect)(result).toHaveLength(2);
+        (0, globals_1.expect)(result[0].qtyPaper).toBe(35200);
+        (0, globals_1.expect)(result[0].boxTimes[0].runningPlan).toBe(35200);
+        (0, globals_1.expect)(result[0].Order.totalPrice).toBe(5000000);
+        (0, globals_1.expect)(result[1].isOverflow).toBe(true);
+        (0, globals_1.expect)(result[1].qtyPaper).toBe(0);
+        (0, globals_1.expect)(result[1].boxTimes[0].runningPlan).toBe(0);
+        (0, globals_1.expect)(result[1].Order.totalPrice).toBe(0);
     });
     (0, globals_1.it)("planningStatusService: planningOrder tính định mức giấy và backOrderToReject chặn tồn kho != 0", async () => {
         globals_1.jest

@@ -2,6 +2,11 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const user_1 = require("../models/user/user");
 const order_1 = require("../models/order/order");
+const customer_1 = require("../models/customer/customer");
+const meilisearch_connect_1 = require("../assets/configs/connect/meilisearch.connect");
+const warehouseRepository_1 = require("../repository/warehouse/warehouseRepository");
+const warehouseHelper_1 = require("../utils/helper/modelHelper/warehouseHelper");
+const unicodeHelper_1 = require("../utils/helper/unicodeHelper");
 const planningPaper_1 = require("../models/planning/planningPaper");
 const inboundHistory_1 = require("../models/warehouse/inboundHistory");
 const inventory_1 = require("../models/warehouse/inventory/inventory");
@@ -45,7 +50,7 @@ globals_1.jest.mock("../service/system/meiliService", () => ({
 globals_1.jest.mock("../models/user/user", () => ({ User: { findOne: globals_1.jest.fn() } }));
 globals_1.jest.mock("../models/order/order", () => ({ Order: { findAll: globals_1.jest.fn(), findOne: globals_1.jest.fn() } }));
 globals_1.jest.mock("../models/product/product", () => ({ Product: {} }));
-globals_1.jest.mock("../models/customer/customer", () => ({ Customer: {} }));
+globals_1.jest.mock("../models/customer/customer", () => ({ Customer: { findAll: globals_1.jest.fn() } }));
 globals_1.jest.mock("../models/planning/planningPaper", () => ({
     PlanningPaper: { update: globals_1.jest.fn(), findAll: globals_1.jest.fn(), sum: globals_1.jest.fn() },
 }));
@@ -103,6 +108,7 @@ globals_1.jest.mock("../repository/warehouse/warehouseRepository", () => ({
     warehouseRepository: {
         getBoxCheckedDetail: globals_1.jest.fn(),
         syncInboundForMeili: globals_1.jest.fn(),
+        getOutboundByPage: globals_1.jest.fn(),
         getOutboundDetailById: globals_1.jest.fn(),
         getOrderInboundQty: globals_1.jest.fn(),
         sumOutboundQty: globals_1.jest.fn(async () => 0),
@@ -111,7 +117,7 @@ globals_1.jest.mock("../repository/warehouse/warehouseRepository", () => ({
         getTotalPriceGrandTotal: globals_1.jest.fn(async () => ({})),
     },
 }));
-globals_1.jest.mock("../utils/helper/excelExporter", () => ({ exportExcelStreamResponse: globals_1.jest.fn() }));
+globals_1.jest.mock("../utils/helper/export/excelExporter", () => ({ exportExcelStreamResponse: globals_1.jest.fn() }));
 globals_1.jest.mock("../repository/warehouse/inventoryRepository", () => ({
     inventoryRepository: {
         findInvByOrderId: globals_1.jest.fn(),
@@ -296,6 +302,74 @@ globals_1.jest.mock("../utils/helper/modelHelper/surplusHelper", () => ({
         await outboundService_1.outboundService.deleteOutbound(2);
         (0, globals_1.expect)(inventory_1.Inventory.update).toHaveBeenCalledWith({ totalQtyOutbound: 0, qtyInventory: 25, valueInventory: 25000 }, globals_1.expect.any(Object));
         (0, globals_1.expect)(destroyOutbound).toHaveBeenCalled();
+    });
+    (0, globals_1.it)("unicodeHelper chuẩn hóa NFC/NFD/tổ hợp và giữ nguyên password", () => {
+        const composite = "HIÊ\u0323P THA\u0300NH TIÊ\u0301N";
+        const nfc = "HIỆP THÀNH TIẾN";
+        (0, globals_1.expect)((0, unicodeHelper_1.toNFC)(composite)).toBe(nfc);
+        (0, globals_1.expect)((0, unicodeHelper_1.matchesVietnameseKeyword)(composite, "hiệp thành tiến")).toBe(true);
+        (0, globals_1.expect)((0, unicodeHelper_1.matchesVietnameseKeyword)(composite, "hiep thanh tien")).toBe(true);
+        (0, globals_1.expect)((0, unicodeHelper_1.matchesVietnameseKeyword)(composite, "tiến hiệp")).toBe(true);
+        (0, globals_1.expect)((0, unicodeHelper_1.matchesVietnameseKeyword)(composite, "tiến hiệp", "phrase")).toBe(false);
+        const payload = (0, unicodeHelper_1.normalizeUnicodeDeep)({
+            customerName: composite,
+            password: "mâ\u0323t_khâ\u0309u",
+            nested: [{ note: "Xuâ\u0301t kho" }],
+        });
+        (0, globals_1.expect)(payload.customerName).toBe(nfc);
+        (0, globals_1.expect)(payload.password).toBe("mâ\u0323t_khâ\u0309u");
+        (0, globals_1.expect)(payload.nested[0].note).toBe("Xuất kho");
+    });
+    (0, globals_1.it)("buildSearchWhereCondition khớp KH Unicode tổ hợp và getOutboundByField tính đúng tổng tiền", async () => {
+        globals_1.jest.mocked(customer_1.Customer.findAll).mockResolvedValueOnce([
+            { customerId: "HTHANHTIEN0383", customerName: "HIÊ\u0323P THA\u0300NH TIÊ\u0301N" },
+            { customerId: "OTHER0001", customerName: "KHÁCH HÀNG KHÁC" },
+        ]);
+        const condition = await (0, warehouseHelper_1.buildSearchWhereCondition)("customerName", "hiệp thành tiến");
+        (0, globals_1.expect)(condition).toEqual({ customerId: { [sequelize_1.Op.in]: ["HTHANHTIEN0383"] } });
+        const searchMock = globals_1.jest
+            .fn()
+            .mockResolvedValueOnce({
+            hits: [{ outboundId: 101 }],
+            totalHits: 2,
+            totalPages: 2,
+            page: 1,
+        })
+            .mockResolvedValueOnce({
+            hits: [{ outboundId: 101 }, { outboundId: 100 }],
+            totalHits: 2,
+            totalPages: 1,
+            page: 1,
+        });
+        globals_1.jest.mocked(meilisearch_connect_1.meiliClient.index).mockReturnValue({ search: searchMock });
+        globals_1.jest.mocked(warehouseRepository_1.warehouseRepository.getOutboundByPage).mockResolvedValueOnce({
+            rows: [{ outboundId: 101, dateOutbound: "2026-12-17T12:40:32.000Z" }],
+            count: 1,
+        });
+        globals_1.jest
+            .mocked(warehouseRepository_1.warehouseRepository.getTotalPriceByDateRanges)
+            .mockResolvedValueOnce([{ dateStr: "2026-12-17", total: 49824600 }]);
+        globals_1.jest.mocked(warehouseRepository_1.warehouseRepository.getTotalPriceGrandTotal).mockResolvedValueOnce({
+            totalPriceOrder: 90000000,
+            totalPriceVAT: 7200000,
+            totalPricePayment: 97200000,
+        });
+        const res = await outboundService_1.outboundService.getOutboundByField({
+            field: "customerName",
+            keyword: "hiệp thành tiến",
+            page: 1,
+            pageSize: 1,
+        });
+        (0, globals_1.expect)(searchMock).toHaveBeenNthCalledWith(1, "hiệp thành tiến", globals_1.expect.objectContaining({ matchingStrategy: "all" }), globals_1.expect.any(Object));
+        (0, globals_1.expect)(warehouseRepository_1.warehouseRepository.getTotalPriceGrandTotal).toHaveBeenCalledWith({
+            outboundId: { [sequelize_1.Op.in]: [101, 100] },
+        });
+        (0, globals_1.expect)(res.totalPriceByDate).toEqual({ "2026-12-17": 49824600 });
+        (0, globals_1.expect)(res.grandTotal).toEqual({
+            totalPriceOrder: 90000000,
+            totalPriceVAT: 7200000,
+            totalPricePayment: 97200000,
+        });
     });
 });
 (0, globals_1.describe)("inventoryService, inventoryLogService & liquidationInvService", () => {

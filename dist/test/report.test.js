@@ -24,7 +24,7 @@ globals_1.jest.mock("../assets/configs/connect/meilisearch.connect", () => ({
 globals_1.jest.mock("../utils/helper/cache/cacheManager", () => ({
     CacheManager: { check: globals_1.jest.fn(), clear: globals_1.jest.fn() },
 }));
-globals_1.jest.mock("../utils/helper/excelExporter", () => ({
+globals_1.jest.mock("../utils/helper/export/excelExporter", () => ({
     exportExcelStreamResponse: globals_1.jest.fn(),
 }));
 globals_1.jest.mock("../models/report/reportPlanningPaper", () => ({

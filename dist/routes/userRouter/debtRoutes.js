@@ -31,7 +31,7 @@ router.post("/payment/import", authMiddleware_1.default, uploadImage_1.default.s
 router.put("/payment", authMiddleware_1.default, authorizeDebtAccess(), debtManagementController_1.writeOffDebt);
 //=================================SURPLUS=======================================
 router.get("/surpluses", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Accountant", "Sale"], permissions: ["accountant", "sale"] }), debtManagementController_1.getCustomerSurpluses);
-router.get("/surpluses/available-for-deposit", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Accountant", "Sale"], permissions: ["accountant", "sale"] }), debtManagementController_1.getAvailableSurplusForDeposit);
+router.get("/surpluses/deposit-available", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Accountant", "Sale"], permissions: ["accountant", "sale"] }), debtManagementController_1.getAvailableSurplusForDeposit);
 //=================================DEDUCTION REQUESTS===========================
 router.get("/deduction-requests", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Accountant", "Sale"], permissions: ["accountant", "sale"] }), debtDeductionController_1.getDebtDeductionRequests);
 router.post("/deduction-requests", authMiddleware_1.default, (0, orderRoutes_1.authorizeSaleAccess)(), debtDeductionController_1.createDebtDeduction);
@@ -43,7 +43,7 @@ router.post("/deduction-requests/otp", authMiddleware_1.default, (0, orderRoutes
 router.put("/deduction-requests/status", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Accountant"], permissions: [], requireDept: true }), debtDeductionController_1.updateDebtDeductionStatus);
 // cancel deposit request (Sale cancels pending; Accountant/Admin cancels approved if unallocated)
 router.put("/deduction-requests/cancel", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Accountant", "Sale"], permissions: ["accountant", "sale"] }), debtDeductionController_1.cancelOrderDepositRequest);
-router.post("/deduction-requests/export", authMiddleware_1.default, debtDeductionController_1.exportExcelReportDebt);
+router.post("/deduction-requests/export", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Accountant"], roles: ["manager"], requireDept: true }), debtDeductionController_1.exportExcelReportDebt);
 //=================================CREDIT REQUESTS=======================================
 router.get("/credit-requests", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Sale"], permissions: ["sale"] }), customerCreditController_1.getCustomerCreditRequests);
 router.post("/credit-requests", authMiddleware_1.default, (0, orderRoutes_1.authorizeSaleAccess)(), customerCreditController_1.createCustomerCreditRequest);

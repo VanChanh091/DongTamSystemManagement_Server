@@ -126,6 +126,7 @@ exports.outboundService = {
                 attributesToSearchOn: searchKeyword ? [field] : [],
                 attributesToRetrieve: ["outboundId"],
                 sort: ["outboundId:desc"],
+                ...(searchKeyword ? { matchingStrategy: "all" } : {}),
                 page: Number(page) || 1,
                 hitsPerPage: Number(pageSize) || 25,
             };
@@ -138,22 +139,48 @@ exports.outboundService = {
                     totalOutbounds: 0,
                     totalPages: 0,
                     currentPage: page,
+                    totalPriceByDate: {},
+                    grandTotal: {
+                        totalPriceOrder: 0,
+                        totalPriceVAT: 0,
+                        totalPricePayment: 0,
+                    },
                 };
             }
-            //query db
-            const { rows } = await warehouseRepository_1.warehouseRepository.getOutboundByPage({
-                whereCondition: { outboundId: { [sequelize_1.Op.in]: outboundIds } },
-            });
+            const MEILI_MAX_TOTAL_HITS = 1000;
+            const totalHits = searchResult.totalHits ?? outboundIds.length;
+            // Chạy song song: lấy dữ liệu trang hiện tại + xác định điều kiện tổng tiền khớp 100% tập kết quả
+            const [{ rows }, searchWhereCondition] = await Promise.all([
+                warehouseRepository_1.warehouseRepository.getOutboundByPage({
+                    whereCondition: { outboundId: { [sequelize_1.Op.in]: outboundIds } },
+                }),
+                (async () => {
+                    if (field === "customerName") {
+                        if (totalHits <= outboundIds.length) {
+                            return { outboundId: { [sequelize_1.Op.in]: outboundIds } };
+                        }
+                        if (totalHits <= MEILI_MAX_TOTAL_HITS) {
+                            const allSearchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("outbounds", searchKeyword, {
+                                ...searchOptions,
+                                page: 1,
+                                hitsPerPage: totalHits,
+                            });
+                            const allMatchedIds = allSearchResult.hits.map((hit) => hit.outboundId);
+                            return { outboundId: { [sequelize_1.Op.in]: allMatchedIds } };
+                        }
+                    }
+                    return await (0, warehouseHelper_1.buildSearchWhereCondition)(field, keyword, startDate, endDate);
+                })(),
+            ]);
             // Sắp xếp lại thứ tự của SQL theo đúng thứ tự của Meilisearch
             const finalData = outboundIds
                 .map((id) => rows.find((o) => o.outboundId === id))
                 .filter(Boolean);
-            //total price by date
-            const searchWhereCondition = await (0, warehouseHelper_1.buildSearchWhereCondition)(field, keyword, startDate, endDate);
-            // console.log("condition:", searchWhereCondition);
-            //dùng bộ lọc chung đó vào cho để tự tính toán độc lập
-            const totalPriceByDate = await (0, warehouseHelper_1.calculateTotalPriceByDate)(finalData, searchWhereCondition);
-            const grandTotal = await (0, warehouseHelper_1.calculateGrandTotal)(searchWhereCondition);
+            // Dùng bộ lọc chung đó để tính toán song song tổng theo ngày & tổng toàn bộ
+            const [totalPriceByDate, grandTotal] = await Promise.all([
+                (0, warehouseHelper_1.calculateTotalPriceByDate)(finalData, searchWhereCondition),
+                (0, warehouseHelper_1.calculateGrandTotal)(searchWhereCondition),
+            ]);
             return {
                 message: "Get outbound records from Meilisearch & DB successfully",
                 data: finalData,

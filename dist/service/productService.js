@@ -97,9 +97,10 @@ exports.productService = {
                 if (!(0, meiliSearchHelper_1.isMeiliUnavailableError)(err))
                     throw err;
                 const trimmed = (keyword || "").trim();
+                const escaped = (0, meiliSearchHelper_1.escapeLike)(trimmed);
                 const whereCondition = field === "productId"
-                    ? { productId: { [sequelize_1.Op.like]: `${trimmed}%` } }
-                    : { productName: { [sequelize_1.Op.like]: `%${trimmed}%` } };
+                    ? { productId: { [sequelize_1.Op.like]: `${escaped}%` } }
+                    : { productName: { [sequelize_1.Op.like]: `%${escaped}%` } };
                 const fallbackOptions = productRepository_1.productRepository.buildProductOptions({ whereCondition });
                 fallbackOptions.offset = (safePage - 1) * safePageSize;
                 fallbackOptions.limit = safePageSize + 1;
@@ -107,6 +108,16 @@ exports.productService = {
                 const rows = await product_1.Product.findAll(fallbackOptions);
                 const hasMore = rows.length > safePageSize;
                 const data = hasMore ? rows.slice(0, safePageSize) : rows;
+                if (data.length === 0) {
+                    return {
+                        message: "No products found",
+                        data: [],
+                        totalProducts: 0,
+                        totalPages: 0,
+                        currentPage: safePage,
+                        isDegraded: true,
+                    };
+                }
                 const totalProducts = (safePage - 1) * safePageSize + data.length + (hasMore ? 1 : 0);
                 return {
                     message: "Get products from MySQL fallback",

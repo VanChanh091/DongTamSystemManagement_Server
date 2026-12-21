@@ -67,6 +67,7 @@ const MEILI_INDEX = {
     REPORT_BOXES: "reportBoxes",
     DASHBOARD: "dashboard",
     DELIVERY_REQUEST: "deliveryRequest",
+    DEBT_DEDUCTIONS: "debtDeductions",
 };
 exports.MEILI_INDEX = MEILI_INDEX;
 const isTwoLayerMachine = (machineName) => (machineName ?? "").trim().toLowerCase().includes("2 lớp");

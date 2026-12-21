@@ -497,7 +497,7 @@ exports.debtManagementService = {
             };
         }
         catch (error) {
-            console.error("Error in getAvailableSurplusForDeposit:", error);
+            console.error("Error get available surplus for deposit:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
             throw appError_1.AppError.ServerError(error);

@@ -98,11 +98,12 @@ exports.inventoryService = {
                     throw err;
                 isDegraded = true;
                 const trimmed = (keyword || "").trim();
+                const escaped = (0, meiliSearchHelper_1.escapeLike)(trimmed);
                 const qtyOperator = filter === "gtZero" ? sequelize_1.Op.gt : sequelize_1.Op.lt;
                 const whereCondition = { qtyInventory: { [qtyOperator]: 0 } };
                 const include = [];
                 if (field === "orderId") {
-                    whereCondition.orderId = { [sequelize_1.Op.like]: `${trimmed}%` };
+                    whereCondition.orderId = { [sequelize_1.Op.like]: `${escaped}%` };
                 }
                 else if (field === "customerName") {
                     include.push({
@@ -113,7 +114,7 @@ exports.inventoryService = {
                             {
                                 model: customer_1.Customer,
                                 attributes: [],
-                                where: { customerName: { [sequelize_1.Op.like]: `%${trimmed}%` } },
+                                where: { customerName: { [sequelize_1.Op.like]: `%${escaped}%` } },
                                 required: true,
                             },
                         ],
@@ -128,7 +129,7 @@ exports.inventoryService = {
                             {
                                 model: user_1.User,
                                 attributes: [],
-                                where: { fullName: { [sequelize_1.Op.like]: `%${trimmed}%` } },
+                                where: { fullName: { [sequelize_1.Op.like]: `%${escaped}%` } },
                                 required: true,
                             },
                         ],

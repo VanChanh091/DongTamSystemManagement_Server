@@ -51,28 +51,24 @@ const reportDebtRowAndColumn_1 = require("../../utils/mapping/report/reportDebtR
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 const cacheKey_1 = require("../../utils/helper/cache/cacheKey");
 const orderHelpers_1 = require("../../utils/helper/modelHelper/order/orderHelpers");
-const paymentConfigValidator_1 = require("../../utils/helper/paymentConfigValidator");
-const customerSurplusRepository_1 = require("../../repository/debt/customerSurplusRepository");
 const surplusHelper_1 = require("../../utils/helper/modelHelper/surplusHelper");
 const debtDeductionHelper_1 = require("../../utils/helper/modelHelper/debtDeductionHelper");
+const labelFields_1 = require("../../assets/labelFields");
+const meiliTransformer_1 = require("../../assets/configs/meilisearch/meiliTransformer");
+const meiliService_1 = require("../system/meiliService");
+const meiliSearchHelper_1 = require("../../utils/helper/meiliSearchHelper");
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { debtDeduction } = cacheKey_1.CacheKey.debt;
 exports.debtDeductionService = {
-    getDebtDeductionRequests: async ({ page, pageSize, status, currentUser, targetUserId, customerId, requestType, orderGroupCode, }) => {
+    getDebtDeductionRequests: async ({ page, pageSize, status, requestType, currentUser, }) => {
         try {
-            const dept = (currentUser.department ?? "").toLowerCase();
-            const isAuthorizedManager = currentUser.role === "admin" ||
-                currentUser.role === "auditor" ||
-                (currentUser.role === "manager" && ["accountant", "sale"].includes(dept));
-            const filterUserId = isAuthorizedManager ? targetUserId : currentUser.userId;
+            const filterUserId = (0, debtDeductionHelper_1.resolveDebtDeductionFilterUserId)(currentUser);
             const queryOptions = debtDeductionRepository_1.debtDeductionRepository.buildDebtDeductionOptions({
                 page,
                 pageSize,
                 status,
                 filterUserId,
-                customerId,
                 requestType,
-                orderGroupCode,
             });
             const { rows, count } = await debtDeductionRequest_1.DebtDeductionRequest.findAndCountAll(queryOptions);
             const totalPages = Math.ceil(count / pageSize);
@@ -80,50 +76,12 @@ exports.debtDeductionService = {
                 return {
                     message: "No debt deduction requests found",
                     data: [],
-                    totalPapers: count,
+                    totalDebt: count,
                     totalPages,
                     currentPage: page,
                 };
             }
-            // Batch lookup: công nợ hiện tại + tổng đơn theo orderGroupCode
-            const customerIds = [...new Set(rows.map((r) => r.customerId))];
-            const depositGroupCodes = [
-                ...new Set(rows
-                    .filter((r) => r.requestType === "ORDER_DEPOSIT" && r.orderGroupCode)
-                    .map((r) => r.orderGroupCode)),
-            ];
-            const [unpaidOutbounds, groupTotalsMap, surplusMap] = await Promise.all([
-                customerIds.length > 0
-                    ? debtRepository_1.debtRepository.findOutboundUnpaid({
-                        customerId: customerIds,
-                        includeCustomer: false,
-                    })
-                    : Promise.resolve([]),
-                depositGroupCodes.length > 0
-                    ? debtRepository_1.debtRepository.getGroupTotalsByOrderGroups(depositGroupCodes)
-                    : Promise.resolve(new Map()),
-                customerIds.length > 0
-                    ? customerSurplusRepository_1.customerSurplusRepo.getSurplusBalancesByCustomers({ customerIds })
-                    : Promise.resolve(new Map()),
-            ]);
-            const debtMap = new Map();
-            unpaidOutbounds.forEach((ob) => {
-                const current = debtMap.get(ob.customerId) || 0;
-                debtMap.set(ob.customerId, current + (Number(ob.remainingAmount) || 0));
-            });
-            const minDepositRate = (0, paymentConfigValidator_1.getMinDepositRate)();
-            const dataWithDebt = rows.map((item) => {
-                const plainItem = item.get ? item.get({ plain: true }) : item;
-                const groupInfo = item.orderGroupCode ? groupTotalsMap.get(item.orderGroupCode) : undefined;
-                return {
-                    ...plainItem,
-                    currentDebt: Math.round(debtMap.get(item.customerId) || 0),
-                    surplusBalance: Math.round(surplusMap.get(item.customerId) || 0),
-                    groupTotalPriceVAT: groupInfo?.totalPriceVAT ?? null,
-                    itemCount: groupInfo?.itemCount ?? null,
-                    minDepositRate,
-                };
-            });
+            const dataWithDebt = await (0, debtDeductionHelper_1.enrichDebtDeductionRows)(rows);
             const responseData = {
                 message: "Lấy danh sách yêu cầu cấn trừ nợ thành công",
                 data: dataWithDebt,
@@ -131,7 +89,6 @@ exports.debtDeductionService = {
                 totalPages,
                 currentPage: page,
             };
-            // await redisCache.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
             return responseData;
         }
         catch (error) {
@@ -139,6 +96,124 @@ exports.debtDeductionService = {
             if (error instanceof appError_1.AppError)
                 throw error;
             throw appError_1.AppError.ServerError(error);
+        }
+    },
+    getDebtDeductionByFields: async ({ field, keyword, page, pageSize, requestType, startDate, endDate, currentUser, }) => {
+        try {
+            const validFields = requestType === "DEBT_DEDUCTION"
+                ? ["customerName", "requestedBy", "createdAt"]
+                : ["customerName", "orderGroupCode", "requestedBy", "createdAt"];
+            if (!validFields.includes(field)) {
+                throw appError_1.AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
+            }
+            const safePage = Math.max(1, Number(page) || 1);
+            const safePageSize = Math.min(100, Math.max(1, Number(pageSize) || 35));
+            const filterUserId = (0, debtDeductionHelper_1.resolveDebtDeductionFilterUserId)(currentUser);
+            let searchKeyword = (keyword || "").trim();
+            const filters = [`status = "approved"`];
+            if (requestType)
+                filters.push(`requestType = "${requestType}"`);
+            if (filterUserId)
+                filters.push(`userId = ${filterUserId}`);
+            if (field === "createdAt") {
+                searchKeyword = "";
+                if (startDate && endDate) {
+                    const startTimestamp = dayjs_config_1.dayjsUtc.tz(startDate, dayjs_config_1.VN_TZ).startOf("day").unix();
+                    const endTimestamp = dayjs_config_1.dayjsUtc.tz(endDate, dayjs_config_1.VN_TZ).endOf("day").unix();
+                    filters.push(`createdAt >= ${startTimestamp}`);
+                    filters.push(`createdAt <= ${endTimestamp}`);
+                }
+            }
+            let finalRows = [];
+            let totalDebt = 0;
+            let totalPages = 0;
+            let currentPage = safePage;
+            let isDegraded = false;
+            try {
+                const searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)(labelFields_1.MEILI_INDEX.DEBT_DEDUCTIONS, searchKeyword, {
+                    filter: filters.join(" AND "),
+                    attributesToRetrieve: ["requestId"],
+                    attributesToSearchOn: searchKeyword ? [field] : [],
+                    sort: ["createdAt:desc", "requestId:desc"],
+                    page: safePage,
+                    hitsPerPage: safePageSize,
+                });
+                const requestIds = searchResult.hits.map((hit) => Number(hit.requestId));
+                if (requestIds.length === 0) {
+                    return {
+                        message: "No debt deduction requests found",
+                        data: [],
+                        totalDebt: 0,
+                        totalPages: 0,
+                        currentPage: safePage,
+                    };
+                }
+                const dbRows = await debtDeductionRequest_1.DebtDeductionRequest.findAll(debtDeductionRepository_1.debtDeductionRepository.buildDebtDeductionOptions({
+                    whereCondition: { requestId: { [sequelize_1.Op.in]: requestIds } },
+                }));
+                const rowMap = new Map(dbRows.map((row) => [row.requestId, row]));
+                finalRows = requestIds
+                    .map((id) => rowMap.get(id))
+                    .filter((row) => Boolean(row));
+                totalDebt = searchResult.totalHits ?? finalRows.length;
+                totalPages = searchResult.totalPages ?? 1;
+                currentPage = searchResult.page ?? safePage;
+            }
+            catch (err) {
+                if (!(0, meiliSearchHelper_1.isMeiliUnavailableError)(err))
+                    throw err;
+                isDegraded = true;
+                const fallback = await (0, debtDeductionHelper_1.searchDebtDeductionMySqlFallback)({
+                    field,
+                    keyword: searchKeyword,
+                    page: safePage,
+                    pageSize: safePageSize,
+                    requestType,
+                    startDate,
+                    endDate,
+                    filterUserId,
+                });
+                finalRows = fallback.rows;
+                totalDebt = fallback.totalDebt;
+                totalPages = fallback.totalPages;
+                if (finalRows.length === 0) {
+                    return {
+                        message: "No debt deduction requests found",
+                        data: [],
+                        totalDebt: 0,
+                        totalPages: 0,
+                        currentPage: safePage,
+                        isDegraded: true,
+                    };
+                }
+            }
+            const dataWithDebt = await (0, debtDeductionHelper_1.enrichDebtDeductionRows)(finalRows);
+            return {
+                message: isDegraded
+                    ? "Lấy danh sách từ MySQL fallback thành công"
+                    : "Lấy danh sách từ Meilisearch & DB thành công",
+                data: dataWithDebt,
+                totalDebt,
+                totalPages,
+                currentPage,
+                ...(isDegraded ? { isDegraded: true } : {}),
+            };
+        }
+        catch (error) {
+            console.error("Error in getDebtDeductionByFields:", error);
+            if (error instanceof appError_1.AppError)
+                throw error;
+            throw appError_1.AppError.ServerError(error);
+        }
+    },
+    syncDebtDeductionForMeili: async (requestId, transaction) => {
+        const request = await debtDeductionRepository_1.debtDeductionRepository.syncDebtDeductionForMeili(requestId, transaction);
+        if (request) {
+            await meiliService_1.meiliService.syncOrUpdateMeiliData({
+                indexKey: labelFields_1.MEILI_INDEX.DEBT_DEDUCTIONS,
+                data: meiliTransformer_1.meiliTransformer.debtDeduction(request),
+                transaction,
+            });
         }
     },
     createRequest: async ({ currentUser, customerId, amountRequested, paymentMethod, requestType = "DEBT_DEDUCTION", orderGroupCode, note, }) => {
@@ -428,6 +503,8 @@ exports.debtDeductionService = {
                     request.status = "approved";
                     request.approvedBy = currentUser.fullName;
                     await request.save({ transaction });
+                    //--------------------MEILISEARCH-----------------------
+                    await exports.debtDeductionService.syncDebtDeductionForMeili(request.requestId, transaction);
                     return {
                         notificationPayload: {
                             receiverId: request.userId,
@@ -456,6 +533,8 @@ exports.debtDeductionService = {
                 request.status = "approved";
                 request.approvedBy = currentUser.fullName;
                 await request.save({ transaction });
+                //--------------------MEILISEARCH-----------------------
+                await exports.debtDeductionService.syncDebtDeductionForMeili(request.requestId, transaction);
                 return {
                     notificationPayload: {
                         receiverId: request.userId,
@@ -577,6 +656,8 @@ exports.debtDeductionService = {
                     request.status = "approved";
                     request.approvedBy = username;
                     await request.save({ transaction });
+                    //--------------------MEILISEARCH-----------------------
+                    await exports.debtDeductionService.syncDebtDeductionForMeili(request.requestId, transaction);
                     return {
                         message: `Xác thực OTP thành công. Đã duyệt cọc cho đơn hàng ${groupCode}!`,
                         requestId,
@@ -591,6 +672,8 @@ exports.debtDeductionService = {
                 request.status = "approved";
                 request.approvedBy = username;
                 await request.save({ transaction });
+                //--------------------MEILISEARCH-----------------------
+                await exports.debtDeductionService.syncDebtDeductionForMeili(request.requestId, transaction);
                 return {
                     message: "Xác thực OTP thành công. Đã cấn trừ công nợ cho khách hàng!",
                     requestId,
@@ -627,13 +710,14 @@ exports.debtDeductionService = {
                 if (request.status === "rejected" || request.status === "cancelled") {
                     throw appError_1.AppError.BadRequest("Phiếu cọc đã bị từ chối hoặc đã hủy trước đó", "INVALID_REQUEST_STATUS");
                 }
+                const wasApproved = request.status === "approved";
                 if (request.status === "pending") {
                     const isOwner = request.userId === currentUser.userId;
                     if (!isAdminOrAccountant && !isManagerSale && !isOwner) {
                         throw appError_1.AppError.Forbidden("Bạn không có quyền hủy phiếu cọc này", "FORBIDDEN_ACTION");
                     }
                 }
-                else if (request.status === "approved") {
+                else if (wasApproved) {
                     if (!isAdminOrAccountant) {
                         throw appError_1.AppError.Forbidden("Phiếu cọc đã được duyệt, chỉ Kế toán hoặc Admin mới có quyền hủy!", "FORBIDDEN_ACTION");
                     }
@@ -647,6 +731,14 @@ exports.debtDeductionService = {
                 if (reason?.trim())
                     request.rejectReason = reason.trim();
                 await request.save({ transaction });
+                //--------------------MEILISEARCH-----------------------
+                if (wasApproved) {
+                    await meiliService_1.meiliService.deleteMeiliData({
+                        indexKey: labelFields_1.MEILI_INDEX.DEBT_DEDUCTIONS,
+                        idOrIds: request.requestId,
+                        transaction,
+                    });
+                }
                 return {
                     message: `Đã hủy phiếu cọc #${requestId} thành công`,
                     data: request,

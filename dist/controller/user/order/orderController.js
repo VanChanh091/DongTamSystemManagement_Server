@@ -82,6 +82,8 @@ const getOrderAcceptted = async (req, res, next) => {
         else {
             response = await orderService_1.orderService.getOrderAcceptted(ownOnly, req.user);
         }
+        if (res.headersSent || req.abortSignal?.aborted)
+            return;
         (0, meiliSearchHelper_1.setDegradedHeaderIfNeeded)(res, response);
         return res.status(200).json(response);
     }

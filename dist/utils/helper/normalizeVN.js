@@ -2,14 +2,9 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.normalizeVN = void 0;
 exports.formatHHmm = formatHHmm;
+const unicodeHelper_1 = require("./unicodeHelper");
 const normalizeVN = (str = "") => {
-    return str
-        .normalize("NFD") // tách ký tự & dấu
-        .replace(/[\u0300-\u036f]/g, "") // xoá dấu thanh (á à ả ã...)
-        .replace(/đ/g, "d") // chuẩn hoá đ
-        .replace(/Đ/g, "D")
-        .toLowerCase()
-        .trim();
+    return (0, unicodeHelper_1.normalizeVietnamese)(str);
 };
 exports.normalizeVN = normalizeVN;
 function formatHHmm(date) {

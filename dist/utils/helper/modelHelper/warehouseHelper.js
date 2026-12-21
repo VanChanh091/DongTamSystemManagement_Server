@@ -2,11 +2,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.recalculateOutboundDeposits = exports.accumulateGroupAmount = exports.syncDataOutbound = exports.calculateGrandTotal = exports.calculateTotalPriceByDate = exports.buildSearchWhereCondition = void 0;
 const sequelize_1 = require("sequelize");
-const order_1 = require("../../../models/order/order");
 const customer_1 = require("../../../models/customer/customer");
 const dayjs_config_1 = require("../../../assets/configs/dayjs/dayjs.config");
-const outboundDetail_1 = require("../../../models/warehouse/outbound/outboundDetail");
-const outboundHistory_1 = require("../../../models/warehouse/outbound/outboundHistory");
 const warehouseRepository_1 = require("../../../repository/warehouse/warehouseRepository");
 const inventoryRepository_1 = require("../../../repository/warehouse/inventoryRepository");
 const meiliTransformer_1 = require("../../../assets/configs/meilisearch/meiliTransformer");
@@ -15,6 +12,7 @@ const labelFields_1 = require("../../../assets/labelFields");
 const appError_1 = require("../../appError");
 const debtDeductionRepository_1 = require("../../../repository/debt/debtDeductionRepository");
 const paymentAllocationRepository_1 = require("../../../repository/debt/paymentAllocationRepository");
+const unicodeHelper_1 = require("../unicodeHelper");
 const orderHelpers_1 = require("./order/orderHelpers");
 const surplusHelper_1 = require("./surplusHelper");
 const buildSearchWhereCondition = async (field, keyword, startDate, endDate) => {
@@ -41,35 +39,20 @@ const buildSearchWhereCondition = async (field, keyword, startDate, endDate) => 
         }
     }
     else if (field === "customerName" && keyword) {
-        const matchedRecords = await outboundHistory_1.OutboundHistory.findAll({
-            attributes: ["outboundId"],
-            include: [
-                {
-                    model: outboundDetail_1.OutboundDetail,
-                    as: "detail",
-                    required: true,
-                    attributes: [],
-                    include: [
-                        {
-                            model: order_1.Order,
-                            required: true,
-                            attributes: [],
-                            include: [
-                                {
-                                    model: customer_1.Customer,
-                                    required: true,
-                                    attributes: [],
-                                    where: { customerName: { [sequelize_1.Op.like]: `%${keyword}%` } },
-                                },
-                            ],
-                        },
-                    ],
-                },
-            ],
+        if (!(0, unicodeHelper_1.normalizeVietnamese)(keyword)) {
+            return { outboundId: { [sequelize_1.Op.in]: [] } };
+        }
+        const allCustomers = await customer_1.Customer.findAll({
+            attributes: ["customerId", "customerName"],
             raw: true,
         });
-        const allCustomerOutboundIds = Array.from(new Set(matchedRecords.map((item) => item.outboundId)));
-        searchWhereCondition = { outboundId: { [sequelize_1.Op.in]: allCustomerOutboundIds } };
+        const matchedCustomerIds = allCustomers
+            .filter((customer) => (0, unicodeHelper_1.matchesVietnameseKeyword)(customer.customerName, keyword))
+            .map((customer) => customer.customerId);
+        searchWhereCondition =
+            matchedCustomerIds.length > 0
+                ? { customerId: { [sequelize_1.Op.in]: matchedCustomerIds } }
+                : { outboundId: { [sequelize_1.Op.in]: [] } };
     }
     return searchWhereCondition;
 };

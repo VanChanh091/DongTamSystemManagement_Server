@@ -214,6 +214,25 @@ exports.meiliTransformer = {
             machine: raw.PlanningBoxTime?.machine,
         };
     },
+    //debt deduction & order deposit
+    debtDeduction: (db) => {
+        const rawCreatedAt = typeof db?.getDataValue === "function" ? db.getDataValue("createdAt") : db?.createdAt;
+        const raw = toPlain(db);
+        const createdAtDate = rawCreatedAt ? new Date(rawCreatedAt) : null;
+        const createdAtTimestamp = createdAtDate && !isNaN(createdAtDate.getTime())
+            ? Math.floor(createdAtDate.getTime() / 1000)
+            : null;
+        return {
+            requestId: raw.requestId,
+            requestType: raw.requestType,
+            status: raw.status,
+            userId: raw.userId,
+            orderGroupCode: raw.orderGroupCode ?? "",
+            requestedBy: raw.requestedBy ?? "",
+            customerName: raw.Customer?.customerName ?? "",
+            createdAt: createdAtTimestamp,
+        };
+    },
     dashboard: (db) => {
         const raw = toPlain(db);
         return {

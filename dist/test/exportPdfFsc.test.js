@@ -4,13 +4,13 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 const exportPDF_1 = require("../utils/helper/export/exportPDF");
+const warehouseRepository_1 = require("../repository/warehouse/warehouseRepository");
 const globals_1 = require("@jest/globals");
 const stream_1 = require("stream");
 const pdfkit_1 = __importDefault(require("pdfkit"));
-const mockFindOneForExportPDF = globals_1.jest.fn();
 globals_1.jest.mock("../repository/warehouse/warehouseRepository", () => ({
     warehouseRepository: {
-        findOneForExportPDF: mockFindOneForExportPDF,
+        findOneForExportPDF: globals_1.jest.fn(),
     },
 }));
 function createMockRes() {
@@ -67,7 +67,7 @@ function createMockRes() {
     });
     (0, globals_1.it)("xuất PDF có dòng chứng nhận FSC khi tất cả đơn có isFSC = true", async () => {
         const textSpy = globals_1.jest.spyOn(pdfkit_1.default.prototype, "text");
-        mockFindOneForExportPDF.mockResolvedValueOnce(buildOutbound([{ orderId: "DH001", isFSC: true }]));
+        globals_1.jest.mocked(warehouseRepository_1.warehouseRepository.findOneForExportPDF).mockResolvedValueOnce(buildOutbound([{ orderId: "DH001", isFSC: true }]));
         const { res, getBuffer } = createMockRes();
         await (0, exportPDF_1.exportWarehouse)(res, 1, true);
         const pdfBuffer = await getBuffer();
@@ -77,7 +77,7 @@ function createMockRes() {
     });
     (0, globals_1.it)("xuất PDF liệt kê mã đơn FSC khi có đơn hỗn hợp FSC và không FSC", async () => {
         const textSpy = globals_1.jest.spyOn(pdfkit_1.default.prototype, "text");
-        mockFindOneForExportPDF.mockResolvedValueOnce(buildOutbound([
+        globals_1.jest.mocked(warehouseRepository_1.warehouseRepository.findOneForExportPDF).mockResolvedValueOnce(buildOutbound([
             { orderId: "DH001", isFSC: true },
             { orderId: "DH002", isFSC: false },
         ]));
@@ -90,7 +90,7 @@ function createMockRes() {
     });
     (0, globals_1.it)("không hiển thị dòng chứng nhận FSC khi không có đơn FSC", async () => {
         const textSpy = globals_1.jest.spyOn(pdfkit_1.default.prototype, "text");
-        mockFindOneForExportPDF.mockResolvedValueOnce(buildOutbound([{ orderId: "DH001", isFSC: false }]));
+        globals_1.jest.mocked(warehouseRepository_1.warehouseRepository.findOneForExportPDF).mockResolvedValueOnce(buildOutbound([{ orderId: "DH001", isFSC: false }]));
         const { res, getBuffer } = createMockRes();
         await (0, exportPDF_1.exportWarehouse)(res, 1, true);
         const pdfBuffer = await getBuffer();

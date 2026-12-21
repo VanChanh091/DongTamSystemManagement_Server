@@ -1,7 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.processOrderDepositApproval = exports.validateSurplusDepositRules = exports.validateOrderGroupActiveForDeposit = exports.processDebtDeductionApproval = exports.sendApprovalNotification = exports.sendNotificationToManagers = void 0;
+exports.searchDebtDeductionMySqlFallback = exports.enrichDebtDeductionRows = exports.resolveDebtDeductionFilterUserId = exports.processOrderDepositApproval = exports.validateSurplusDepositRules = exports.validateOrderGroupActiveForDeposit = exports.processDebtDeductionApproval = exports.sendApprovalNotification = exports.sendNotificationToManagers = void 0;
 const sequelize_1 = require("sequelize");
+const debtDeductionRequest_1 = require("../../../models/debt/debtDeductionRequest");
 const notification_1 = require("../../../models/notification/notification");
 const userNotifications_1 = require("../../../models/notification/userNotifications");
 const user_1 = require("../../../models/user/user");
@@ -14,6 +15,11 @@ const surplusHelper_1 = require("./surplusHelper");
 const paymentConfigValidator_1 = require("../paymentConfigValidator");
 const orderHelpers_1 = require("./order/orderHelpers");
 const order_1 = require("../../../models/order/order");
+const customer_1 = require("../../../models/customer/customer");
+const customerSurplusRepository_1 = require("../../../repository/debt/customerSurplusRepository");
+const debtDeductionRepository_1 = require("../../../repository/debt/debtDeductionRepository");
+const dayjs_config_1 = require("../../../assets/configs/dayjs/dayjs.config");
+const meiliSearchHelper_1 = require("../meiliSearchHelper");
 //helpers
 const sendNotificationToManagers = async ({ sender, customerName, amountRequested, typeConfig, titleArg, extraPayload, }) => {
     try {
@@ -240,4 +246,111 @@ const processOrderDepositApproval = async ({ request, transaction, }) => {
     return groupCode;
 };
 exports.processOrderDepositApproval = processOrderDepositApproval;
+const resolveDebtDeductionFilterUserId = (currentUser) => {
+    const dept = (currentUser.department ?? "").toLowerCase();
+    const canViewAllRequests = currentUser.role === "admin" ||
+        currentUser.role === "auditor" ||
+        dept === "accountant" ||
+        (currentUser.role === "manager" && dept === "sale");
+    return canViewAllRequests ? undefined : currentUser.userId;
+};
+exports.resolveDebtDeductionFilterUserId = resolveDebtDeductionFilterUserId;
+const enrichDebtDeductionRows = async (rows) => {
+    if (rows.length === 0)
+        return [];
+    const customerIds = [...new Set(rows.map((r) => r.customerId))];
+    const depositGroupCodes = [
+        ...new Set(rows
+            .filter((r) => r.requestType === "ORDER_DEPOSIT" && r.orderGroupCode)
+            .map((r) => r.orderGroupCode)),
+    ];
+    const [unpaidOutbounds, groupTotalsMap, surplusMap] = await Promise.all([
+        customerIds.length > 0
+            ? debtRepository_1.debtRepository.findOutboundUnpaid({
+                customerId: customerIds,
+                includeCustomer: false,
+            })
+            : Promise.resolve([]),
+        depositGroupCodes.length > 0
+            ? debtRepository_1.debtRepository.getGroupTotalsByOrderGroups(depositGroupCodes)
+            : Promise.resolve(new Map()),
+        customerIds.length > 0
+            ? customerSurplusRepository_1.customerSurplusRepo.getSurplusBalancesByCustomers({ customerIds })
+            : Promise.resolve(new Map()),
+    ]);
+    const debtMap = new Map();
+    unpaidOutbounds.forEach((ob) => {
+        const current = debtMap.get(ob.customerId) || 0;
+        debtMap.set(ob.customerId, current + (Number(ob.remainingAmount) || 0));
+    });
+    const minDepositRate = (0, paymentConfigValidator_1.getMinDepositRate)();
+    return rows.map((item) => {
+        const plainItem = item.get ? item.get({ plain: true }) : item;
+        const groupInfo = item.orderGroupCode ? groupTotalsMap.get(item.orderGroupCode) : undefined;
+        return {
+            ...plainItem,
+            currentDebt: Math.round(debtMap.get(item.customerId) || 0),
+            surplusBalance: Math.round(surplusMap.get(item.customerId) || 0),
+            groupTotalPriceVAT: groupInfo?.totalPriceVAT ?? null,
+            itemCount: groupInfo?.itemCount ?? null,
+            minDepositRate,
+        };
+    });
+};
+exports.enrichDebtDeductionRows = enrichDebtDeductionRows;
+const searchDebtDeductionMySqlFallback = async ({ field, keyword, page, pageSize, requestType, startDate, endDate, filterUserId, }) => {
+    const whereCondition = { status: "approved" };
+    if (requestType)
+        whereCondition.requestType = requestType;
+    if (filterUserId)
+        whereCondition.userId = filterUserId;
+    if (field === "createdAt") {
+        if (!startDate || !endDate) {
+            return { rows: [], totalDebt: 0, totalPages: 0 };
+        }
+        whereCondition.createdAt = {
+            [sequelize_1.Op.between]: [
+                dayjs_config_1.dayjsUtc.tz(startDate, dayjs_config_1.VN_TZ).startOf("day").toDate(),
+                dayjs_config_1.dayjsUtc.tz(endDate, dayjs_config_1.VN_TZ).endOf("day").toDate(),
+            ],
+        };
+    }
+    else {
+        const likePattern = `%${(0, meiliSearchHelper_1.escapeLike)(keyword)}%`;
+        if (field === "customerName") {
+            const matchedCustomers = await customer_1.Customer.findAll({
+                where: { customerName: { [sequelize_1.Op.like]: likePattern } },
+                attributes: ["customerId"],
+                raw: true,
+                limit: 500,
+            });
+            const matchedCustomerIds = matchedCustomers.map((c) => c.customerId);
+            if (matchedCustomerIds.length === 0) {
+                return { rows: [], totalDebt: 0, totalPages: 0 };
+            }
+            whereCondition.customerId = { [sequelize_1.Op.in]: matchedCustomerIds };
+        }
+        else if (field === "orderGroupCode" || field === "requestedBy") {
+            whereCondition[field] = { [sequelize_1.Op.like]: likePattern };
+        }
+    }
+    const fallbackOptions = debtDeductionRepository_1.debtDeductionRepository.buildDebtDeductionOptions({
+        whereCondition,
+    });
+    fallbackOptions.offset = (page - 1) * pageSize;
+    fallbackOptions.limit = pageSize + 1;
+    fallbackOptions.order = [
+        ["createdAt", "DESC"],
+        ["requestId", "DESC"],
+    ];
+    const rows = await debtDeductionRequest_1.DebtDeductionRequest.findAll(fallbackOptions);
+    const hasMore = rows.length > pageSize;
+    const finalRows = hasMore ? rows.slice(0, pageSize) : rows;
+    return {
+        rows: finalRows,
+        totalDebt: finalRows.length === 0 ? 0 : (page - 1) * pageSize + finalRows.length + (hasMore ? 1 : 0),
+        totalPages: finalRows.length === 0 ? 0 : hasMore ? page + 1 : page,
+    };
+};
+exports.searchDebtDeductionMySqlFallback = searchDebtDeductionMySqlFallback;
 //# sourceMappingURL=debtDeductionHelper.js.map

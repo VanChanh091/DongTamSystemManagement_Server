@@ -152,17 +152,18 @@ exports.planningPaperService = {
                     throw err;
                 isDegraded = true;
                 const trimmed = (keyword || "").trim();
+                const escaped = (0, meiliSearchHelper_1.escapeLike)(trimmed);
                 const whereCondition = {
                     chooseMachine: machine,
                     status: { [sequelize_1.Op.in]: filterStatus },
                 };
                 const include = [];
                 if (field === "orderId") {
-                    whereCondition.orderId = { [sequelize_1.Op.like]: `${trimmed}%` };
+                    whereCondition.orderId = { [sequelize_1.Op.like]: `${escaped}%` };
                 }
                 else if (field === "ghepKho") {
                     const numVal = Number(trimmed);
-                    if (Number.isNaN(numVal)) {
+                    if (!trimmed || Number.isNaN(numVal)) {
                         return { message: "No planning papers found", data: [], isDegraded: true };
                     }
                     whereCondition.ghepKho = numVal;
@@ -176,7 +177,7 @@ exports.planningPaperService = {
                             {
                                 model: customer_1.Customer,
                                 attributes: [],
-                                where: { customerName: { [sequelize_1.Op.like]: `%${trimmed}%` } },
+                                where: { customerName: { [sequelize_1.Op.like]: `%${escaped}%` } },
                                 required: true,
                             },
                         ],
@@ -186,6 +187,7 @@ exports.planningPaperService = {
                     attributes: ["planningId"],
                     where: whereCondition,
                     include,
+                    order: [["planningId", "DESC"]],
                     limit: 100,
                 });
                 planningIds = matched.map((m) => m.planningId);

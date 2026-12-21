@@ -116,7 +116,7 @@ exports.orderService = {
             if (role !== "admin" && role !== "auditor" && role !== "manager") {
                 filters.push(`userId = ${userId}`);
             }
-            // 1. Tìm kiếm trên Meilisearch (có timeout 850ms + Circuit Breaker)
+            // 1. Tìm kiếm trên Meilisearch (có timeout 850ms + Circuit Breaker + AsyncLocalStorage abortSignal)
             let searchResult;
             try {
                 searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("orders", keyword, {
@@ -126,38 +126,62 @@ exports.orderService = {
                 });
             }
             catch (err) {
-                // Fallback sang MySQL (Sequelize ORM, giới hạn 100 bản ghi) khi Meilisearch mất kết nối
+                // Fallback sang MySQL (Sequelize ORM 2 bước lấy orderId -> load full, tránh hasMany cắt LIMIT)
                 if ((0, meiliSearchHelper_1.isMeiliUnavailableError)(err)) {
                     const trimmed = (keyword || "").trim();
+                    const escaped = (0, meiliSearchHelper_1.escapeLike)(trimmed);
                     const whereCondition = { status: "accept" };
                     if (role !== "admin" && role !== "auditor" && role !== "manager") {
                         whereCondition.userId = userId;
                     }
+                    const filterInclude = [];
                     if (field === "orderId") {
-                        whereCondition.orderId = { [sequelize_1.Op.like]: `${trimmed}%` };
+                        whereCondition.orderId = { [sequelize_1.Op.like]: `${escaped}%` };
                     }
                     else if (field === "QC_box") {
-                        whereCondition.QC_box = { [sequelize_1.Op.like]: `%${trimmed}%` };
+                        whereCondition.QC_box = { [sequelize_1.Op.like]: `%${escaped}%` };
                     }
                     else if (field === "price") {
                         const numPrice = Number(trimmed);
-                        if (Number.isNaN(numPrice)) {
+                        if (!trimmed || Number.isNaN(numPrice)) {
                             return { message: "No orders found", data: [], isDegraded: true };
                         }
                         whereCondition.price = numPrice;
                     }
-                    const fallbackQuery = orderRepository_1.orderRepository.buildOrdersOptions({ whereCondition });
-                    if (field === "customerName" && Array.isArray(fallbackQuery.include)) {
-                        fallbackQuery.include = fallbackQuery.include.map((inc) => inc.model === customer_1.Customer
-                            ? { ...inc, where: { customerName: { [sequelize_1.Op.like]: `%${trimmed}%` } }, required: true }
-                            : inc);
+                    else if (field === "customerName") {
+                        filterInclude.push({
+                            model: customer_1.Customer,
+                            attributes: [],
+                            where: { customerName: { [sequelize_1.Op.like]: `%${escaped}%` } },
+                            required: true,
+                        });
                     }
-                    else if (field === "productName" && Array.isArray(fallbackQuery.include)) {
-                        fallbackQuery.include = fallbackQuery.include.map((inc) => inc.model === product_1.Product
-                            ? { ...inc, where: { productName: { [sequelize_1.Op.like]: `%${trimmed}%` } }, required: true }
-                            : inc);
+                    else if (field === "productName") {
+                        filterInclude.push({
+                            model: product_1.Product,
+                            attributes: [],
+                            where: { productName: { [sequelize_1.Op.like]: `%${escaped}%` } },
+                            required: true,
+                        });
                     }
-                    fallbackQuery.limit = 100;
+                    const matchedOrders = await order_1.Order.findAll({
+                        attributes: ["orderId"],
+                        where: whereCondition,
+                        include: filterInclude,
+                        order: [
+                            ["statusPriority", "DESC"],
+                            ["orderSortValue", "ASC"],
+                        ],
+                        limit: 100,
+                        subQuery: false,
+                    });
+                    const fallbackOrderIds = matchedOrders.map((o) => o.orderId);
+                    if (fallbackOrderIds.length === 0) {
+                        return { message: "No orders found", data: [], isDegraded: true };
+                    }
+                    const fallbackQuery = orderRepository_1.orderRepository.buildOrdersOptions({
+                        whereCondition: { orderId: { [sequelize_1.Op.in]: fallbackOrderIds } },
+                    });
                     const fallbackOrders = await order_1.Order.findAll(fallbackQuery);
                     const filteredFallback = await (0, orderHelpers_1.filterUnplannedAndPartialOrders)(fallbackOrders);
                     return {

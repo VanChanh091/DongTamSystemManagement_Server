@@ -75,67 +75,63 @@ exports.cleanupOldOrderImages = cleanupOldOrderImages;
 //4. tháng 1-12
 //5. ngày trong tuần 0-6 (chủ nhật là 0 hoặc 7)
 const scheduledCronTasks = [];
-// Lịch chạy lúc 02:00 mỗi ngày: chỉ xóa ảnh cũ hơn 30 ngày trong folder orders/
-scheduledCronTasks.push(node_cron_1.default.schedule("0 2 * * *", async () => {
-    if (!isPrimaryCronInstance)
-        return;
-    console.log("--- [CRONJOB] Kiểm tra ảnh cũ quá 30 ngày trong folder orders/ ---");
-    try {
-        const deletedCount = await (0, exports.cleanupOldOrderImages)();
-        console.log(`✅ [CRONJOB] Đã xóa ${deletedCount} ảnh cũ trong folder orders/`);
-    }
-    catch (error) {
-        console.error("[CRON ERROR] Lỗi khi xóa ảnh cũ:", error);
-    }
-}, { timezone: TIMEZONE }));
-// Lịch chạy vào lúc 23:59 mỗi ngày để chốt công nợ tự động
-scheduledCronTasks.push(node_cron_1.default.schedule("59 23 * * *", 
-//   "*/10 * * * * *",
-async () => {
-    if (!isPrimaryCronInstance)
-        return;
-    const startTime = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
-    console.log(`\n======================================================`);
-    console.log(`[CRONJOB] [${startTime}] --- BẮT ĐẦU CHỐT CÔNG NỢ TỰ ĐỘNG ---`);
-    try {
-        const result = await debtManagementService_1.debtManagementService.processAutoDebtClosing();
-        console.log(`[CRONJOB SUCCESS] ${result.message}`);
-        console.log(`Thời gian xử lý: ${result.processedAt}`);
-        // Chụp snapshot công nợ ngày 1 và 15 cho Kế hoạch hành động năm
+if (isPrimaryCronInstance) {
+    // Lịch chạy lúc 02:00 mỗi ngày: chỉ xóa ảnh cũ hơn 30 ngày trong folder orders/
+    scheduledCronTasks.push(node_cron_1.default.schedule("0 2 * * *", async () => {
+        console.log("--- [CRONJOB] Kiểm tra ảnh cũ quá 30 ngày trong folder orders/ ---");
         try {
-            const snapResult = await actionPlanService_1.actionPlanService.captureDebtSnapshot({
-                snapshotDate: new Date(),
-                isCron: true,
-            });
-            console.log(`[CRONJOB ACTION PLAN SNAPSHOT] ${snapResult.message}`);
+            const deletedCount = await (0, exports.cleanupOldOrderImages)();
+            console.log(`✅ [CRONJOB] Đã xóa ${deletedCount} ảnh cũ trong folder orders/`);
         }
-        catch (snapError) {
-            console.error(`[CRONJOB ACTION PLAN SNAPSHOT ERROR]:`, snapError);
+        catch (error) {
+            console.error("[CRON ERROR] Lỗi khi xóa ảnh cũ:", error);
         }
-    }
-    catch (error) {
-        console.error(`[CRONJOB ERROR] [${startTime}] Lỗi khi chạy chốt công nợ:`, error);
-    }
-}, { timezone: TIMEZONE }));
-// Lịch chạy để end ca làm việc cho QC, 1 tiếng check 1 lần
-scheduledCronTasks.push(node_cron_1.default.schedule("0 * * * *", 
-// "*/10 * * * * *", // Dùng cho dev test nhanh
-async () => {
-    if (!isPrimaryCronInstance)
-        return;
-    try {
-        const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000); // 12 giờ trước
-        // console.log(`\n=========================CRONJOB=============================`);
-        // console.log(`----- KIỂM TRA VÀ KẾT THÚC CA LÀM VIỆC QC -----`);
-        const [affectedRows] = await qcShift_1.QcShift.update({ isActive: false, endedAt: new Date() }, { where: { isActive: true, startedAt: { [sequelize_1.Op.lte]: twelveHoursAgo } } });
-        if (affectedRows > 0) {
-            console.log(`✅ Đã tự động kết thúc ${affectedRows} ca làm việc QC đã hoạt động quá 12 giờ.`);
+    }, { timezone: TIMEZONE }));
+    // Lịch chạy vào lúc 23:59 mỗi ngày để chốt công nợ tự động
+    scheduledCronTasks.push(node_cron_1.default.schedule("59 23 * * *", 
+    //   "*/10 * * * * *",
+    async () => {
+        const startTime = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+        console.log(`\n======================================================`);
+        console.log(`[CRONJOB] [${startTime}] --- BẮT ĐẦU CHỐT CÔNG NỢ TỰ ĐỘNG ---`);
+        try {
+            const result = await debtManagementService_1.debtManagementService.processAutoDebtClosing();
+            console.log(`[CRONJOB SUCCESS] ${result.message}`);
+            console.log(`Thời gian xử lý: ${result.processedAt}`);
+            // Chụp snapshot công nợ ngày 1 và 15 cho Kế hoạch hành động năm
+            try {
+                const snapResult = await actionPlanService_1.actionPlanService.captureDebtSnapshot({
+                    snapshotDate: new Date(),
+                    isCron: true,
+                });
+                console.log(`[CRONJOB ACTION PLAN SNAPSHOT] ${snapResult.message}`);
+            }
+            catch (snapError) {
+                console.error(`[CRONJOB ACTION PLAN SNAPSHOT ERROR]:`, snapError);
+            }
         }
-    }
-    catch (error) {
-        console.error("Lỗi khi kiểm tra ca làm việc:", error);
-    }
-}, { timezone: TIMEZONE }));
+        catch (error) {
+            console.error(`[CRONJOB ERROR] [${startTime}] Lỗi khi chạy chốt công nợ:`, error);
+        }
+    }, { timezone: TIMEZONE }));
+    // Lịch chạy để end ca làm việc cho QC, 1 tiếng check 1 lần
+    scheduledCronTasks.push(node_cron_1.default.schedule("0 * * * *", 
+    // "*/10 * * * * *", // Dùng cho dev test nhanh
+    async () => {
+        try {
+            const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000); // 12 giờ trước
+            // console.log(`\n=========================CRONJOB=============================`);
+            // console.log(`----- KIỂM TRA VÀ KẾT THÚC CA LÀM VIỆC QC -----`);
+            const [affectedRows] = await qcShift_1.QcShift.update({ isActive: false, endedAt: new Date() }, { where: { isActive: true, startedAt: { [sequelize_1.Op.lte]: twelveHoursAgo } } });
+            if (affectedRows > 0) {
+                console.log(`✅ Đã tự động kết thúc ${affectedRows} ca làm việc QC đã hoạt động quá 12 giờ.`);
+            }
+        }
+        catch (error) {
+            console.error("Lỗi khi kiểm tra ca làm việc:", error);
+        }
+    }, { timezone: TIMEZONE }));
+}
 const stopCronJobs = () => {
     for (const task of scheduledCronTasks) {
         task?.stop?.();

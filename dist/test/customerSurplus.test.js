@@ -64,6 +64,12 @@ globals_1.jest.mock("../utils/socket/socket", () => ({
 globals_1.jest.mock("../utils/telegram/telegramSendAlert", () => ({
     sendTelegramAlertOtp: globals_1.jest.fn(async () => undefined),
 }));
+globals_1.jest.mock("../service/system/meiliService", () => ({
+    meiliService: {
+        syncOrUpdateMeiliData: globals_1.jest.fn(async () => undefined),
+        deleteMeiliData: globals_1.jest.fn(async () => undefined),
+    },
+}));
 globals_1.jest.mock("../models/user/user", () => ({ User: { findAll: globals_1.jest.fn(async () => []) } }));
 globals_1.jest.mock("../models/order/order", () => ({ Order: { findAll: globals_1.jest.fn(), findOne: globals_1.jest.fn() } }));
 globals_1.jest.mock("../models/product/product", () => ({ Product: { findOne: globals_1.jest.fn() } }));
@@ -80,6 +86,8 @@ globals_1.jest.mock("../models/warehouse/inventory/inventory", () => ({
 globals_1.jest.mock("../models/customer/customerSurplus", () => ({
     CustomerSurplus: {
         create: globals_1.jest.fn(),
+        bulkCreate: globals_1.jest.fn(),
+        update: globals_1.jest.fn(),
         findAll: globals_1.jest.fn(),
         findAndCountAll: globals_1.jest.fn(),
         count: globals_1.jest.fn(),
@@ -122,6 +130,7 @@ globals_1.jest.mock("../repository/debt/debtDeductionRepository", () => ({
     debtDeductionRepository: {
         getDebtDeductionById: globals_1.jest.fn(),
         buildDebtDeductionOptions: globals_1.jest.fn(),
+        syncDebtDeductionForMeili: globals_1.jest.fn(async () => null),
     },
 }));
 globals_1.jest.mock("../repository/debt/paymentAllocationRepository", () => ({
@@ -888,9 +897,26 @@ const makeOutboundRow = (overrides = {}) => {
         (0, globals_1.expect)(free2.usedAmount).toBe(15_000_000);
         (0, globals_1.expect)(free2.remainingAmount).toBe(5_000_000);
         (0, globals_1.expect)(free2.status).toBe("available");
-        // Cọc của đơn khác (100/26/12/D) tuyệt đối không bị đụng vào
+        // Cọc của đơn khác (100/26/12/D) tuyệt đối không bị đụng vào và update gom thành 1 batch query
         (0, globals_1.expect)(lockedOther.remainingAmount).toBe(60_000_000);
-        (0, globals_1.expect)(lockedOther.update).not.toHaveBeenCalled();
+        (0, globals_1.expect)(customerSurplus_1.CustomerSurplus.bulkCreate).toHaveBeenCalledTimes(1);
+        (0, globals_1.expect)(customerSurplus_1.CustomerSurplus.bulkCreate).toHaveBeenCalledWith([
+            globals_1.expect.objectContaining({
+                surplusId: 10,
+                usedAmount: 20_000_000,
+                remainingAmount: 0,
+                status: "exhausted",
+            }),
+            globals_1.expect.objectContaining({
+                surplusId: 11,
+                usedAmount: 15_000_000,
+                remainingAmount: 5_000_000,
+                status: "available",
+            }),
+        ], {
+            updateOnDuplicate: ["usedAmount", "remainingAmount", "status"],
+            transaction: mockTx,
+        });
         (0, globals_1.expect)(customerSurplus_1.CustomerSurplus.create).toHaveBeenCalledWith(globals_1.expect.objectContaining({
             customerId: "KH01",
             sourceType: "ORDER_DEPOSIT",
@@ -938,12 +964,16 @@ const makeOutboundRow = (overrides = {}) => {
         });
         (0, globals_1.expect)(depReq.status).toBe("cancelled");
         (0, globals_1.expect)(customerSurplus_1.CustomerSurplus.destroy).not.toHaveBeenCalled();
-        (0, globals_1.expect)(surplusDepositRow.update).toHaveBeenCalledWith(globals_1.expect.objectContaining({
+        (0, globals_1.expect)(customerSurplus_1.CustomerSurplus.update).toHaveBeenCalledTimes(1);
+        (0, globals_1.expect)(customerSurplus_1.CustomerSurplus.update).toHaveBeenCalledWith(globals_1.expect.objectContaining({
             sourceType: "DEBT_DEDUCTION",
             orderGroupCode: null,
             requestId: null,
             paymentMethod: "MANUAL",
-        }), { transaction: mockTx });
+        }), {
+            where: { surplusId: { [sequelize_1.Op.in]: [99] } },
+            transaction: mockTx,
+        });
         (0, globals_1.expect)(payment.surplusBalance).toBe(100_000_000);
     });
     (0, globals_1.it)("convertFreeSurplusToOrderDeposit chặn nếu tại thời điểm duyệt tiền dư tự do không còn đủ", async () => {

@@ -27,6 +27,7 @@ const syncFunctions = {
     inspectionPaper: syncMeili_1.syncInspectionPaperToMeili,
     inspectionBox: syncMeili_1.syncInspectionBoxToMeili,
     dashboard: syncMeili_1.syncDashboardToMeili,
+    debtDeductions: syncMeili_1.syncDebtDeductionToMeili,
 };
 const parseSyncQuery = (query) => {
     const { isDeleteAll, isResync, mode } = query;

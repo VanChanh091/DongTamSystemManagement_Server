@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.dashboardSettings = exports.inspectionBoxSettings = exports.inspectionPaperSettings = exports.deliveryRequestSettings = exports.invWipSheetSettings = exports.inventorySettings = exports.outboundSettings = exports.inboundSettings = exports.reportBoxSettings = exports.scrapReportSettings = exports.reportPaperSettings = exports.planningBoxSettings = exports.planningPaperSettings = exports.ordersSettings = exports.employeesSettings = exports.productsSettings = exports.customersSettings = void 0;
+exports.debtDeductionSettings = exports.dashboardSettings = exports.inspectionBoxSettings = exports.inspectionPaperSettings = exports.deliveryRequestSettings = exports.invWipSheetSettings = exports.inventorySettings = exports.outboundSettings = exports.inboundSettings = exports.reportBoxSettings = exports.scrapReportSettings = exports.reportPaperSettings = exports.planningBoxSettings = exports.planningPaperSettings = exports.ordersSettings = exports.employeesSettings = exports.productsSettings = exports.customersSettings = void 0;
 const rule = ["words", "typo", "proximity", "attribute", "sort", "exactness"];
 //customer
 exports.customersSettings = {
@@ -124,6 +124,13 @@ exports.dashboardSettings = {
         "fullName",
     ],
     filterableAttributes: ["status"],
+    rankingRules: rule,
+};
+//debt deduction & order deposit
+exports.debtDeductionSettings = {
+    searchableAttributes: ["customerName", "orderGroupCode", "requestedBy"],
+    filterableAttributes: ["status", "requestType", "userId", "createdAt"],
+    sortableAttributes: ["createdAt", "requestId"],
     rankingRules: rule,
 };
 //# sourceMappingURL=meilisearch.config.js.map

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.syncDashboardToMeili = exports.syncDeliveryRequestToMeili = exports.syncInspectionBoxToMeili = exports.syncInspectionPaperToMeili = exports.syncReportBoxToMeili = exports.syncReportPaperToMeili = exports.syncInvWipSheetToMeili = exports.syncInventoryToMeili = exports.syncOutboundToMeili = exports.syncInboundToMeili = exports.syncScrapReportToMeili = exports.syncPlanningBoxToMeili = exports.syncPlanningPaperToMeili = exports.syncOrderToMeili = exports.syncEmployeeToMeili = exports.syncProductToMeili = exports.syncCustomerToMeili = exports.resetMeiliIndex = exports.parseSyncOptions = void 0;
+exports.syncDebtDeductionToMeili = exports.syncDashboardToMeili = exports.syncDeliveryRequestToMeili = exports.syncInspectionBoxToMeili = exports.syncInspectionPaperToMeili = exports.syncReportBoxToMeili = exports.syncReportPaperToMeili = exports.syncInvWipSheetToMeili = exports.syncInventoryToMeili = exports.syncOutboundToMeili = exports.syncInboundToMeili = exports.syncScrapReportToMeili = exports.syncPlanningBoxToMeili = exports.syncPlanningPaperToMeili = exports.syncOrderToMeili = exports.syncEmployeeToMeili = exports.syncProductToMeili = exports.syncCustomerToMeili = exports.resetMeiliIndex = exports.parseSyncOptions = void 0;
 const sequelize_1 = require("sequelize");
 const user_1 = require("../../../../models/user/user");
 const appError_1 = require("../../../../utils/appError");
@@ -22,6 +22,7 @@ const planningPaperRepository_1 = require("../../../../repository/planning/plann
 const scrapReportRepository_1 = require("../../../../repository/production/scrapReportRepository");
 const reportRepository_1 = require("../../../../repository/production/reportRepository");
 const qcRepository_1 = require("../../../../repository/production/qcRepository");
+const debtDeductionRepository_1 = require("../../../../repository/debt/debtDeductionRepository");
 const parseSyncOptions = (options) => {
     if (typeof options === "boolean") {
         return { isDeleteAll: options, isResync: false };
@@ -348,4 +349,19 @@ const syncDashboardToMeili = async (options) => {
     });
 };
 exports.syncDashboardToMeili = syncDashboardToMeili;
+//sync debt deduction & order deposit
+const syncDebtDeductionToMeili = async (options) => {
+    const { isDeleteAll, isResync } = (0, exports.parseSyncOptions)(options);
+    const requests = await debtDeductionRepository_1.debtDeductionRepository.syncAllDebtDeductionsForMeili();
+    const flattenData = requests.map(meiliTransformer_1.meiliTransformer.debtDeduction);
+    return await syncMeiliData({
+        data: flattenData,
+        indexName: "debtDeductions",
+        displayName: "debtDeductions",
+        primaryKey: "requestId",
+        isDeleteAll,
+        isResync,
+    });
+};
+exports.syncDebtDeductionToMeili = syncDebtDeductionToMeili;
 //# sourceMappingURL=syncMeili.js.map

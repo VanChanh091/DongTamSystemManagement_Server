@@ -279,9 +279,9 @@ exports.manuPaperService = {
                     },
                 };
             });
-            // Hủy BullMQ timer ngoài transaction MySQL để không giữ lock khi chờ mạng LAN
-            for (const inspectionId of inspectionIdsToCancel) {
-                await (0, inspection_queue_1.cancelInspectionTimers)(inspectionId);
+            // Hủy BullMQ timer ngoài transaction MySQL (chạy song song để tránh cộng dồn độ trễ khi LAN chập chờn)
+            if (inspectionIdsToCancel.length > 0) {
+                await Promise.allSettled(inspectionIdsToCancel.map((inspectionId) => (0, inspection_queue_1.cancelInspectionTimers)(inspectionId)));
             }
             return result;
         }

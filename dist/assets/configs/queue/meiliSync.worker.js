@@ -9,6 +9,22 @@ const meilisearch_connect_1 = require("../connect/meilisearch.connect");
 const devEnvironment = process.env.NODE_ENV !== "production";
 const isPrimaryWorkerInstance = process.env.NODE_APP_INSTANCE === undefined || process.env.NODE_APP_INSTANCE === "0";
 const SYNC_TIMEOUT_MS = 3000;
+async function withTimeout(promise, timeoutMs, label) {
+    let timer;
+    try {
+        return await Promise.race([
+            promise,
+            new Promise((_, reject) => {
+                timer = setTimeout(() => reject(new Error(`${label} timeout (${timeoutMs}ms)`)), timeoutMs);
+                timer.unref();
+            }),
+        ]);
+    }
+    finally {
+        if (timer)
+            clearTimeout(timer);
+    }
+}
 exports.meiliSyncWorker = isPrimaryWorkerInstance
     ? new bullmq_1.Worker("MEILI_SYNC_QUEUE", async (job) => {
         const { action, indexKey, documents, idOrIds } = job.data;
@@ -33,13 +49,10 @@ exports.meiliSyncWorker = isPrimaryWorkerInstance
                 await index.addDocuments(documents);
             }
         };
-        await Promise.race([
-            runSync(),
-            new Promise((_, reject) => setTimeout(() => reject(new Error(`MeiliSync timeout (${SYNC_TIMEOUT_MS}ms) on ${indexKey}`)), SYNC_TIMEOUT_MS)),
-        ]);
+        await withTimeout(runSync(), SYNC_TIMEOUT_MS, `MeiliSync on ${indexKey}`);
     }, {
         connection: redis_connect_1.bullmqWorkerConfig,
-        concurrency: 3, // Chạy duy nhất trên PM2 instance 0
+        concurrency: 1, // Giữ đúng thứ tự ghi/xóa, tránh job retry cũ ghi đè dữ liệu mới
     })
     : null;
 let isWorkerErrorLogged = false;
@@ -55,8 +68,9 @@ if (exports.meiliSyncWorker) {
         }
     });
     exports.meiliSyncWorker.on("failed", (job, err) => {
-        if (devEnvironment) {
-            console.warn(`[MeiliSyncWorker] ⚠️ Job ${job?.id} (${job?.data?.action} ${job?.data?.indexKey}) thất bại:`, err.message);
+        const isFinalAttempt = job ? job.attemptsMade >= (job.opts.attempts ?? 1) : true;
+        if (devEnvironment || isFinalAttempt) {
+            console.warn(`[MeiliSyncWorker] ⚠️ Job ${job?.id} (${job?.data?.action} ${job?.data?.indexKey}) thất bại (lần ${job?.attemptsMade}):`, err.message);
         }
     });
 }

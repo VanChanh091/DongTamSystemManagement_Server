@@ -1,10 +1,35 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.requestDeadline = void 0;
+exports.requestDeadline = exports.RequestDeadlineError = exports.ClientDisconnectedError = void 0;
+exports.getRequestDeadlineContext = getRequestDeadlineContext;
+const async_hooks_1 = require("async_hooks");
 const DEFAULT_TIMEOUT_MS = 15_000; // 15s cho API nghiệp vụ thông thường
 const HEAVY_ROUTE_TIMEOUT_MS = 90_000; // 90s cho route export Excel/PDF, báo cáo, resync Meilisearch
+const requestDeadlineStorage = new async_hooks_1.AsyncLocalStorage();
+/**
+ * Lấy abortSignal & ngân sách thời gian còn lại của HTTP request hiện tại.
+ * Giúp safeMeiliSearch tự động đọc ngầm cho cả 20/20 màn hình tìm kiếm mà không cần truyền tay qua tham số.
+ */
+function getRequestDeadlineContext() {
+    return requestDeadlineStorage.getStore();
+}
+class ClientDisconnectedError extends Error {
+    constructor(message = "Client disconnected before response completed") {
+        super(message);
+        this.name = "ClientDisconnectedError";
+    }
+}
+exports.ClientDisconnectedError = ClientDisconnectedError;
+class RequestDeadlineError extends Error {
+    constructor(message = "Request deadline exceeded") {
+        super(message);
+        this.name = "RequestDeadlineError";
+    }
+}
+exports.RequestDeadlineError = RequestDeadlineError;
 function resolveTimeoutMs(req) {
-    const path = req.originalUrl || req.path || "";
+    // Dùng req.path (hoặc cắt query string) để tránh ?keyword=export bị nới nhầm lên 90s
+    const path = req.path || (req.originalUrl || "").split("?")[0];
     // Không áp deadline cho tải file cài đặt tĩnh
     if (path.startsWith("/updates")) {
         return null;
@@ -20,9 +45,9 @@ function resolveTimeoutMs(req) {
 }
 /**
  * Middleware giới hạn thời gian tổng cho mỗi HTTP request:
- * - Gắn req.abortSignal & req.getRemainingBudgetMs() để service sử dụng
- * - Hết thời gian mà chưa trả response -> tự trả 504 Gateway Timeout
- * - Client đóng kết nối sớm -> tự abort và dọn timer
+ * - Lưu abortSignal & getRemainingBudgetMs vào AsyncLocalStorage (và gắn lên req)
+ * - Hết thời gian mà chưa trả response -> abort(RequestDeadlineError) và trả 504 Gateway Timeout
+ * - Client đóng kết nối sớm -> abort(ClientDisconnectedError) và dọn timer
  */
 const requestDeadline = (req, res, next) => {
     const timeoutMs = resolveTimeoutMs(req);
@@ -31,11 +56,12 @@ const requestDeadline = (req, res, next) => {
     }
     const deadlineAt = Date.now() + timeoutMs;
     const controller = new AbortController();
+    const getRemainingBudgetMs = () => Math.max(0, deadlineAt - Date.now());
     req.abortSignal = controller.signal;
-    req.getRemainingBudgetMs = () => Math.max(0, deadlineAt - Date.now());
+    req.getRemainingBudgetMs = getRemainingBudgetMs;
     const timer = setTimeout(() => {
         if (!controller.signal.aborted) {
-            controller.abort();
+            controller.abort(new RequestDeadlineError());
         }
         if (!res.headersSent) {
             res.status(504).json({
@@ -44,6 +70,7 @@ const requestDeadline = (req, res, next) => {
             });
         }
     }, timeoutMs);
+    timer.unref();
     const cleanup = () => {
         clearTimeout(timer);
         res.off("finish", cleanup);
@@ -52,13 +79,13 @@ const requestDeadline = (req, res, next) => {
     const onClose = () => {
         // Client ngắt kết nối trước khi server ghi xong response
         if (!res.writableEnded && !controller.signal.aborted) {
-            controller.abort();
+            controller.abort(new ClientDisconnectedError());
         }
         cleanup();
     };
     res.on("finish", cleanup);
     res.on("close", onClose);
-    next();
+    requestDeadlineStorage.run({ abortSignal: controller.signal, getRemainingBudgetMs }, () => next());
 };
 exports.requestDeadline = requestDeadline;
 //# sourceMappingURL=requestDeadlineMiddleware.js.map

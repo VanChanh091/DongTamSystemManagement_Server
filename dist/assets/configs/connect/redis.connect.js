@@ -36,7 +36,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.subClient = exports.pubClient = exports.safeRedis = exports.isRedisCacheReady = exports.redisCacheBreaker = exports.redisConfig = exports.bullmqWorkerConfig = exports.bullmqQueueConfig = exports.redisPubSubConfig = exports.redisCacheConfig = void 0;
+exports.subClient = exports.pubClient = exports.safeRedis = exports.isRedisCacheReady = exports.bullmqQueueBreaker = exports.redisCacheBreaker = exports.redisConfig = exports.bullmqWorkerConfig = exports.bullmqQueueConfig = exports.redisPubSubConfig = exports.redisCacheConfig = void 0;
 exports.execRedisOtp = execRedisOtp;
 exports.closeRedisConnections = closeRedisConnections;
 const RedisImport = __importStar(require("ioredis"));
@@ -77,6 +77,7 @@ exports.redisCacheConfig = {
 exports.redisPubSubConfig = {
     ...baseHostPort,
     ...commonSocketOptions,
+    connectTimeout: 3000,
     maxRetriesPerRequest: null,
     enableOfflineQueue: true,
 };
@@ -92,6 +93,7 @@ exports.bullmqQueueConfig = {
 exports.bullmqWorkerConfig = {
     ...baseHostPort,
     ...commonSocketOptions,
+    connectTimeout: 3000,
     maxRetriesPerRequest: null, // BẮT BUỘC đối với BullMQ Worker
     enableOfflineQueue: true,
 };
@@ -110,6 +112,16 @@ exports.redisCacheBreaker = new circuitBreaker_1.LocalCircuitBreaker({
     cooldownJitterMs: 2000,
     shouldCountFailure: (err) => {
         // Không tính lỗi do client tự hủy request
+        return err?.name !== "ClientDisconnectedError" && err?.name !== "AbortError";
+    },
+});
+// Local In-process Circuit Breaker riêng cho BullMQ Producer (meiliSyncQueue & inspectionQueue)
+exports.bullmqQueueBreaker = new circuitBreaker_1.LocalCircuitBreaker({
+    name: "BullMQQueue",
+    failureThreshold: 3,
+    cooldownMs: 8000,
+    cooldownJitterMs: 2000,
+    shouldCountFailure: (err) => {
         return err?.name !== "ClientDisconnectedError" && err?.name !== "AbortError";
     },
 });
@@ -262,27 +274,37 @@ async function execRedisOtp(fn) {
         return result;
     }
     catch (err) {
-        if (err instanceof appError_1.AppError)
+        if (err instanceof appError_1.AppError) {
+            exports.redisCacheBreaker.onSuccess(permit.isProbe);
             throw err;
+        }
         exports.redisCacheBreaker.onFailure(err, permit.isProbe);
         throw appError_1.AppError.ServiceUnavailable("Hệ thống xác thực OTP đang tạm gián đoạn do mất kết nối máy chủ bộ nhớ đệm, vui lòng thử lại sau ít giây.", "REDIS_UNAVAILABLE", err);
     }
 }
 async function closeRedisConnections() {
     const closeClient = async (client) => {
+        let timer;
         try {
             if (client.status === "end")
                 return;
             await Promise.race([
                 client.quit(),
-                new Promise((resolve) => setTimeout(() => {
-                    client.disconnect();
-                    resolve();
-                }, 1500)),
+                new Promise((resolve) => {
+                    timer = setTimeout(() => {
+                        client.disconnect();
+                        resolve();
+                    }, 1500);
+                    timer.unref();
+                }),
             ]);
         }
         catch {
             client.disconnect();
+        }
+        finally {
+            if (timer)
+                clearTimeout(timer);
         }
     };
     await Promise.allSettled([

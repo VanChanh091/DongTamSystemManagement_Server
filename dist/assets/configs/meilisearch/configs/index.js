@@ -28,6 +28,8 @@ const setupMeilisearch = async () => {
         meilisearch_connect_1.meiliClient.index("inspection_papers").updateSettings(meilisearch_config_1.inspectionPaperSettings),
         meilisearch_connect_1.meiliClient.index("inspection_boxes").updateSettings(meilisearch_config_1.inspectionBoxSettings),
         meilisearch_connect_1.meiliClient.index("dashboard").updateSettings(meilisearch_config_1.dashboardSettings),
+        //debt deduction
+        meilisearch_connect_1.meiliClient.index("debtDeductions").updateSettings(meilisearch_config_1.debtDeductionSettings),
     ]);
 };
 exports.setupMeilisearch = setupMeilisearch;

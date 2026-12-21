@@ -20,6 +20,7 @@ const syncFunctions = [
     syncMeili_1.syncInspectionPaperToMeili,
     syncMeili_1.syncInspectionBoxToMeili,
     syncMeili_1.syncInvWipSheetToMeili,
+    syncMeili_1.syncDebtDeductionToMeili,
 ];
 /**
  * Đồng bộ, reset hoặc xóa toàn bộ dữ liệu của tất cả các Index

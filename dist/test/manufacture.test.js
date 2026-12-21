@@ -107,6 +107,7 @@ globals_1.jest.mock("../repository/production/manufactureRepository", () => ({
         getOldPlanningPaper: globals_1.jest.fn(),
         getInvWipSheetByPlanningId: globals_1.jest.fn(),
         getPlanningBox: globals_1.jest.fn(),
+        buildQueryManuBoxes: globals_1.jest.fn(),
         getBoxById: globals_1.jest.fn(),
         getBoxByPK: globals_1.jest.fn(),
         getAllBoxTimeById: globals_1.jest.fn(),
@@ -223,6 +224,58 @@ globals_1.jest.mock("../repository/helper/crud.helper.repository", () => ({
             .mocked(crud_helper_repository_1.CrudHelper.findOne)
             .mockResolvedValueOnce({ planningBoxId: 1, status: "complete" });
         await (0, globals_1.expect)(manufactureBoxService_1.manuBoxService.confirmProducingBox({}, 1, "Máy In", {})).rejects.toMatchObject({ statusCode: 400, errorCode: "PLANNING_HAS_COMPLETED" });
+    });
+    (0, globals_1.it)("manuBoxService.getPlanningBox: đặt qtyPaper và runningPlan bằng 0 cho phần tràn giờ", async () => {
+        const bt = {
+            boxTimeId: 10,
+            machine: "Máy Dán",
+            runningPlan: 35200,
+            qtyProduced: 0,
+            dayStart: "2026-12-21",
+            dayCompleted: null,
+            timeRunning: "22:00:00",
+            dataValues: {
+                boxTimeId: 10,
+                machine: "Máy Dán",
+                runningPlan: 35200,
+                qtyProduced: 0,
+                dayStart: "2026-12-21",
+                dayCompleted: null,
+                timeRunning: "22:00:00",
+            },
+        };
+        const planningRecord = {
+            planningBoxId: 1,
+            orderId: "176/12/26/D001",
+            qtyPaper: 35200,
+            boxTimes: [bt],
+            timeOverFlow: [
+                {
+                    overflowDayStart: "2026-12-22",
+                    overflowDayCompleted: null,
+                    overflowTimeRunning: "10:30:00",
+                },
+            ],
+            toJSON() {
+                return {
+                    planningBoxId: this.planningBoxId,
+                    orderId: this.orderId,
+                    qtyPaper: this.qtyPaper,
+                    boxTimes: [bt.dataValues],
+                    timeOverFlow: this.timeOverFlow,
+                };
+            },
+        };
+        globals_1.jest.mocked(manufactureRepository_1.manufactureRepo.buildQueryManuBoxes).mockResolvedValueOnce([planningRecord]);
+        const result = await manufactureBoxService_1.manuBoxService.getPlanningBox("Máy Dán");
+        (0, globals_1.expect)(result.data).toHaveLength(2);
+        (0, globals_1.expect)(result.data[0].qtyPaper).toBe(35200);
+        (0, globals_1.expect)(result.data[0].boxTimes[0].runningPlan).toBe(35200);
+        (0, globals_1.expect)(result.data[1].isOverflow).toBe(true);
+        (0, globals_1.expect)(result.data[1].qtyPaper).toBe(0);
+        (0, globals_1.expect)(result.data[1].boxTimes[0].runningPlan).toBe(0);
+        (0, globals_1.expect)(result.data[1].boxTimes[0].dayStart).toBe("2026-12-22");
+        (0, globals_1.expect)(result.data[1].boxTimes[0].timeRunning).toBe("10:30:00");
     });
 });
 (0, globals_1.describe)("inspectionRequestService & scrapReportService", () => {

@@ -112,8 +112,19 @@ exports.planningBoxService = {
                     planning.timeOverFlow.forEach((of) => {
                         const overflowPlanning = {
                             ...original,
+                            isOverflow: true,
+                            qtyPaper: 0,
+                            ...(original.Order
+                                ? {
+                                    Order: {
+                                        ...original.Order,
+                                        totalPrice: 0,
+                                    },
+                                }
+                                : {}),
                             boxTimes: (planning.boxTimes || []).map((bt) => ({
-                                ...bt.toJSON(),
+                                ...(typeof bt.toJSON === "function" ? bt.toJSON() : bt.dataValues),
+                                runningPlan: 0,
                                 dayStart: of.overflowDayStart,
                                 dayCompleted: of.overflowDayCompleted,
                                 timeRunning: of.overflowTimeRunning,
@@ -153,6 +164,7 @@ exports.planningBoxService = {
                     throw err;
                 isDegraded = true;
                 const trimmed = (keyword || "").trim();
+                const escaped = (0, meiliSearchHelper_1.escapeLike)(trimmed);
                 const whereCondition = {};
                 const include = [
                     {
@@ -167,13 +179,13 @@ exports.planningBoxService = {
                     },
                 ];
                 if (field === "orderId") {
-                    whereCondition.orderId = { [sequelize_1.Op.like]: `${trimmed}%` };
+                    whereCondition.orderId = { [sequelize_1.Op.like]: `${escaped}%` };
                 }
                 else if (field === "QC_box") {
                     include.push({
                         model: order_1.Order,
                         attributes: [],
-                        where: { QC_box: { [sequelize_1.Op.like]: `%${trimmed}%` } },
+                        where: { QC_box: { [sequelize_1.Op.like]: `%${escaped}%` } },
                         required: true,
                     });
                 }
@@ -186,7 +198,7 @@ exports.planningBoxService = {
                             {
                                 model: customer_1.Customer,
                                 attributes: [],
-                                where: { customerName: { [sequelize_1.Op.like]: `%${trimmed}%` } },
+                                where: { customerName: { [sequelize_1.Op.like]: `%${escaped}%` } },
                                 required: true,
                             },
                         ],
@@ -196,10 +208,12 @@ exports.planningBoxService = {
                     attributes: ["planningBoxId"],
                     where: whereCondition,
                     include,
+                    group: ["PlanningBox.planningBoxId"],
+                    order: [["planningBoxId", "DESC"]],
                     limit: 100,
                     subQuery: false,
                 });
-                planningBoxIdsArr = [...new Set(matched.map((m) => m.planningBoxId))];
+                planningBoxIdsArr = matched.map((m) => m.planningBoxId);
             }
             if (!planningBoxIdsArr || planningBoxIdsArr.length === 0) {
                 return {

@@ -24,6 +24,8 @@ const getProducts = async (req, res, next) => {
                 noPaging,
             });
         }
+        if (res.headersSent || req.abortSignal?.aborted)
+            return;
         (0, meiliSearchHelper_1.setDegradedHeaderIfNeeded)(res, response);
         return res.status(200).json(response);
     }

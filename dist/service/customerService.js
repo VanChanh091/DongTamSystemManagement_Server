@@ -144,22 +144,39 @@ exports.customerService = {
                 currentPage = searchResult.page ?? safePage;
             }
             catch (err) {
-                // Fallback sang MySQL bằng kỹ thuật limit + 1 (không chạy COUNT(*)) khi Meilisearch lỗi
+                // Fallback sang MySQL bằng kỹ thuật limit + 1 khi Meilisearch lỗi
                 if (!(0, meiliSearchHelper_1.isMeiliUnavailableError)(err))
                     throw err;
                 isDegraded = true;
                 const trimmed = (keyword || "").trim();
+                const escaped = (0, meiliSearchHelper_1.escapeLike)(trimmed);
                 const whereCondition = {};
                 if (field === "customerId" || field === "phone") {
-                    whereCondition[field] = { [sequelize_1.Op.like]: `${trimmed}%` };
+                    whereCondition[field] = { [sequelize_1.Op.like]: `${escaped}%` };
                 }
                 else if (field === "customerName" || field === "cskh") {
-                    whereCondition[field] = { [sequelize_1.Op.like]: `%${trimmed}%` };
+                    whereCondition[field] = { [sequelize_1.Op.like]: `%${escaped}%` };
                 }
-                else if (field === "createdAt" && startDate && endDate) {
-                    const startDt = dayjs_config_1.dayjsUtc.tz(startDate, dayjs_config_1.VN_TZ).startOf("day").toDate();
-                    const endDt = dayjs_config_1.dayjsUtc.tz(endDate, dayjs_config_1.VN_TZ).endOf("day").toDate();
-                    whereCondition.createdAt = { [sequelize_1.Op.between]: [startDt, endDt] };
+                else if (field === "createdAt" && !startDate && !endDate) {
+                    return {
+                        message: "No customers found",
+                        data: [],
+                        totalCustomers: 0,
+                        totalPages: 0,
+                        currentPage: safePage,
+                        isDegraded: true,
+                    };
+                }
+                // Lọc theo ngày độc lập (hỗ trợ cả lọc 1 đầu ngày hoặc kết hợp với field khác)
+                if (startDate || endDate) {
+                    const createdAtRange = {};
+                    if (startDate) {
+                        createdAtRange[sequelize_1.Op.gte] = dayjs_config_1.dayjsUtc.tz(startDate, dayjs_config_1.VN_TZ).startOf("day").toDate();
+                    }
+                    if (endDate) {
+                        createdAtRange[sequelize_1.Op.lte] = dayjs_config_1.dayjsUtc.tz(endDate, dayjs_config_1.VN_TZ).endOf("day").toDate();
+                    }
+                    whereCondition.createdAt = createdAtRange;
                 }
                 const fallbackOptions = customerRepository_1.customerRepository.buildCustomersOptions({ whereCondition });
                 fallbackOptions.offset = (safePage - 1) * safePageSize;
@@ -168,6 +185,16 @@ exports.customerService = {
                 const rows = await customer_1.Customer.findAll(fallbackOptions);
                 const hasMore = rows.length > safePageSize;
                 finalData = hasMore ? rows.slice(0, safePageSize) : rows;
+                if (finalData.length === 0) {
+                    return {
+                        message: "No customers found",
+                        data: [],
+                        totalCustomers: 0,
+                        totalPages: 0,
+                        currentPage: safePage,
+                        isDegraded: true,
+                    };
+                }
                 totalCustomers = (safePage - 1) * safePageSize + finalData.length + (hasMore ? 1 : 0);
                 totalPages = hasMore ? safePage + 1 : safePage;
             }
