@@ -23,6 +23,8 @@ export const mapReportPaymentAllocationRow = (item: any, index: number) => {
         return "Chuyển Khoản";
       case "cash":
         return "Tiền Mặt";
+      case "surplus":
+        return "Tiền Dư KH";
       default:
         return method;
     }

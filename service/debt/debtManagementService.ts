@@ -28,6 +28,7 @@ import {
 } from "../../utils/helper/core_debt_helper";
 import {
   getAvailableSurplusSummaryForDeposit,
+  payOutboundsFromFreeSurplus,
   saveCustomerSurplus,
 } from "../../utils/helper/modelHelper/surplusHelper";
 import { CustomerSurplus } from "../../models/customer/customerSurplus";
@@ -320,18 +321,16 @@ export const debtManagementService = {
   paymentDebtByCustomerId: async ({
     customerId,
     amount,
-    paymentMethod,
+    paymentMethod = "MANUAL",
     outboundSlipCodes,
   }: {
     customerId: string;
-    amount: number;
-    paymentMethod: PaymentMethodType;
+    amount?: number;
+    paymentMethod?: PaymentMethodType;
     outboundSlipCodes?: string[];
   }) => {
     try {
       return await runInTransaction(async (transaction: Transaction) => {
-        if (amount <= 0) throw AppError.BadRequest("Số tiền phải lớn hơn 0");
-
         // lấy danh sách PXK chưa thanh toán của khách hàng
         const outbounds = await debtRepository.findOutboundUnpaid({
           customerId,
@@ -339,6 +338,41 @@ export const debtManagementService = {
           lock: transaction.LOCK.UPDATE,
           includeCustomer: false,
         });
+
+        if (paymentMethod === "surplus") {
+          const {
+            allocatedTotal,
+            remainingFreeSurplus,
+            updatedOutboundData,
+            allocationsToCreate,
+          } = await payOutboundsFromFreeSurplus({
+            customerId,
+            amount,
+            outboundSlipCodes,
+            outbounds,
+            transaction,
+          });
+
+          if (updatedOutboundData.length > 0) {
+            await debtRepository.bulkUpdateOutboundStatus(updatedOutboundData, transaction);
+          }
+
+          if (allocationsToCreate.length > 0) {
+            await debtRepository.bulkCreatePaymentAllocation(allocationsToCreate, transaction);
+          }
+
+          return {
+            message: `Thanh toán từ tiền dư tự do cho khách hàng: ${customerId} thành công`,
+            totalPayment: allocatedTotal,
+            allocatedTotal,
+            excessAmount: 0,
+            remainingFreeSurplus,
+          };
+        }
+
+        if (!amount || amount <= 0) {
+          throw AppError.BadRequest("Số tiền phải lớn hơn 0", "INVALID_AMOUNT");
+        }
 
         const updatedOutboundMap = new Map();
         const allocationsToCreate: any[] = [];

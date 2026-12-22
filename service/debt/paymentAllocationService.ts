@@ -1,5 +1,6 @@
 import { Response } from "express";
 import { AppError } from "../../utils/appError";
+import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
 import { paymentAllocationRepository } from "../../repository/debt/paymentAllocationRepository";
 import { exportExcelStreamResponse } from "../../utils/helper/export/excelExporter";
 import { PaymentAllocation } from "../../models/warehouse/payment/paymentAllocation";
@@ -20,7 +21,14 @@ export const paymentAllocationService = {
         throw AppError.NotFound("Không tìm thấy thông tin phiếu xuất kho", "OUTBOUND_NOT_FOUND");
       }
 
-      return { message: "Lấy lịch sử cấn trừ của phiếu thành công", data: result };
+      const formattedData = result.map((item) => ({
+        ...item,
+        createdAt: item.createdAt
+          ? dayjsUtc(item.createdAt).tz(VN_TZ).format("YYYY-MM-DDTHH:mm:ss")
+          : null,
+      }));
+
+      return { message: "Lấy lịch sử cấn trừ của phiếu thành công", data: formattedData };
     } catch (error) {
       console.error("get outbound allocation history failed", error);
       if (error instanceof AppError) throw error;
