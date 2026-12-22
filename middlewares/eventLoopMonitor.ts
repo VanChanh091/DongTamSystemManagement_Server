@@ -1,9 +1,29 @@
+import dotenv from "dotenv";
+dotenv.config();
+
 import { monitorEventLoopDelay, performance } from "perf_hooks";
 import { NextFunction, Request, Response } from "express";
 
-const SAMPLE_INTERVAL_MS = 2000;
-const WARN_LAG_MS = 100;
-const OVERLOAD_LAG_MS = 250;
+const parsePositiveInt = (raw: string | undefined, fallback: number): number => {
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+};
+
+const parseBool = (raw: string | undefined, fallback: boolean): boolean => {
+  if (raw === undefined || raw.trim() === "") return fallback;
+  return !["false", "0", "no", "off"].includes(raw.trim().toLowerCase());
+};
+
+const SAMPLE_INTERVAL_MS = parsePositiveInt(process.env.EVENT_LOOP_SAMPLE_INTERVAL_MS, 2000);
+const WARN_LAG_MS = parsePositiveInt(process.env.EVENT_LOOP_WARN_LAG_MS, 100);
+const WARN_THROTTLE_MS = parsePositiveInt(process.env.EVENT_LOOP_WARN_THROTTLE_MS, 5000);
+const OVERLOAD_LAG_MS = parsePositiveInt(process.env.EVENT_LOOP_OVERLOAD_LAG_MS, 250);
+const OVERLOAD_ELU_PERCENT = parsePositiveInt(process.env.EVENT_LOOP_OVERLOAD_ELU_PERCENT, 75);
+const OVERLOAD_CONSECUTIVE_SAMPLES = parsePositiveInt(
+  process.env.EVENT_LOOP_OVERLOAD_CONSECUTIVE_SAMPLES,
+  2,
+);
+const OVERLOAD_GUARD_ENABLED = parseBool(process.env.EVENT_LOOP_OVERLOAD_GUARD_ENABLED, true);
 
 const histogram = monitorEventLoopDelay({ resolution: 20 });
 histogram.enable();
@@ -17,8 +37,7 @@ let lastWarnAt = 0;
 
 const monitorTimer = setInterval(() => {
   // Bảo vệ histogram.count > 0 trước khi đọc percentile(99)
-  currentP99Ms =
-    histogram.count > 0 ? Math.round((histogram.percentile(99) / 1e6) * 100) / 100 : 0;
+  currentP99Ms = histogram.count > 0 ? Math.round((histogram.percentile(99) / 1e6) * 100) / 100 : 0;
   histogram.reset();
 
   // Dùng chung 1 mốc currentElu để tránh hở thời gian giữa 2 lần gọi eventLoopUtilization
@@ -33,17 +52,18 @@ const monitorTimer = setInterval(() => {
     consecutiveOverloadSamples = 0;
   }
 
-  // Yêu cầu 2 chu kỳ liên tiếp > 250ms HOẶC đồng thời lag > 250ms & ELU > 75% để tránh báo động giả
+  // Yêu cầu N chu kỳ liên tiếp > OVERLOAD_LAG_MS HOẶC đồng thời lag > OVERLOAD_LAG_MS & ELU > OVERLOAD_ELU_PERCENT để tránh báo động giả
   isOverloaded =
-    consecutiveOverloadSamples >= 2 || (currentP99Ms > OVERLOAD_LAG_MS && currentEluPercent > 75);
+    consecutiveOverloadSamples >= OVERLOAD_CONSECUTIVE_SAMPLES ||
+    (currentP99Ms > OVERLOAD_LAG_MS && currentEluPercent > OVERLOAD_ELU_PERCENT);
 
   if (currentP99Ms >= WARN_LAG_MS) {
     const now = Date.now();
-    if (now - lastWarnAt >= 5000) {
+    if (now - lastWarnAt >= WARN_THROTTLE_MS) {
       lastWarnAt = now;
       console.warn(
         `⚠️ [EventLoop PID:${process.pid}] p99 lag = ${currentP99Ms}ms, ELU = ${currentEluPercent}%` +
-          (isOverloaded ? " -> BẬT load-shedding 503!" : ""),
+          (isOverloaded && OVERLOAD_GUARD_ENABLED ? " -> BẬT load-shedding 503!" : ""),
       );
     }
   }
@@ -57,11 +77,11 @@ monitorTimer.unref();
  * - Nếu quá tải thật sự -> tạm từ chối request mới bằng 503 để cứu PM2 worker không bị đứng cứng.
  */
 export const overloadGuard = (req: Request, res: Response, next: NextFunction) => {
-  if (!isOverloaded) {
+  if (!OVERLOAD_GUARD_ENABLED || !isOverloaded) {
     return next();
   }
 
-  res.setHeader("Retry-After", "2");
+  res.setHeader("Retry-After", String(Math.max(1, Math.ceil(SAMPLE_INTERVAL_MS / 1000))));
   return res.status(503).json({
     message: "Máy chủ đang xử lý quá tải tạm thời, vui lòng thử lại sau ít giây.",
     errorCode: "SERVER_OVERLOADED",

@@ -1,8 +1,16 @@
+import dotenv from "dotenv";
+dotenv.config();
+
 import { AsyncLocalStorage } from "async_hooks";
 import { NextFunction, Request, Response } from "express";
 
-const DEFAULT_TIMEOUT_MS = 15_000; // 15s cho API nghiệp vụ thông thường
-const HEAVY_ROUTE_TIMEOUT_MS = 90_000; // 90s cho route export Excel/PDF, báo cáo, resync Meilisearch
+const parsePositiveInt = (raw: string | undefined, fallback: number): number => {
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+};
+
+const DEFAULT_TIMEOUT_MS = parsePositiveInt(process.env.REQUEST_DEFAULT_TIMEOUT_MS, 15_000); // 15s cho API nghiệp vụ thông thường
+const HEAVY_ROUTE_TIMEOUT_MS = parsePositiveInt(process.env.REQUEST_HEAVY_ROUTE_TIMEOUT_MS, 90_000); // 90s cho route export Excel/PDF, báo cáo, resync Meilisearch
 
 export interface RequestDeadlineContext {
   abortSignal: AbortSignal;
