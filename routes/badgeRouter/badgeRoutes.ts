@@ -7,6 +7,7 @@ import {
   countDeliveryRequest,
   countOrderPending,
   countOrderPendingPlanning,
+  countPlanDeliveryConfirm,
   countPlanningStop,
   countRequestPrepareGoods,
   countWaitingCheck,
@@ -49,6 +50,14 @@ router.get(
   authenticate,
   canAccessManagerSale,
   countOrderPendingPlanning,
+);
+
+//order waiting plan confirm delivery date
+router.get(
+  "/count-plan-delivery-confirm",
+  authenticate,
+  authorizePlanningAccess(),
+  countPlanDeliveryConfirm,
 );
 
 //planning stop

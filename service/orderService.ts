@@ -1,11 +1,22 @@
 import dotenv from "dotenv";
 dotenv.config();
 
-import { ForeignKeyConstraintError, Op } from "sequelize";
+import { ForeignKeyConstraintError, Op, Transaction } from "sequelize";
 import { Request } from "express";
 import { Box } from "../models/order/box";
 import { AppError } from "../utils/appError";
-import { Order } from "../models/order/order";
+import { Order, OrderStatus } from "../models/order/order";
+import { OrderDeliveryConfirmation } from "../models/order/orderDeliveryConfirmation";
+import { User } from "../models/user/user";
+import { UserNotifications } from "../models/notification/userNotifications";
+import { notificationRepository } from "../repository/notificationRepository";
+import { REQUEST_CONFIG, RequestAction, RequestType } from "./notification/requestType";
+import { dayjsUtc, VN_TZ } from "../assets/configs/dayjs/dayjs.config";
+import {
+  evaluateOrderDeliveryLeadTime,
+  getLatestDeliveryConfirmationsMap,
+  parseOrderShippingDate,
+} from "../utils/helper/modelHelper/order/deliveryLeadTimeHelper";
 import { PlanningPaper } from "../models/planning/planningPaper";
 import { InventoryTransfers } from "../models/warehouse/inventory/inventoryTransfers";
 import { meiliService } from "./system/meiliService";
@@ -25,7 +36,6 @@ import {
   safeMeiliSearch,
 } from "../utils/helper/meiliSearchHelper";
 import {
-  cachedStatus,
   calculateOrderMetrics,
   createDataTable,
   extractOrderGroupPrefix,
@@ -42,6 +52,64 @@ import { MEILI_INDEX } from "../assets/labelFields";
 
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { order } = CacheKey;
+
+/**
+ * Tạo thông báo gửi phòng Kế hoạch (Operation: manager hoặc có quyền plan) khi có đơn giao gấp.
+ */
+const notifyPlanningForDeliveryConfirm = async ({
+  req,
+  orderId,
+  requestedShippingDate,
+  minRequiredDays,
+  transaction,
+}: {
+  req: Request;
+  orderId: string;
+  requestedShippingDate: Date;
+  minRequiredDays: number;
+  transaction: Transaction;
+}) => {
+  const operationUsers = await User.findAll({
+    where: { department: "Operation" },
+    attributes: ["userId", "department", "role", "permissions"],
+    transaction,
+  });
+
+  const recipients = operationUsers.filter(
+    (u) => u.role === "manager" || (Array.isArray(u.permissions) && u.permissions.includes("plan")),
+  );
+  if (recipients.length === 0) return null;
+
+  const type = RequestType.ORDER_DELIVERY_CONFIRM_REQUEST;
+  const config = REQUEST_CONFIG[type];
+  const notif = await notificationRepository.createNotification({
+    title: config.titleCreate(orderId),
+    type,
+    targetType: "department",
+    senderId: req.user.userId,
+    senderName: req.user.fullName,
+    senderDept: req.user.department,
+    status: "pending",
+    payload: {
+      orderId,
+      requestedShippingDate: requestedShippingDate.toISOString(),
+      minRequiredDays,
+      action: RequestAction.REQUEST,
+    },
+    transaction,
+  });
+
+  await UserNotifications.bulkCreate(
+    recipients.map((u) => ({
+      notificationId: notif.notificationId,
+      receiverId: u.userId,
+      receiverDept: u.department,
+    })),
+    { transaction },
+  );
+
+  return notif;
+};
 
 export const orderService = {
   getOrderAcceptted: async (ownOnly: string, user: any) => {
@@ -101,31 +169,48 @@ export const orderService = {
       const cacheKey = order.pendingReject(keyRole, ownOnly);
 
       const { isChanged } = await CacheManager.check(
-        [{ model: Order, where: { status: ["pending", "reject"] } }],
+        [
+          { model: Order, where: { status: ["waiting_plan_confirm", "pending", "reject"] } },
+          { model: OrderDeliveryConfirmation },
+        ],
         "orderPending",
       );
 
       if (isChanged) {
         await CacheManager.clear("orderPendingReject", keyRole);
       } else {
-        const cachedResult = await cachedStatus(safeRedis, "pending", "reject", userId, role);
-
-        if (cachedResult && devEnvironment) {
-          console.log("✅ Data Order pending_reject from Redis");
-          return { message: "Get Order from cache", data: cachedResult };
+        const cachedData = await safeRedis.get(cacheKey);
+        if (cachedData) {
+          if (devEnvironment) console.log("✅ Data Order pending_reject from Redis");
+          const parsed = JSON.parse(cachedData);
+          return { message: "Get Order from cache", ...parsed };
         }
       }
 
       const result = await getOrderByStatus({
-        statusList: ["pending", "reject"],
+        statusList: ["waiting_plan_confirm", "pending", "reject"],
         userId,
         role,
         ownOnly,
       });
 
-      await safeRedis.set(cacheKey, JSON.stringify(result), "EX", 3600);
+      const orderIds = result.data.map((o: any) => o.orderId);
+      const confirmationMap = await getLatestDeliveryConfirmationsMap(orderIds);
+      const enrichedData = result.data.map((o: any) => {
+        const latest = confirmationMap.get(o.orderId);
+        return {
+          ...o.toJSON(),
+          latestDeliveryConfirmation: latest ? latest.toJSON() : null,
+        };
+      });
 
-      return { message: "Get all orders from DB with status: pending and reject", ...result };
+      const finalResult = { data: enrichedData };
+      await safeRedis.set(cacheKey, JSON.stringify(finalResult), "EX", 3600);
+
+      return {
+        message: "Get all orders from DB with status: waiting_plan_confirm, pending and reject",
+        ...finalResult,
+      };
     } catch (error) {
       console.error("Error in getOrderPendingAndReject:", error);
       if (error instanceof AppError) throw error;
@@ -375,11 +460,14 @@ export const orderService = {
       productId,
       box,
       imageData,
+      status: _ignoredClientStatus,
       ...restOrderData
     } = parsedOrderData;
 
     try {
-      return await runInTransaction(async (transaction) => {
+      let planNotif: any = null;
+
+      const createdResult = await runInTransaction(async (transaction) => {
         if (!userId) {
           throw AppError.BadRequest("Invalid userId parameter", "INVALID_FIELD");
         }
@@ -403,6 +491,22 @@ export const orderService = {
           );
         }
 
+        const now = new Date();
+        const shippingDate = parseOrderShippingDate(restOrderData.dateRequestShipping, now);
+
+        const leadTimeEval = await evaluateOrderDeliveryLeadTime({
+          orderFields: restOrderData,
+          isBox: Boolean(restOrderData.isBox),
+          typeProduct: validation.product?.typeProduct,
+          baseDate: now,
+          shippingDate,
+          transaction,
+        });
+
+        const initialStatus: OrderStatus = leadTimeEval.requiresPlanConfirm
+          ? "waiting_plan_confirm"
+          : "pending";
+
         //create order
         const newOrder = await Order.create(
           {
@@ -410,13 +514,35 @@ export const orderService = {
             customerId: customerId,
             productId: productId,
             userId: userId,
-            dayReceiveOrder: new Date(),
+            dayReceiveOrder: now,
             ...restOrderData,
+            dateRequestShipping: shippingDate,
+            status: initialStatus,
             price: Number(restOrderData.price ?? 0),
             ...metrics,
           },
           { transaction },
         );
+
+        if (leadTimeEval.requiresPlanConfirm) {
+          await OrderDeliveryConfirmation.create(
+            {
+              orderId: newOrderId,
+              requestedShippingDate: shippingDate,
+              minRequiredDays: leadTimeEval.minRequiredDays,
+              status: "pending",
+            },
+            { transaction },
+          );
+
+          planNotif = await notifyPlanningForDeliveryConfirm({
+            req,
+            orderId: newOrderId,
+            requestedShippingDate: shippingDate,
+            minRequiredDays: leadTimeEval.minRequiredDays,
+            transaction,
+          });
+        }
 
         //Cập nhật thông tin hình ảnh
         if (imageData && imageData.imageUrl && imageData.publicId) {
@@ -458,10 +584,26 @@ export const orderService = {
           });
         }
 
-        return { order: newOrder, orderId: newOrderId };
+        return {
+          order: newOrder,
+          orderId: newOrderId,
+          status: initialStatus,
+          requiresPlanConfirm: leadTimeEval.requiresPlanConfirm,
+        };
       });
+
+      await Promise.all([
+        CacheManager.clear("orderPendingReject", "all"),
+        CacheManager.clear("orderPendingReject", `userId:${userId}`),
+      ]);
+
+      if (planNotif) {
+        req.io?.to("department-operation").emit("new-notification", planNotif);
+      }
+
+      return createdResult;
     } catch (error) {
-      console.error("Error in getOrderPendingAndReject:", error);
+      console.error("Error in createOrder:", error);
       if (error instanceof AppError) throw error;
       throw AppError.ServerError(error);
     }
@@ -471,18 +613,28 @@ export const orderService = {
   updateOrder: async (req: Request, orderId: string) => {
     const { orderData } = req.body;
     const parsedOrderData = typeof orderData === "string" ? JSON.parse(orderData) : orderData;
-    const { box, imageData, isDeleteImage, ...restOrderData } = parsedOrderData;
+    const {
+      box,
+      imageData,
+      isDeleteImage,
+      status: _ignoredClientStatus,
+      ...restOrderData
+    } = parsedOrderData;
 
     try {
-      return await runInTransaction(async (transaction) => {
+      let planNotif: any = null;
+      let ownerIdToClear: number | null = null;
+
+      const updatedResult = await runInTransaction(async (transaction) => {
         const order = await CrudHelper.findOne({
           model: Order,
           where: { orderId },
-          options: { transaction },
+          options: { transaction, lock: transaction.LOCK.UPDATE },
         });
         if (!order) {
           throw AppError.NotFound("Order not found");
         }
+        ownerIdToClear = order.userId;
 
         if (restOrderData.customerId === null || restOrderData.productId === null) {
           throw AppError.BadRequest("customerId and productId cannot be null", "INVALID_FIELD");
@@ -502,8 +654,155 @@ export const orderService = {
           throw AppError.NotFound(validation.message);
         }
 
-        const mergedData = { ...order.toJSON(), ...restOrderData };
+        const now = new Date();
+        const newShippingDate = restOrderData.dateRequestShipping
+          ? parseOrderShippingDate(restOrderData.dateRequestShipping, now)
+          : order.dateRequestShipping;
+
+        const mergedData = { ...order.toJSON(), ...restOrderData, dateRequestShipping: newShippingDate };
         const metrics = await calculateOrderMetrics(mergedData, transaction);
+
+        // Kiểm tra định mức ngày giao & luồng xác nhận Kế hoạch
+        const latestConfirmation = await OrderDeliveryConfirmation.findOne({
+          where: { orderId },
+          order: [["confirmationId", "DESC"]],
+          transaction,
+        });
+
+        let nextStatus: OrderStatus = order.status;
+        let nextRejectReason: string | null | undefined = restOrderData.rejectReason;
+
+        if (["waiting_plan_confirm", "pending", "reject"].includes(order.status)) {
+          const isRejectedByPlan =
+            order.status === "reject" && latestConfirmation?.status === "rejected";
+
+          if (isRejectedByPlan && latestConfirmation) {
+            const rejectedDay = dayjsUtc(latestConfirmation.requestedShippingDate)
+              .tz(VN_TZ)
+              .format("YYYY-MM-DD");
+            const newDay = dayjsUtc(newShippingDate).tz(VN_TZ).format("YYYY-MM-DD");
+
+            if (newDay <= rejectedDay) {
+              throw AppError.BadRequest(
+                `Đơn hàng đã bị Kế hoạch từ chối ngày giao (${dayjsUtc(latestConfirmation.requestedShippingDate).tz(VN_TZ).format("DD/MM/YYYY")}). Vui lòng chọn ngày giao muộn hơn!`,
+                "SHIPPING_DATE_MUST_INCREASE",
+              );
+            }
+          }
+
+          const leadTimeEval = await evaluateOrderDeliveryLeadTime({
+            orderFields: mergedData,
+            isBox: Boolean(mergedData.isBox),
+            typeProduct: validation.product?.typeProduct,
+            baseDate: now,
+            shippingDate: newShippingDate,
+            transaction,
+          });
+
+          if (order.status === "waiting_plan_confirm") {
+            if (leadTimeEval.requiresPlanConfirm) {
+              nextStatus = "waiting_plan_confirm";
+              nextRejectReason = null;
+              if (latestConfirmation && latestConfirmation.status === "pending") {
+                await latestConfirmation.update(
+                  {
+                    requestedShippingDate: newShippingDate,
+                    minRequiredDays: leadTimeEval.minRequiredDays,
+                  },
+                  { transaction },
+                );
+              } else {
+                await OrderDeliveryConfirmation.create(
+                  {
+                    orderId,
+                    requestedShippingDate: newShippingDate,
+                    minRequiredDays: leadTimeEval.minRequiredDays,
+                    status: "pending",
+                  },
+                  { transaction },
+                );
+              }
+            } else {
+              nextStatus = "pending";
+              nextRejectReason = null;
+              if (latestConfirmation && latestConfirmation.status === "pending") {
+                await latestConfirmation.destroy({ transaction });
+              }
+            }
+          } else if (order.status === "reject") {
+            nextRejectReason = null;
+            if (leadTimeEval.requiresPlanConfirm) {
+              nextStatus = "waiting_plan_confirm";
+              await OrderDeliveryConfirmation.create(
+                {
+                  orderId,
+                  requestedShippingDate: newShippingDate,
+                  minRequiredDays: leadTimeEval.minRequiredDays,
+                  status: "pending",
+                },
+                { transaction },
+              );
+              planNotif = await notifyPlanningForDeliveryConfirm({
+                req,
+                orderId,
+                requestedShippingDate: newShippingDate,
+                minRequiredDays: leadTimeEval.minRequiredDays,
+                transaction,
+              });
+            } else {
+              nextStatus = "pending";
+            }
+          } else if (order.status === "pending") {
+            if (latestConfirmation?.status === "confirmed") {
+              const confirmedDay = dayjsUtc(latestConfirmation.requestedShippingDate)
+                .tz(VN_TZ)
+                .format("YYYY-MM-DD");
+              const newDay = dayjsUtc(newShippingDate).tz(VN_TZ).format("YYYY-MM-DD");
+              const needReconfirm =
+                leadTimeEval.requiresPlanConfirm &&
+                (newDay < confirmedDay ||
+                  leadTimeEval.minRequiredDays > latestConfirmation.minRequiredDays);
+
+              if (needReconfirm) {
+                nextStatus = "waiting_plan_confirm";
+                await OrderDeliveryConfirmation.create(
+                  {
+                    orderId,
+                    requestedShippingDate: newShippingDate,
+                    minRequiredDays: leadTimeEval.minRequiredDays,
+                    status: "pending",
+                  },
+                  { transaction },
+                );
+                planNotif = await notifyPlanningForDeliveryConfirm({
+                  req,
+                  orderId,
+                  requestedShippingDate: newShippingDate,
+                  minRequiredDays: leadTimeEval.minRequiredDays,
+                  transaction,
+                });
+              }
+            } else if (leadTimeEval.requiresPlanConfirm) {
+              nextStatus = "waiting_plan_confirm";
+              await OrderDeliveryConfirmation.create(
+                {
+                  orderId,
+                  requestedShippingDate: newShippingDate,
+                  minRequiredDays: leadTimeEval.minRequiredDays,
+                  status: "pending",
+                },
+                { transaction },
+              );
+              planNotif = await notifyPlanningForDeliveryConfirm({
+                req,
+                orderId,
+                requestedShippingDate: newShippingDate,
+                minRequiredDays: leadTimeEval.minRequiredDays,
+                transaction,
+              });
+            }
+          }
+        }
 
         //Cập nhật thông tin hoặc xóa hình ảnh
         if (isDeleteImage) {
@@ -530,6 +829,9 @@ export const orderService = {
         await order.update(
           {
             ...restOrderData,
+            dateRequestShipping: newShippingDate,
+            status: nextStatus,
+            ...(nextRejectReason !== undefined ? { rejectReason: nextRejectReason } : {}),
             price: Number(restOrderData.price ?? order.price ?? 0),
             ...metrics,
           },
@@ -572,8 +874,26 @@ export const orderService = {
           });
         }
 
-        return { message: "Order updated successfully", data: order, orderId };
+        return {
+          message: "Order updated successfully",
+          data: order,
+          orderId,
+          status: nextStatus,
+        };
       });
+
+      await Promise.all([
+        CacheManager.clear("orderPendingReject", "all"),
+        ownerIdToClear
+          ? CacheManager.clear("orderPendingReject", `userId:${ownerIdToClear}`)
+          : Promise.resolve(),
+      ]);
+
+      if (planNotif) {
+        req.io?.to("department-operation").emit("new-notification", planNotif);
+      }
+
+      return updatedResult;
     } catch (error) {
       console.error("Error in updateOrder:", error);
       if (error instanceof AppError) throw error;

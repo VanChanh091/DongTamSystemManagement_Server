@@ -73,6 +73,11 @@ import {
   saveYearlyTargets,
   triggerDebtSnapshot,
 } from "../../controller/actionPlan/actionPlanController";
+import {
+  deleteDeliveryLeadTime,
+  getDeliveryLeadTimes,
+  handleDeliveryLeadTime,
+} from "../../controller/admin/adminConfigController";
 const router = Router();
 
 const authorizeAdmin = () => authorizeAccess({});
@@ -183,5 +188,11 @@ router.put("/paper-classifications", authenticate, authorizeAdmin(), updatePaper
 router.get("/action-plan", authenticate, getYearlyActionPlan);
 router.post("/action-plan/targets", authenticate, authorizeAdmin(), saveYearlyTargets);
 router.post("/action-plan/debt-snapshot", authenticate, authorizeAdmin(), triggerDebtSnapshot);
+
+// ====================== DELIVERY LEAD TIME ==========================
+router.get("/delivery-lead-times", authenticate, getDeliveryLeadTimes);
+router.post("/delivery-lead-times", authenticate, authorizeAdmin(), handleDeliveryLeadTime);
+router.put("/delivery-lead-times", authenticate, authorizeAdmin(), handleDeliveryLeadTime);
+router.delete("/delivery-lead-times", authenticate, authorizeAdmin(), deleteDeliveryLeadTime);
 
 export default router;

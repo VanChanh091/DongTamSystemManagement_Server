@@ -19,6 +19,22 @@ export const countOrderPending = async (req: Request, res: Response, next: NextF
   }
 };
 
+//order waiting plan confirm delivery date
+export const countPlanDeliveryConfirm = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const response = await Order.count({ where: { status: "waiting_plan_confirm" } });
+    return res
+      .status(200)
+      .json({ message: "Count plan delivery confirm successfully", data: response });
+  } catch (error) {
+    next(error);
+  }
+};
+
 //order pending planning
 export const countOrderPendingPlanning = async (
   req: Request,

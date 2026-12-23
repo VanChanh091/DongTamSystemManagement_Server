@@ -18,7 +18,7 @@ const CACHE_CONFIG = {
   employee: ["employees:"],
 
   //order
-  orderPendingReject: (role: string) => [`orders:${role}:pending_reject`],
+  orderPendingReject: (role: string) => [`orders:${role}:ownOnly:`],
   orderAcceptted: (role: string) => ({ prefixes: [`orders:${role}:accept:`] }),
 
   //planning

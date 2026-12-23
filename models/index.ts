@@ -2,6 +2,7 @@ import { sequelize } from "../assets/configs/connect/database.connect";
 import { initCriteriaBoxCheckModel } from "./admin/criteriaCheck/criteriaBoxCheck";
 import { initCriteriaPaperCheckModel } from "./admin/criteriaCheck/criteriaPaperCheck";
 import { initFluteRatioCoefficientModel } from "./admin/fluteRatio";
+import { initDeliveryLeadTimeModel } from "./admin/deliveryLeadTime";
 import { initMachineBoxModel } from "./admin/machine/machineBox";
 import { initMachinePaperModel } from "./admin/machine/machinePaper";
 import { initPaperBasisWeightsModel } from "./admin/paperClassifications/paperBasisWeights";
@@ -26,6 +27,7 @@ import { initUserNotificationsModel } from "./notification/userNotifications";
 import { initBoxModel } from "./order/box";
 import { initOrderModel } from "./order/order";
 import { initOrderApprovedModel } from "./order/orderApproved";
+import { initOrderDeliveryConfirmationModel } from "./order/orderDeliveryConfirmation";
 import { initOrderImageModel } from "./order/orderImage";
 import { initPlanningBoxModel } from "./planning/planningBox";
 import { initPlanningBoxTimeModel } from "./planning/planningBoxMachineTime";
@@ -71,6 +73,7 @@ const WasteNormBox = initWasteNormBoxModel(sequelize);
 const WaveCrestCoefficient = initWaveCrestCoefficientModel(sequelize);
 const Vehicle = initVehicleModel(sequelize);
 const FluteRatio = initFluteRatioCoefficientModel(sequelize);
+const DeliveryLeadTime = initDeliveryLeadTimeModel(sequelize);
 
 //admin criteria check
 const CriteriaPaperCheck = initCriteriaPaperCheckModel(sequelize);
@@ -96,6 +99,7 @@ const CustomerSurplus = initCustomerSurplusModel(sequelize);
 const Order = initOrderModel(sequelize);
 const OrderImage = initOrderImageModel(sequelize);
 const OrderApproved = initOrderApprovedModel(sequelize);
+const OrderDeliveryConfirmation = initOrderDeliveryConfirmationModel(sequelize);
 const Box = initBoxModel(sequelize);
 
 //planning
@@ -174,6 +178,7 @@ const models = {
   WaveCrestCoefficient,
   Vehicle,
   FluteRatio,
+  DeliveryLeadTime,
 
   //admin criteria check
   CriteriaPaperCheck,
@@ -196,6 +201,7 @@ const models = {
   //order
   Order,
   OrderApproved,
+  OrderDeliveryConfirmation,
   Box,
   OrderImage,
 

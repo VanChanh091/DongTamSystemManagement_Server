@@ -29,6 +29,7 @@ import { extractOrderGroupPrefix } from "../../utils/helper/modelHelper/order/or
 import { orderApprovalReasonOtpTemplate } from "../../utils/telegram/telegramTemplates";
 import { REQUEST_CONFIG, RequestAction, RequestType } from "../notification/requestType";
 import { evaluateOrderApprovalRules } from "../../utils/helper/modelHelper/order/orderApprovalHelper";
+import { getLatestDeliveryConfirmationsMap } from "../../utils/helper/modelHelper/order/deliveryLeadTimeHelper";
 
 export const adminService = {
   //===============================ADMIN CRUD=====================================
@@ -142,24 +143,30 @@ export const adminService = {
       ];
       const minDepositRate = getMinDepositRate();
 
-      const [debtMap, pendingOutboundDebtMap, overdueCustomerSet, groupTotalsMap, depositMap] =
-        await Promise.all([
-          customerIds.length
-            ? debtRepository.getCustomersCurrentDebt(customerIds)
-            : new Map<string, number>(),
-          customerIds.length
-            ? debtRepository.getCustomersPendingOutboundDebt(customerIds)
-            : new Map<string, number>(),
-          customerIds.length
-            ? debtRepository.getOverdueCustomerIds(customerIds)
-            : new Set<string>(),
-          groupPrefixes.length
-            ? debtRepository.getGroupTotalsByOrderGroups(groupPrefixes)
-            : new Map<string, { totalPriceVAT: number; itemCount: number }>(),
-          groupPrefixes.length
-            ? debtRepository.getApprovedDepositsByOrderGroups(groupPrefixes)
-            : new Map<string, number>(),
-        ]);
+      const orderIds = orders.map((o) => o.orderId);
+      const [
+        debtMap,
+        pendingOutboundDebtMap,
+        overdueCustomerSet,
+        groupTotalsMap,
+        depositMap,
+        deliveryConfirmationMap,
+      ] = await Promise.all([
+        customerIds.length
+          ? debtRepository.getCustomersCurrentDebt(customerIds)
+          : new Map<string, number>(),
+        customerIds.length
+          ? debtRepository.getCustomersPendingOutboundDebt(customerIds)
+          : new Map<string, number>(),
+        customerIds.length ? debtRepository.getOverdueCustomerIds(customerIds) : new Set<string>(),
+        groupPrefixes.length
+          ? debtRepository.getGroupTotalsByOrderGroups(groupPrefixes)
+          : new Map<string, { totalPriceVAT: number; itemCount: number }>(),
+        groupPrefixes.length
+          ? debtRepository.getApprovedDepositsByOrderGroups(groupPrefixes)
+          : new Map<string, number>(),
+        getLatestDeliveryConfirmationsMap(orderIds),
+      ]);
 
       const escalatedOrderIds = orders.filter((o) => o.isEscalated).map((o) => o.orderId);
       const otpTtlMap = new Map<string, number>();
@@ -195,6 +202,7 @@ export const adminService = {
           minDepositRate,
           hasOverdueDebt: overdueCustomerSet.has(order.customerId),
           otpRemainingSeconds: order.isEscalated ? (otpTtlMap.get(order.orderId) ?? 0) : 0,
+          latestDeliveryConfirmation: deliveryConfirmationMap.get(order.orderId)?.toJSON() ?? null,
         };
       });
 

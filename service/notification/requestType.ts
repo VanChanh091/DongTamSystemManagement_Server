@@ -48,6 +48,11 @@ export enum RequestType {
 
   // order escalation
   ORDER_ESCALATE_ADMIN = "ORDER_ESCALATE_ADMIN",
+
+  // order delivery date confirmation by planning
+  ORDER_DELIVERY_CONFIRM_REQUEST = "ORDER_DELIVERY_CONFIRM_REQUEST",
+  ORDER_DELIVERY_CONFIRM_APPROVED = "ORDER_DELIVERY_CONFIRM_APPROVED",
+  ORDER_DELIVERY_CONFIRM_REJECTED = "ORDER_DELIVERY_CONFIRM_REJECTED",
 }
 
 export enum RequestAction {
@@ -152,5 +157,29 @@ export const REQUEST_CONFIG: Record<
       orderId ? `Trình duyệt đơn hàng ${orderId}` : "Có đơn hàng mới trình duyệt",
     titleApproved: "Đơn hàng đã được duyệt",
     titleRejected: "Đơn hàng bị từ chối",
+  },
+
+  //order delivery date confirmation by planning
+  [RequestType.ORDER_DELIVERY_CONFIRM_REQUEST]: {
+    titleCreate: (orderId?: string) =>
+      orderId
+        ? `Đơn hàng ${orderId} cần được xác nhận ngày giao gấp`
+        : "Có đơn hàng cần được xác nhận ngày giao gấp",
+    titleApproved: "Kế hoạch đã xác nhận ngày giao hàng",
+    titleRejected: "Kế hoạch từ chối ngày giao hàng",
+  },
+  [RequestType.ORDER_DELIVERY_CONFIRM_APPROVED]: {
+    titleCreate: (orderId?: string) =>
+      orderId
+        ? `Kế hoạch đã xác nhận ngày giao cho đơn ${orderId}`
+        : "Kế hoạch đã xác nhận ngày giao hàng",
+    titleApproved: "Đã xem",
+    titleRejected: "Đã xem",
+  },
+  [RequestType.ORDER_DELIVERY_CONFIRM_REJECTED]: {
+    titleCreate: (orderId?: string) =>
+      orderId ? `Kế hoạch từ chối ngày giao cho đơn ${orderId}` : "Kế hoạch từ chối ngày giao hàng",
+    titleApproved: "Đã xem",
+    titleRejected: "Đã xem",
   },
 };

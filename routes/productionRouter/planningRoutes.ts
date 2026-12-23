@@ -24,6 +24,10 @@ import {
   calculateSummaryByGhepKho,
   getPaperRequirements,
 } from "../../controller/user/planning/paperRequirementController";
+import {
+  getOrdersWaitingPlanConfirm,
+  handlePlanDeliveryConfirmation,
+} from "../../controller/user/planning/planDeliveryConfirmController";
 import { AuthorizeAccessParams } from "../../interface/types";
 
 const router = Router();
@@ -83,6 +87,20 @@ router.get(
   authenticate,
   authorizeAccess({ departments: ["Operation"] }),
   calculateSummaryByGhepKho,
+);
+
+// ========================= PLAN DELIVERY CONFIRM =========================
+router.get(
+  "/delivery-confirmations",
+  authenticate,
+  authorizePlanAccess(),
+  getOrdersWaitingPlanConfirm,
+);
+router.put(
+  "/delivery-confirmations",
+  authenticate,
+  authorizePlanAccess(),
+  handlePlanDeliveryConfirmation,
 );
 
 // Socket notification

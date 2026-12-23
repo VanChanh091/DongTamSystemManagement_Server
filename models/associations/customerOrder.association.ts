@@ -8,6 +8,7 @@ export default function customerOrderAssociations(models: any) {
     Box,
     OrderImage,
     OrderApproved,
+    OrderDeliveryConfirmation,
     User,
     PaymentAllocation,
     DebtDeductionRequest,
@@ -43,6 +44,13 @@ export default function customerOrderAssociations(models: any) {
 
   Order.hasMany(OrderApproved, { foreignKey: "orderId", onDelete: "CASCADE" });
   OrderApproved.belongsTo(Order, { foreignKey: "orderId" });
+
+  Order.hasMany(OrderDeliveryConfirmation, {
+    foreignKey: "orderId",
+    as: "deliveryConfirmations",
+    onDelete: "CASCADE",
+  });
+  OrderDeliveryConfirmation.belongsTo(Order, { foreignKey: "orderId" });
 
   // USER
   User.hasMany(Order, { foreignKey: "userId", onDelete: "RESTRICT" });

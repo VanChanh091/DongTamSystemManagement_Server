@@ -7,7 +7,14 @@ import { Inventory } from "../warehouse/inventory/inventory.js";
 import { DataTypes, Model, Optional, Sequelize } from "sequelize";
 import { OutboundHistory } from "../warehouse/outbound/outboundHistory.js";
 
-export type OrderStatus = "pending" | "accept" | "reject" | "planning" | "stop" | "completed";
+export type OrderStatus =
+  | "pending"
+  | "accept"
+  | "reject"
+  | "planning"
+  | "stop"
+  | "completed"
+  | "waiting_plan_confirm";
 
 //định nghĩa trường trong bảng
 interface OrderAttributes {
@@ -228,6 +235,7 @@ export function initOrderModel(sequelize: Sequelize): typeof Order {
     planning: 4,
     stop: 5,
     completed: 6,
+    waiting_plan_confirm: 7,
   };
 
   Order.init(
@@ -277,7 +285,15 @@ export function initOrderModel(sequelize: Sequelize): typeof Order {
       volume: { type: DataTypes.DOUBLE, allowNull: false },
       instructSpecial: { type: DataTypes.STRING },
       status: {
-        type: DataTypes.ENUM("pending", "accept", "reject", "planning", "stop", "completed"), //1-2-3-4-5-6
+        type: DataTypes.ENUM(
+          "pending",
+          "accept",
+          "reject",
+          "planning",
+          "stop",
+          "completed",
+          "waiting_plan_confirm",
+        ), //1-2-3-4-5-6-7
         allowNull: false,
         defaultValue: "pending",
       },
