@@ -27,6 +27,19 @@ export const employeeColumns: Partial<ExcelJS.Column>[] = [
   { header: "Tình Trạng", key: "status" },
 ];
 
+const formatEmployeeStatus = (status?: string) => {
+  switch (status) {
+    case "working":
+      return "Đang làm việc";
+    case "on_leave":
+      return "Tạm nghỉ";
+    case "resigned":
+      return "Nghỉ việc";
+    default:
+      return status ?? "";
+  }
+};
+
 export const mappingEmployeeRow = (item: EmployeeBasicInfo, index: number) => {
   const companyInfo = item.companyInfo;
 
@@ -54,6 +67,6 @@ export const mappingEmployeeRow = (item: EmployeeBasicInfo, index: number) => {
     major: item.major,
     phoneNumber: item.phoneNumber,
     emergencyPhone: companyInfo.emergencyPhone,
-    status: companyInfo.status,
+    status: formatEmployeeStatus(companyInfo.status),
   };
 };

@@ -73,6 +73,7 @@ globals_1.jest.mock("../models/employee/employeeBasicInfo", () => ({
     EmployeeBasicInfo: { findAndCountAll: globals_1.jest.fn(), findAll: globals_1.jest.fn() },
 }));
 globals_1.jest.mock("../models/employee/employeeCompanyInfo", () => ({
+    EMPLOYEE_STATUS_VALUES: ["working", "on_leave", "resigned"],
     EmployeeCompanyInfo: { findOne: globals_1.jest.fn() },
 }));
 globals_1.jest.mock("../repository/customerRepository", () => ({
@@ -296,8 +297,30 @@ globals_1.jest.mock("../repository/employeeRepository", () => ({
         await employeeService_1.employeeService.createEmployee({ fullName: "An", companyInfo: { employeeCode: "nv" } });
         (0, globals_1.expect)(orderHelpers_1.createDataTable).toHaveBeenCalledWith(globals_1.expect.objectContaining({
             model: employeeCompanyInfo_1.EmployeeCompanyInfo,
-            data: globals_1.expect.objectContaining({ employeeCode: "NV-010" }),
+            data: globals_1.expect.objectContaining({ employeeCode: "NV-010", status: "working" }),
         }));
+        await (0, globals_1.expect)(employeeService_1.employeeService.getEmployeesByField({
+            field: "status",
+            keyword: "invalid_status",
+            page: 1,
+            pageSize: 10,
+        })).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_EMPLOYEE_STATUS" });
+        globals_1.jest.mocked(employeeBasicInfo_1.EmployeeBasicInfo.findAndCountAll).mockResolvedValueOnce({
+            rows: [{ employeeId: 5 }],
+            count: 1,
+        });
+        const statusRes = await employeeService_1.employeeService.getEmployeesByField({
+            field: "status",
+            keyword: "on_leave",
+            page: 1,
+            pageSize: 10,
+        });
+        (0, globals_1.expect)(employeeRepository_1.employeeRepository.buildEmployeeOptions).toHaveBeenCalledWith(globals_1.expect.objectContaining({ companyWhere: { status: "on_leave" } }));
+        (0, globals_1.expect)(statusRes.data).toHaveLength(1);
+        await (0, globals_1.expect)(employeeService_1.employeeService.createEmployee({
+            fullName: "An",
+            companyInfo: { employeeCode: "nv", status: "unknown" },
+        })).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_EMPLOYEE_STATUS" });
         globals_1.jest.mocked(employeeRepository_1.employeeRepository.findEmployeeByPk).mockResolvedValueOnce(null);
         await (0, globals_1.expect)(employeeService_1.employeeService.deleteEmployee(99)).rejects.toMatchObject({
             statusCode: 404,

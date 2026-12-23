@@ -5,7 +5,7 @@ const sequelize_1 = require("sequelize");
 const employeeBasicInfo_1 = require("../models/employee/employeeBasicInfo");
 const employeeCompanyInfo_1 = require("../models/employee/employeeCompanyInfo");
 exports.employeeRepository = {
-    buildEmployeeOptions: ({ page, pageSize, whereCondition = {}, isExport = false, }) => {
+    buildEmployeeOptions: ({ page, pageSize, whereCondition = {}, companyWhere, isExport = false, }) => {
         const queryOptions = {
             where: whereCondition,
             attributes: { exclude: ["createdAt", "updatedAt"] },
@@ -14,6 +14,7 @@ exports.employeeRepository = {
                     model: employeeCompanyInfo_1.EmployeeCompanyInfo,
                     as: "companyInfo",
                     attributes: { exclude: ["createdAt", "updatedAt"] },
+                    ...(companyWhere ? { where: companyWhere, required: true } : {}),
                 },
             ],
         };
@@ -69,7 +70,7 @@ exports.employeeRepository = {
                             (0, sequelize_1.where)((0, sequelize_1.fn)("LOWER", (0, sequelize_1.col)("companyInfo.position")), {
                                 [sequelize_1.Op.like]: "%trưởng máy%",
                             }),
-                            { status: "Đang làm việc" },
+                            { status: "working" },
                         ],
                     },
                 },

@@ -18,6 +18,7 @@ exports.productsSettings = {
 //employee
 exports.employeesSettings = {
     searchableAttributes: ["fullName", "phoneNumber", "employeeCode", "status"],
+    filterableAttributes: ["status"],
     sortableAttributes: ["employeeId"],
     rankingRules: rule,
 };

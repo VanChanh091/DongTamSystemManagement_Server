@@ -20,6 +20,7 @@ export const productsSettings: Settings = {
 //employee
 export const employeesSettings: Settings = {
   searchableAttributes: ["fullName", "phoneNumber", "employeeCode", "status"],
+  filterableAttributes: ["status"],
   sortableAttributes: ["employeeId"],
   rankingRules: rule,
 };

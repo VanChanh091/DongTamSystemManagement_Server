@@ -1,6 +1,9 @@
 import { DataTypes, Model, Optional, Sequelize } from "sequelize";
 import { EmployeeBasicInfo } from "./employeeBasicInfo";
 
+export const EMPLOYEE_STATUS_VALUES = ["working", "on_leave", "resigned"] as const;
+export type EmployeeStatus = (typeof EMPLOYEE_STATUS_VALUES)[number];
+
 //định nghĩa trường trong bảng
 interface EmployeeCompanyInfoAttributes {
   companyInfoId: number;
@@ -10,7 +13,7 @@ interface EmployeeCompanyInfoAttributes {
   position: string;
   emergencyPhone?: string | null;
   emergencyContact?: string | null;
-  status: string;
+  status: EmployeeStatus;
   createdAt?: Date;
   updatedAt?: Date;
 
@@ -25,6 +28,7 @@ export type EmployeeCompanyInfoCreationAttributes = Optional<
   | "employeeCode"
   | "emergencyPhone"
   | "emergencyContact"
+  | "status"
   | "createdAt"
   | "updatedAt"
 >;
@@ -41,7 +45,7 @@ export class EmployeeCompanyInfo
   declare position: string;
   declare emergencyPhone?: string | null;
   declare emergencyContact?: string | null;
-  declare status: string;
+  declare status: EmployeeStatus;
 
   //FK
   declare employeeId: number;
@@ -61,7 +65,11 @@ export function initEmployeeCompanyInfoModel(sequelize: Sequelize): typeof Emplo
       position: { type: DataTypes.STRING, allowNull: false },
       emergencyPhone: { type: DataTypes.STRING },
       emergencyContact: { type: DataTypes.STRING },
-      status: { type: DataTypes.STRING, allowNull: false },
+      status: {
+        type: DataTypes.ENUM(...EMPLOYEE_STATUS_VALUES),
+        allowNull: false,
+        defaultValue: "working",
+      },
 
       //FK
       employeeId: { type: DataTypes.INTEGER, allowNull: false },

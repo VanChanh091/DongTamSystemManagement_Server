@@ -7,11 +7,13 @@ export const employeeRepository = {
     page,
     pageSize,
     whereCondition = {},
+    companyWhere,
     isExport = false,
   }: {
     page?: number;
     pageSize?: number;
     whereCondition?: any;
+    companyWhere?: any;
     isExport?: boolean;
   }): FindOptions => {
     const queryOptions: FindOptions = {
@@ -22,6 +24,7 @@ export const employeeRepository = {
           model: EmployeeCompanyInfo,
           as: "companyInfo",
           attributes: { exclude: ["createdAt", "updatedAt"] },
+          ...(companyWhere ? { where: companyWhere, required: true } : {}),
         },
       ],
     };
@@ -84,7 +87,7 @@ export const employeeRepository = {
               where(fn("LOWER", col("companyInfo.position")), {
                 [Op.like]: "%trưởng máy%",
               }),
-              { status: "Đang làm việc" },
+              { status: "working" },
             ],
           },
         },

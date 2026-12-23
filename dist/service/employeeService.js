@@ -24,6 +24,7 @@ const orderHelpers_1 = require("../utils/helper/modelHelper/order/orderHelpers")
 const employeeRowAndColumn_1 = require("../utils/mapping/employeeRowAndColumn");
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { employee } = cacheKey_1.CacheKey;
+const isValidEmployeeStatus = (status) => typeof status === "string" && employeeCompanyInfo_1.EMPLOYEE_STATUS_VALUES.includes(status);
 exports.employeeService = {
     getAllEmployees: async ({ page = 1, pageSize = 20, noPaging = false, }) => {
         const noPagingMode = noPaging === "true";
@@ -75,6 +76,27 @@ exports.employeeService = {
             const validFields = ["fullName", "phoneNumber", "employeeCode", "status"];
             if (!validFields.includes(field)) {
                 throw appError_1.AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
+            }
+            if (field === "status") {
+                const normalizedStatus = String(keyword ?? "").toLowerCase().trim();
+                if (!isValidEmployeeStatus(normalizedStatus)) {
+                    throw appError_1.AppError.BadRequest(`Invalid employee status '${keyword}'`, "INVALID_EMPLOYEE_STATUS");
+                }
+                const currentPage = Number(page) || 1;
+                const currentPageSize = Number(pageSize) || 25;
+                const queryOptions = employeeRepository_1.employeeRepository.buildEmployeeOptions({
+                    page: currentPage,
+                    pageSize: currentPageSize,
+                    companyWhere: { status: normalizedStatus },
+                });
+                const { rows, count } = await employeeBasicInfo_1.EmployeeBasicInfo.findAndCountAll(queryOptions);
+                return {
+                    message: "Get employees by status successfully",
+                    data: rows,
+                    totalEmployees: count,
+                    totalPages: Math.max(1, Math.ceil(count / currentPageSize)),
+                    currentPage,
+                };
             }
             const searchResult = await (0, meiliSearchHelper_1.safeMeiliSearch)("employees", keyword, {
                 attributesToSearchOn: [field],
@@ -131,6 +153,12 @@ exports.employeeService = {
     },
     createEmployee: async (data) => {
         const { companyInfo, ...basicInfo } = data;
+        const normalizedStatus = companyInfo?.status
+            ? String(companyInfo.status).toLowerCase().trim()
+            : "working";
+        if (!isValidEmployeeStatus(normalizedStatus)) {
+            throw appError_1.AppError.BadRequest("Invalid employee status", "INVALID_EMPLOYEE_STATUS");
+        }
         try {
             return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
                 const lastEmployee = await employeeCompanyInfo_1.EmployeeCompanyInfo.findOne({
@@ -152,7 +180,12 @@ exports.employeeService = {
                 const employeeId = newBasicInfo.employeeId;
                 await (0, orderHelpers_1.createDataTable)({
                     model: employeeCompanyInfo_1.EmployeeCompanyInfo,
-                    data: { ...companyInfo, employeeId: employeeId, employeeCode: nextCode },
+                    data: {
+                        ...companyInfo,
+                        status: normalizedStatus,
+                        employeeId: employeeId,
+                        employeeCode: nextCode,
+                    },
                     transaction,
                 });
                 //--------------------MEILISEARCH-----------------------
@@ -169,6 +202,14 @@ exports.employeeService = {
     },
     updateEmployee: async (employeeId, data) => {
         const { companyInfo, ...basicInfo } = data;
+        const normalizedCompanyInfo = { ...companyInfo };
+        if (normalizedCompanyInfo.status !== undefined) {
+            const normalizedStatus = String(normalizedCompanyInfo.status).toLowerCase().trim();
+            if (!isValidEmployeeStatus(normalizedStatus)) {
+                throw appError_1.AppError.BadRequest("Invalid employee status", "INVALID_EMPLOYEE_STATUS");
+            }
+            normalizedCompanyInfo.status = normalizedStatus;
+        }
         try {
             return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
                 const result = await employeeRepository_1.employeeRepository.findEmployeeByPk(employeeId, transaction);
@@ -183,7 +224,7 @@ exports.employeeService = {
                 await (0, orderHelpers_1.updateChildTable)({
                     model: employeeCompanyInfo_1.EmployeeCompanyInfo,
                     where: { employeeId: result.employeeId },
-                    data: { employeeId: result.employeeId, ...companyInfo },
+                    data: { employeeId: result.employeeId, ...normalizedCompanyInfo },
                     transaction,
                 });
                 //--------------------MEILISEARCH-----------------------
@@ -245,11 +286,16 @@ exports.employeeService = {
     exportExcelEmployee: async (res, { status, joinDate, all = false }) => {
         try {
             let whereCondition = {};
-            if (all === "true") {
+            let companyWhere = undefined;
+            if (all === "true" || all === true) {
                 // no filtering; fetch all employees
             }
             else if (status) {
-                whereCondition["$companyInfo.status$"] = status.toLowerCase().trim();
+                const normalizedStatus = String(status).toLowerCase().trim();
+                if (!isValidEmployeeStatus(normalizedStatus)) {
+                    throw appError_1.AppError.BadRequest("Invalid employee status", "INVALID_EMPLOYEE_STATUS");
+                }
+                companyWhere = { status: normalizedStatus };
             }
             else if (joinDate) {
                 const start = new Date(joinDate);
@@ -260,6 +306,7 @@ exports.employeeService = {
             }
             const baseQuery = employeeRepository_1.employeeRepository.buildEmployeeOptions({
                 whereCondition,
+                companyWhere,
                 isExport: true,
             });
             await (0, excelExporter_1.exportExcelStreamResponse)(res, {

@@ -26,6 +26,18 @@ exports.employeeColumns = [
     { header: "SDT (Khẩn Cấp)", key: "emergencyPhone" },
     { header: "Tình Trạng", key: "status" },
 ];
+const formatEmployeeStatus = (status) => {
+    switch (status) {
+        case "working":
+            return "Đang làm việc";
+        case "on_leave":
+            return "Tạm nghỉ";
+        case "resigned":
+            return "Nghỉ việc";
+        default:
+            return status ?? "";
+    }
+};
 const mappingEmployeeRow = (item, index) => {
     const companyInfo = item.companyInfo;
     return {
@@ -52,7 +64,7 @@ const mappingEmployeeRow = (item, index) => {
         major: item.major,
         phoneNumber: item.phoneNumber,
         emergencyPhone: companyInfo.emergencyPhone,
-        status: companyInfo.status,
+        status: formatEmployeeStatus(companyInfo.status),
     };
 };
 exports.mappingEmployeeRow = mappingEmployeeRow;

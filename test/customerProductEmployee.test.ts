@@ -74,6 +74,7 @@ jest.mock("../models/employee/employeeBasicInfo", () => ({
   EmployeeBasicInfo: { findAndCountAll: jest.fn(), findAll: jest.fn() },
 }));
 jest.mock("../models/employee/employeeCompanyInfo", () => ({
+  EMPLOYEE_STATUS_VALUES: ["working", "on_leave", "resigned"],
   EmployeeCompanyInfo: { findOne: jest.fn() },
 }));
 
@@ -352,9 +353,40 @@ describe("productService & employeeService", () => {
     expect(createDataTable).toHaveBeenCalledWith(
       expect.objectContaining({
         model: EmployeeCompanyInfo,
-        data: expect.objectContaining({ employeeCode: "NV-010" }),
+        data: expect.objectContaining({ employeeCode: "NV-010", status: "working" }),
       }),
     );
+
+    await expect(
+      employeeService.getEmployeesByField({
+        field: "status",
+        keyword: "invalid_status",
+        page: 1,
+        pageSize: 10,
+      }),
+    ).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_EMPLOYEE_STATUS" });
+
+    jest.mocked(EmployeeBasicInfo.findAndCountAll).mockResolvedValueOnce({
+      rows: [{ employeeId: 5 }],
+      count: 1,
+    } as any);
+    const statusRes = await employeeService.getEmployeesByField({
+      field: "status",
+      keyword: "on_leave",
+      page: 1,
+      pageSize: 10,
+    });
+    expect(employeeRepository.buildEmployeeOptions).toHaveBeenCalledWith(
+      expect.objectContaining({ companyWhere: { status: "on_leave" } }),
+    );
+    expect(statusRes.data).toHaveLength(1);
+
+    await expect(
+      employeeService.createEmployee({
+        fullName: "An",
+        companyInfo: { employeeCode: "nv", status: "unknown" },
+      }),
+    ).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_EMPLOYEE_STATUS" });
 
     jest.mocked(employeeRepository.findEmployeeByPk).mockResolvedValueOnce(null);
     await expect(employeeService.deleteEmployee(99)).rejects.toMatchObject({

@@ -15,13 +15,20 @@ import { runInTransaction } from "../utils/helper/transactionHelper";
 import { employeeRepository } from "../repository/employeeRepository";
 import { EmployeeBasicInfo } from "../models/employee/employeeBasicInfo";
 import { safeMeiliSearch } from "../utils/helper/meiliSearchHelper";
-import { EmployeeCompanyInfo } from "../models/employee/employeeCompanyInfo";
+import {
+  EMPLOYEE_STATUS_VALUES,
+  EmployeeCompanyInfo,
+  EmployeeStatus,
+} from "../models/employee/employeeCompanyInfo";
 import { meiliTransformer } from "../assets/configs/meilisearch/meiliTransformer";
 import { createDataTable, updateChildTable } from "../utils/helper/modelHelper/order/orderHelpers";
 import { employeeColumns, mappingEmployeeRow } from "../utils/mapping/employeeRowAndColumn";
 
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { employee } = CacheKey;
+
+const isValidEmployeeStatus = (status: unknown): status is EmployeeStatus =>
+  typeof status === "string" && EMPLOYEE_STATUS_VALUES.includes(status as EmployeeStatus);
 
 export const employeeService = {
   getAllEmployees: async ({
@@ -92,6 +99,33 @@ export const employeeService = {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
 
+      if (field === "status") {
+        const normalizedStatus = String(keyword ?? "").toLowerCase().trim();
+        if (!isValidEmployeeStatus(normalizedStatus)) {
+          throw AppError.BadRequest(
+            `Invalid employee status '${keyword}'`,
+            "INVALID_EMPLOYEE_STATUS",
+          );
+        }
+
+        const currentPage = Number(page) || 1;
+        const currentPageSize = Number(pageSize) || 25;
+        const queryOptions = employeeRepository.buildEmployeeOptions({
+          page: currentPage,
+          pageSize: currentPageSize,
+          companyWhere: { status: normalizedStatus },
+        });
+        const { rows, count } = await EmployeeBasicInfo.findAndCountAll(queryOptions);
+
+        return {
+          message: "Get employees by status successfully",
+          data: rows,
+          totalEmployees: count,
+          totalPages: Math.max(1, Math.ceil(count / currentPageSize)),
+          currentPage,
+        };
+      }
+
       const searchResult = await safeMeiliSearch("employees", keyword, {
         attributesToSearchOn: [field],
         attributesToRetrieve: ["employeeId"],
@@ -150,6 +184,12 @@ export const employeeService = {
 
   createEmployee: async (data: any) => {
     const { companyInfo, ...basicInfo } = data;
+    const normalizedStatus = companyInfo?.status
+      ? String(companyInfo.status).toLowerCase().trim()
+      : "working";
+    if (!isValidEmployeeStatus(normalizedStatus)) {
+      throw AppError.BadRequest("Invalid employee status", "INVALID_EMPLOYEE_STATUS");
+    }
 
     try {
       return await runInTransaction(async (transaction) => {
@@ -181,7 +221,12 @@ export const employeeService = {
 
         await createDataTable({
           model: EmployeeCompanyInfo,
-          data: { ...companyInfo, employeeId: employeeId, employeeCode: nextCode },
+          data: {
+            ...companyInfo,
+            status: normalizedStatus,
+            employeeId: employeeId,
+            employeeCode: nextCode,
+          },
           transaction,
         });
 
@@ -199,6 +244,14 @@ export const employeeService = {
 
   updateEmployee: async (employeeId: number, data: any) => {
     const { companyInfo, ...basicInfo } = data;
+    const normalizedCompanyInfo = { ...companyInfo };
+    if (normalizedCompanyInfo.status !== undefined) {
+      const normalizedStatus = String(normalizedCompanyInfo.status).toLowerCase().trim();
+      if (!isValidEmployeeStatus(normalizedStatus)) {
+        throw AppError.BadRequest("Invalid employee status", "INVALID_EMPLOYEE_STATUS");
+      }
+      normalizedCompanyInfo.status = normalizedStatus;
+    }
 
     try {
       return await runInTransaction(async (transaction) => {
@@ -216,7 +269,7 @@ export const employeeService = {
         await updateChildTable({
           model: EmployeeCompanyInfo,
           where: { employeeId: result.employeeId },
-          data: { employeeId: result.employeeId, ...companyInfo },
+          data: { employeeId: result.employeeId, ...normalizedCompanyInfo },
           transaction,
         });
 
@@ -281,10 +334,15 @@ export const employeeService = {
   exportExcelEmployee: async (res: Response, { status, joinDate, all = false }: any) => {
     try {
       let whereCondition: any = {};
-      if (all === "true") {
+      let companyWhere: any = undefined;
+      if (all === "true" || all === true) {
         // no filtering; fetch all employees
       } else if (status) {
-        whereCondition["$companyInfo.status$"] = status.toLowerCase().trim();
+        const normalizedStatus = String(status).toLowerCase().trim();
+        if (!isValidEmployeeStatus(normalizedStatus)) {
+          throw AppError.BadRequest("Invalid employee status", "INVALID_EMPLOYEE_STATUS");
+        }
+        companyWhere = { status: normalizedStatus };
       } else if (joinDate) {
         const start = new Date(joinDate);
         start.setHours(0, 0, 0, 0);
@@ -297,6 +355,7 @@ export const employeeService = {
 
       const baseQuery: any = employeeRepository.buildEmployeeOptions({
         whereCondition,
+        companyWhere,
         isExport: true,
       });
 
