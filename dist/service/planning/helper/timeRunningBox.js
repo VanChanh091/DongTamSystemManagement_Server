@@ -1,7 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.calTimeRunningPlanningBox = void 0;
-const wasteNormBox_1 = require("../../../models/admin/waste/wasteNormBox");
+const systemConfigService_1 = require("../../admin/systemConfigService");
+const systemConfigRegistry_1 = require("../../../utils/config/systemConfigRegistry");
 const planningBox_1 = require("../../../models/planning/planningBox");
 const planningBoxMachineTime_1 = require("../../../models/planning/planningBoxMachineTime");
 const timeOverflowPlanning_1 = require("../../../models/planning/timeOverflowPlanning");
@@ -270,14 +271,12 @@ const handleOverflow = async ({ planningBoxId, predictedEndTime, endOfWorkTime, 
 const calculateWasteBoxValue = async ({ machine, runningPlan, Order, isMayIn, transaction, }) => {
     if (runningPlan <= 0)
         return null;
-    const wasteNorm = await crud_helper_repository_1.CrudHelper.findOne({
-        model: wasteNormBox_1.WasteNormBox,
-        where: { machineName: machine },
-        options: { transaction },
-    });
+    const wasteNorms = await systemConfigService_1.systemConfigService.getValue(systemConfigRegistry_1.SYSTEM_CONFIG_KEYS.BOX_WASTE_NORMS, transaction);
+    const targetMachine = (0, systemConfigRegistry_1.normalizeMatchKey)(machine);
+    const wasteNorm = wasteNorms.find((w) => (0, systemConfigRegistry_1.normalizeMatchKey)(w.machineName) === targetMachine);
     if (!wasteNorm)
         return null;
-    const { colorNumberOnProduct = 0, paperNumberOnProduct = 0, totalLossOnTotalQty = 0, } = wasteNorm.get();
+    const { colorNumberOnProduct = 0, paperNumberOnProduct = 0, totalLossOnTotalQty = 0, } = wasteNorm;
     const box = Order?.box.dataValues;
     const c = colorNumberOnProduct ?? 0;
     const p = paperNumberOnProduct ?? 0;

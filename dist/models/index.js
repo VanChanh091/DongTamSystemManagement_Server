@@ -1,9 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 const database_connect_1 = require("../assets/configs/connect/database.connect");
-const criteriaBoxCheck_1 = require("./admin/criteriaCheck/criteriaBoxCheck");
-const criteriaPaperCheck_1 = require("./admin/criteriaCheck/criteriaPaperCheck");
-const fluteRatio_1 = require("./admin/fluteRatio");
+const systemConfig_1 = require("./admin/systemConfig");
+const masterDictionary_1 = require("./admin/masterDictionary");
 const machineBox_1 = require("./admin/machine/machineBox");
 const machinePaper_1 = require("./admin/machine/machinePaper");
 const paperBasisWeights_1 = require("./admin/paperClassifications/paperBasisWeights");
@@ -12,9 +11,6 @@ const paperTypes_1 = require("./admin/paperClassifications/paperTypes");
 const supplierPaperCodes_1 = require("./admin/paperClassifications/supplierPaperCodes");
 const suppliers_1 = require("./admin/paperClassifications/suppliers");
 const vehicle_1 = require("./admin/vehicle");
-const wasteNormBox_1 = require("./admin/waste/wasteNormBox");
-const wasteNormPaper_1 = require("./admin/waste/wasteNormPaper");
-const waveCrestCoefficient_1 = require("./admin/waste/waveCrestCoefficient");
 const associations_1 = require("./associations");
 const customer_1 = require("./customer/customer");
 const customerPayment_1 = require("./customer/customerPayment");
@@ -28,6 +24,7 @@ const userNotifications_1 = require("./notification/userNotifications");
 const box_1 = require("./order/box");
 const order_1 = require("./order/order");
 const orderApproved_1 = require("./order/orderApproved");
+const orderDeliveryConfirmation_1 = require("./order/orderDeliveryConfirmation");
 const orderImage_1 = require("./order/orderImage");
 const planningBox_1 = require("./planning/planningBox");
 const planningBoxMachineTime_1 = require("./planning/planningBoxMachineTime");
@@ -36,7 +33,6 @@ const paper_requirement_layers_1 = require("./planning/requirement/paper_require
 const paperRequirements_1 = require("./planning/requirement/paperRequirements");
 const timeOverflowPlanning_1 = require("./planning/timeOverflowPlanning");
 const product_1 = require("./product/product");
-const qcCriteria_1 = require("./qualityControl/qcCriteria");
 const qcInspectionBox_1 = require("./qualityControl/inspection/qcInspectionBox");
 const qcInspectionPaper_1 = require("./qualityControl/inspection/qcInspectionPaper");
 const qcSampleResult_1 = require("./qualityControl/qcSampleResult");
@@ -67,14 +63,9 @@ const outboxEvent_1 = require("./system/outboxEvent");
 //admin
 const MachinePaper = (0, machinePaper_1.initMachinePaperModel)(database_connect_1.sequelize);
 const MachineBox = (0, machineBox_1.initMachineBoxModel)(database_connect_1.sequelize);
-const WasteNormPaper = (0, wasteNormPaper_1.initWasteNormPaperModel)(database_connect_1.sequelize);
-const WasteNormBox = (0, wasteNormBox_1.initWasteNormBoxModel)(database_connect_1.sequelize);
-const WaveCrestCoefficient = (0, waveCrestCoefficient_1.initWaveCrestCoefficientModel)(database_connect_1.sequelize);
 const Vehicle = (0, vehicle_1.initVehicleModel)(database_connect_1.sequelize);
-const FluteRatio = (0, fluteRatio_1.initFluteRatioCoefficientModel)(database_connect_1.sequelize);
-//admin criteria check
-const CriteriaPaperCheck = (0, criteriaPaperCheck_1.initCriteriaPaperCheckModel)(database_connect_1.sequelize);
-const CriteriaBoxCheck = (0, criteriaBoxCheck_1.initCriteriaBoxCheckModel)(database_connect_1.sequelize);
+const SystemConfig = (0, systemConfig_1.initSystemConfigModel)(database_connect_1.sequelize);
+const MasterDictionary = (0, masterDictionary_1.initMasterDictionaryModel)(database_connect_1.sequelize);
 //admin paper classifications
 const Suppliers = (0, suppliers_1.initSuppliersModel)(database_connect_1.sequelize);
 const PaperTypes = (0, paperTypes_1.initPaperTypesModel)(database_connect_1.sequelize);
@@ -92,6 +83,7 @@ const CustomerSurplus = (0, customerSurplus_1.initCustomerSurplusModel)(database
 const Order = (0, order_1.initOrderModel)(database_connect_1.sequelize);
 const OrderImage = (0, orderImage_1.initOrderImageModel)(database_connect_1.sequelize);
 const OrderApproved = (0, orderApproved_1.initOrderApprovedModel)(database_connect_1.sequelize);
+const OrderDeliveryConfirmation = (0, orderDeliveryConfirmation_1.initOrderDeliveryConfirmationModel)(database_connect_1.sequelize);
 const Box = (0, box_1.initBoxModel)(database_connect_1.sequelize);
 //planning
 const PlanningPaper = (0, planningPaper_1.initPlanningPaperModel)(database_connect_1.sequelize);
@@ -112,7 +104,6 @@ const EmployeeBasicInfo = (0, employeeBasicInfo_1.initEmployeeBasicInfoModel)(da
 const EmployeeCompanyInfo = (0, employeeCompanyInfo_1.initEmployeeCompanyInfoModel)(database_connect_1.sequelize);
 //QC
 const QcSession = (0, qcSession_1.initQcSessionModel)(database_connect_1.sequelize);
-const QcCriteria = (0, qcCriteria_1.initQcCriteriaModel)(database_connect_1.sequelize);
 const QcSampleResult = (0, qcSampleResult_1.initQcSamepleResultModel)(database_connect_1.sequelize);
 const QcShift = (0, qcShift_1.initQcShiftModel)(database_connect_1.sequelize);
 const InspectionRequest = (0, inspection_request_1.initInspectionRequestModel)(database_connect_1.sequelize);
@@ -150,14 +141,9 @@ const models = {
     //admin
     MachinePaper,
     MachineBox,
-    WasteNormPaper,
-    WasteNormBox,
-    WaveCrestCoefficient,
     Vehicle,
-    FluteRatio,
-    //admin criteria check
-    CriteriaPaperCheck,
-    CriteriaBoxCheck,
+    SystemConfig,
+    MasterDictionary,
     // admin paper classifications
     Suppliers,
     PaperTypes,
@@ -172,6 +158,7 @@ const models = {
     //order
     Order,
     OrderApproved,
+    OrderDeliveryConfirmation,
     Box,
     OrderImage,
     //planning
@@ -192,7 +179,6 @@ const models = {
     EmployeeBasicInfo,
     EmployeeCompanyInfo,
     //QC
-    QcCriteria,
     QcSession,
     QcSampleResult,
     QcShift,

@@ -7,7 +7,8 @@ const cacheKey_1 = require("../../../utils/helper/cache/cacheKey");
 const dayjs_config_1 = require("../../../assets/configs/dayjs/dayjs.config");
 const redis_connect_1 = require("../../../assets/configs/connect/redis.connect");
 const synthetic_reportRepository_1 = require("../../../repository/synthetic/synthetic.reportRepository");
-const criteriaPaperCheck_1 = require("../../../models/admin/criteriaCheck/criteriaPaperCheck");
+const masterDictionaryService_1 = require("../../admin/masterDictionaryService");
+const masterDictionaryRegistry_1 = require("../../../utils/config/masterDictionaryRegistry");
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { reports } = cacheKey_1.CacheKey.synthetic;
 const VN_TZ = "Asia/Ho_Chi_Minh";
@@ -236,13 +237,12 @@ exports.statisticErrProductionService = {
             }
             // 4. Chạy song song tất cả các truy vấn DB cần thiết
             const [allCriteria, emp, inspections, reportsData] = await Promise.all([
-                criteriaPaperCheck_1.CriteriaPaperCheck.findAll({
-                    attributes: [
-                        ["criteriaPaperCode", "code"],
-                        ["criteriaPaperName", "name"],
-                    ],
-                    raw: true,
-                }),
+                masterDictionaryService_1.masterDictionaryService
+                    .getItems({
+                    category: masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.CRITERIA_PAPER_CHECK,
+                    includeInactive: true,
+                })
+                    .then((items) => items.map((item) => ({ code: item.itemCode, name: item.itemName }))),
                 effectiveEmployeeId && effectiveEmployeeId !== "all"
                     ? synthetic_reportRepository_1.syntheticReportRepository.getEmployeeErrorProduction(Number(effectiveEmployeeId))
                     : Promise.resolve(null),

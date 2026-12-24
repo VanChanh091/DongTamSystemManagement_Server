@@ -1,24 +1,18 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.deleteWasteBox = exports.updateWasteBox = exports.createWasteBox = exports.getWasteBoxes = exports.deleteWastePaper = exports.updateWastePaper = exports.createWastePaper = exports.getWastePapers = void 0;
-const wasteNormPaper_1 = require("../../models/admin/waste/wasteNormPaper");
-const wasteNormBox_1 = require("../../models/admin/waste/wasteNormBox");
-const adminService_1 = require("../../service/admin/adminService");
+const systemConfigService_1 = require("../../service/admin/systemConfigService");
+const systemConfigRegistry_1 = require("../../utils/config/systemConfigRegistry");
 //===============================WASTE PAPER=====================================
 const getWastePapers = async (req, res, next) => {
     const { wasteNormId } = req.query;
     try {
-        let response;
         if (wasteNormId) {
-            response = await adminService_1.adminService.getItemById({
-                model: wasteNormPaper_1.WasteNormPaper,
-                itemId: Number(wasteNormId),
-            });
+            const data = await systemConfigService_1.systemConfigService.getTableItemById(systemConfigRegistry_1.SYSTEM_CONFIG_KEYS.PAPER_WASTE_NORMS, "wasteNormId", Number(wasteNormId));
+            return res.status(200).json({ message: "Get item successfully", data });
         }
-        else {
-            response = await adminService_1.adminService.getAllItems({ model: wasteNormPaper_1.WasteNormPaper });
-        }
-        return res.status(200).json(response);
+        const data = await systemConfigService_1.systemConfigService.getTableItems(systemConfigRegistry_1.SYSTEM_CONFIG_KEYS.PAPER_WASTE_NORMS, "wasteNormId");
+        return res.status(200).json({ message: "Get all items successfully", data });
     }
     catch (error) {
         next(error);
@@ -28,11 +22,8 @@ exports.getWastePapers = getWastePapers;
 //add waste norm paper
 const createWastePaper = async (req, res, next) => {
     try {
-        const response = await adminService_1.adminService.createNewItem({
-            model: wasteNormPaper_1.WasteNormPaper,
-            data: req.body,
-        });
-        return res.status(200).json(response);
+        const created = await systemConfigService_1.systemConfigService.createTableItem(systemConfigRegistry_1.SYSTEM_CONFIG_KEYS.PAPER_WASTE_NORMS, "wasteNormId", req.body, req.user?.userId);
+        return res.status(200).json({ message: "Create item successfully", data: created });
     }
     catch (error) {
         next(error);
@@ -43,12 +34,8 @@ exports.createWastePaper = createWastePaper;
 const updateWastePaper = async (req, res, next) => {
     const { wasteNormId } = req.query;
     try {
-        const response = await adminService_1.adminService.updateItem({
-            model: wasteNormPaper_1.WasteNormPaper,
-            itemId: Number(wasteNormId),
-            dataUpdated: req.body,
-        });
-        return res.status(200).json(response);
+        const updated = await systemConfigService_1.systemConfigService.updateTableItem(systemConfigRegistry_1.SYSTEM_CONFIG_KEYS.PAPER_WASTE_NORMS, "wasteNormId", Number(wasteNormId), req.body, req.user?.userId);
+        return res.status(200).json({ message: "Update item successfully", data: updated });
     }
     catch (error) {
         next(error);
@@ -59,11 +46,8 @@ exports.updateWastePaper = updateWastePaper;
 const deleteWastePaper = async (req, res, next) => {
     const { wasteNormId } = req.query;
     try {
-        const response = await adminService_1.adminService.deleteItem({
-            model: wasteNormPaper_1.WasteNormPaper,
-            itemId: Number(wasteNormId),
-        });
-        return res.status(200).json(response);
+        await systemConfigService_1.systemConfigService.deleteTableItem(systemConfigRegistry_1.SYSTEM_CONFIG_KEYS.PAPER_WASTE_NORMS, "wasteNormId", Number(wasteNormId), req.user?.userId);
+        return res.status(200).json({ message: "Delete item successfully" });
     }
     catch (error) {
         next(error);
@@ -74,17 +58,12 @@ exports.deleteWastePaper = deleteWastePaper;
 const getWasteBoxes = async (req, res, next) => {
     const { wasteNormId } = req.query;
     try {
-        let response;
         if (wasteNormId) {
-            response = await adminService_1.adminService.getItemById({
-                model: wasteNormBox_1.WasteNormBox,
-                itemId: Number(wasteNormId),
-            });
+            const data = await systemConfigService_1.systemConfigService.getTableItemById(systemConfigRegistry_1.SYSTEM_CONFIG_KEYS.BOX_WASTE_NORMS, "wasteBoxId", Number(wasteNormId));
+            return res.status(200).json({ message: "Get item successfully", data });
         }
-        else {
-            response = await adminService_1.adminService.getAllItems({ model: wasteNormBox_1.WasteNormBox });
-        }
-        return res.status(200).json(response);
+        const data = await systemConfigService_1.systemConfigService.getTableItems(systemConfigRegistry_1.SYSTEM_CONFIG_KEYS.BOX_WASTE_NORMS, "wasteBoxId");
+        return res.status(200).json({ message: "Get all items successfully", data });
     }
     catch (error) {
         next(error);
@@ -94,11 +73,8 @@ exports.getWasteBoxes = getWasteBoxes;
 //add waste box
 const createWasteBox = async (req, res, next) => {
     try {
-        const response = await adminService_1.adminService.createNewItem({
-            model: wasteNormBox_1.WasteNormBox,
-            data: req.body,
-        });
-        return res.status(200).json(response);
+        const created = await systemConfigService_1.systemConfigService.createTableItem(systemConfigRegistry_1.SYSTEM_CONFIG_KEYS.BOX_WASTE_NORMS, "wasteBoxId", req.body, req.user?.userId);
+        return res.status(200).json({ message: "Create item successfully", data: created });
     }
     catch (error) {
         next(error);
@@ -109,12 +85,8 @@ exports.createWasteBox = createWasteBox;
 const updateWasteBox = async (req, res, next) => {
     const { wasteNormId } = req.query;
     try {
-        const response = await adminService_1.adminService.updateItem({
-            model: wasteNormBox_1.WasteNormBox,
-            itemId: Number(wasteNormId),
-            dataUpdated: req.body,
-        });
-        return res.status(200).json(response);
+        const updated = await systemConfigService_1.systemConfigService.updateTableItem(systemConfigRegistry_1.SYSTEM_CONFIG_KEYS.BOX_WASTE_NORMS, "wasteBoxId", Number(wasteNormId), req.body, req.user?.userId);
+        return res.status(200).json({ message: "Update item successfully", data: updated });
     }
     catch (error) {
         next(error);
@@ -125,11 +97,8 @@ exports.updateWasteBox = updateWasteBox;
 const deleteWasteBox = async (req, res, next) => {
     const { wasteNormId } = req.query;
     try {
-        const response = await adminService_1.adminService.deleteItem({
-            model: wasteNormBox_1.WasteNormBox,
-            itemId: Number(wasteNormId),
-        });
-        return res.status(200).json(response);
+        await systemConfigService_1.systemConfigService.deleteTableItem(systemConfigRegistry_1.SYSTEM_CONFIG_KEYS.BOX_WASTE_NORMS, "wasteBoxId", Number(wasteNormId), req.user?.userId);
+        return res.status(200).json({ message: "Delete item successfully" });
     }
     catch (error) {
         next(error);

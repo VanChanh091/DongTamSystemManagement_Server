@@ -44,14 +44,11 @@ const paperClassifications_1 = require("../models/admin/paperClassifications/pap
 const paperBasisWeights_1 = require("../models/admin/paperClassifications/paperBasisWeights");
 const actionPlanTarget_1 = require("../models/admin/actionPlan/actionPlanTarget");
 const actionPlanDebtSnapshot_1 = require("../models/admin/actionPlan/actionPlanDebtSnapshot");
-const criteriaBoxCheck_1 = require("../models/admin/criteriaCheck/criteriaBoxCheck");
-const criteriaPaperCheck_1 = require("../models/admin/criteriaCheck/criteriaPaperCheck");
-const qcCriteria_1 = require("../models/qualityControl/qcCriteria");
+const masterDictionary_1 = require("../models/admin/masterDictionary");
 const adminRepository_1 = require("../repository/admin/adminRepository");
 const actionPlanRepository_1 = require("../repository/admin/actionPlanRepository");
 const notificationRepository_1 = require("../repository/notificationRepository");
 const debtRepository_1 = require("../repository/debt/debtRepository");
-const qcRepository_1 = require("../repository/production/qcRepository");
 const crud_helper_repository_1 = require("../repository/helper/crud.helper.repository");
 const adminService_1 = require("../service/admin/adminService");
 const adminPaperCodeService_1 = require("../service/admin/adminPaperCodeService");
@@ -67,6 +64,7 @@ globals_1.jest.mock("../assets/configs/connect/redis.connect", () => {
     return {
         __esModule: true,
         default: client,
+        isRedisCacheReady: globals_1.jest.fn(() => false),
         execRedisOtp: globals_1.jest.fn(async (fn) => fn()),
         safeRedis: { get: globals_1.jest.fn(), set: globals_1.jest.fn(), del: globals_1.jest.fn() },
     };
@@ -108,12 +106,14 @@ globals_1.jest.mock("../models/admin/paperClassifications/paperTypes", () => ({
 globals_1.jest.mock("../models/admin/paperClassifications/paperBasisWeights", () => ({
     PaperBasisWeights: { findAll: globals_1.jest.fn() },
 }));
-globals_1.jest.mock("../models/qualityControl/qcCriteria", () => ({ QcCriteria: { create: globals_1.jest.fn() } }));
-globals_1.jest.mock("../models/admin/criteriaCheck/criteriaBoxCheck", () => ({
-    CriteriaBoxCheck: { findAll: globals_1.jest.fn(), create: globals_1.jest.fn() },
-}));
-globals_1.jest.mock("../models/admin/criteriaCheck/criteriaPaperCheck", () => ({
-    CriteriaPaperCheck: { findAll: globals_1.jest.fn(), create: globals_1.jest.fn() },
+globals_1.jest.mock("../models/admin/masterDictionary", () => ({
+    MasterDictionary: {
+        findAll: globals_1.jest.fn(() => Promise.resolve([])),
+        findOne: globals_1.jest.fn(() => Promise.resolve(null)),
+        findByPk: globals_1.jest.fn(() => Promise.resolve(null)),
+        create: globals_1.jest.fn((data) => Promise.resolve({ dictionaryId: 1, ...data })),
+        destroy: globals_1.jest.fn(() => Promise.resolve(1)),
+    },
 }));
 globals_1.jest.mock("../models/admin/actionPlan/actionPlanTarget", () => ({
     ActionPlanTarget: { bulkCreate: globals_1.jest.fn() },
@@ -391,17 +391,20 @@ globals_1.jest.mock("../repository/helper/crud.helper.repository", () => ({
         globals_1.jest.clearAllMocks();
     });
     (0, globals_1.it)("adminCriteriaService & adminCriteriaCheckService chọn đúng model và ném 404 CRITERIA_NOT_FOUND", async () => {
-        globals_1.jest.mocked(qcRepository_1.qcRepository.findByPk).mockResolvedValueOnce(null);
         await (0, globals_1.expect)(adminCriteriaService_1.adminCriteriaService.updateCriteria(1, {})).rejects.toMatchObject({
             statusCode: 404,
             errorCode: "CRITERIA_NOT_FOUND",
         });
-        await adminCriteriaService_1.adminCriteriaService.createNewCriteria({ criteriaCode: "K1" });
-        (0, globals_1.expect)(qcCriteria_1.QcCriteria.create).toHaveBeenCalled();
+        const created = await adminCriteriaService_1.adminCriteriaService.createNewCriteria({
+            processType: "paper",
+            criteriaCode: "K1",
+            criteriaName: "Kiểm tra 1",
+            isRequired: true,
+        });
+        (0, globals_1.expect)(created.data.criteriaCode).toBe("K1");
         await adminCriteriaCheckService_1.adminCriteriaCheckService.getAllCriteriaCheck("true", "Máy 1800");
-        (0, globals_1.expect)(criteriaPaperCheck_1.CriteriaPaperCheck.findAll).toHaveBeenCalled();
         await adminCriteriaCheckService_1.adminCriteriaCheckService.getAllCriteriaCheck("false");
-        (0, globals_1.expect)(criteriaBoxCheck_1.CriteriaBoxCheck.findAll).toHaveBeenCalled();
+        (0, globals_1.expect)(masterDictionary_1.MasterDictionary.findAll).toHaveBeenCalledTimes(2);
     });
     (0, globals_1.it)("actionPlanService: getYearlyActionPlan (cache/DB), saveYearlyTargets & captureDebtSnapshot (cron ngày 1/15)", async () => {
         globals_1.jest

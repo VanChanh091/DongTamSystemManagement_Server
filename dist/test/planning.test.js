@@ -12,6 +12,7 @@ const inspection_request_1 = require("../models/qualityControl/inspection/inspec
 const planningPaperRepository_1 = require("../repository/planning/planningPaperRepository");
 const planningBoxRepository_1 = require("../repository/planning/planningBoxRepository");
 const planningStatusRepository_1 = require("../repository/planning/planningStatusRepository");
+const systemConfigService_1 = require("../service/admin/systemConfigService");
 const crud_helper_repository_1 = require("../repository/helper/crud.helper.repository");
 const planningPaperService_1 = require("../service/planning/planningPaperService");
 const planningBoxService_1 = require("../service/planning/planningBoxService");
@@ -67,9 +68,11 @@ globals_1.jest.mock("../models/admin/machine/machinePaper", () => ({
     MachinePaper: { findOne: globals_1.jest.fn(), findAll: globals_1.jest.fn() },
 }));
 globals_1.jest.mock("../models/admin/machine/machineBox", () => ({ MachineBox: { findOne: globals_1.jest.fn() } }));
-globals_1.jest.mock("../models/admin/waste/wasteNormPaper", () => ({ WasteNormPaper: {} }));
-globals_1.jest.mock("../models/admin/waste/wasteNormBox", () => ({ WasteNormBox: { findOne: globals_1.jest.fn() } }));
-globals_1.jest.mock("../models/admin/waste/waveCrestCoefficient", () => ({ WaveCrestCoefficient: {} }));
+globals_1.jest.mock("../service/admin/systemConfigService", () => ({
+    systemConfigService: {
+        getValue: globals_1.jest.fn(),
+    },
+}));
 globals_1.jest.mock("../models/qualityControl/inspection/inspection_request", () => ({
     InspectionRequest: { findAll: globals_1.jest.fn(), update: globals_1.jest.fn() },
 }));
@@ -365,13 +368,26 @@ globals_1.jest.mock("../repository/helper/crud.helper.repository", () => ({
         });
         globals_1.jest.mocked(machinePaper_1.MachinePaper.findOne).mockResolvedValueOnce({ machineId: 1 });
         globals_1.jest
-            .mocked(crud_helper_repository_1.CrudHelper.findOne)
-            .mockResolvedValueOnce({
-            lossInProcess: 2,
-            lossInSheetingAndCutting: 1,
-            lossPerOrder: 5,
-        })
-            .mockResolvedValueOnce({ E: 1.4, B: 1.3, C: 1.45, A: 1.5, E2: 1.4 });
+            .mocked(systemConfigService_1.systemConfigService.getValue)
+            .mockResolvedValueOnce([
+            {
+                machineName: "Máy 1800",
+                waveCrest: 1,
+                waveCrestSoft: 1,
+                lossInProcess: 2,
+                lossInSheetingAndSlitting: 1,
+            },
+        ])
+            .mockResolvedValueOnce([
+            {
+                machineName: "Máy 1800",
+                fluteE_1: 1.4,
+                fluteE_2: 1.4,
+                fluteB: 1.3,
+                fluteC: 1.45,
+                fluteA: 1.5,
+            },
+        ]);
         globals_1.jest
             .mocked(crud_helper_repository_1.CrudHelper.createData)
             .mockResolvedValueOnce({
@@ -405,20 +421,26 @@ globals_1.jest.mock("../repository/helper/crud.helper.repository", () => ({
         });
         globals_1.jest.mocked(machinePaper_1.MachinePaper.findOne).mockResolvedValueOnce({ machineId: 2 });
         globals_1.jest
-            .mocked(crud_helper_repository_1.CrudHelper.findOne)
-            .mockResolvedValueOnce({
-            lossInProcess: 2,
-            lossInSheetingAndSlitting: 1,
-            waveCrest: 1,
-            waveCrestSoft: 1,
-        })
-            .mockResolvedValueOnce({
-            fluteE_1: 1.3,
-            fluteE_2: 1.3,
-            fluteB: 1.35,
-            fluteC: 1.45,
-            fluteA: 1.5,
-        });
+            .mocked(systemConfigService_1.systemConfigService.getValue)
+            .mockResolvedValueOnce([
+            {
+                machineName: "Máy 2 Lớp",
+                lossInProcess: 2,
+                lossInSheetingAndSlitting: 1,
+                waveCrest: 1,
+                waveCrestSoft: 1,
+            },
+        ])
+            .mockResolvedValueOnce([
+            {
+                machineName: "Máy 2 Lớp",
+                fluteE_1: 1.3,
+                fluteE_2: 1.3,
+                fluteB: 1.35,
+                fluteC: 1.45,
+                fluteA: 1.5,
+            },
+        ]);
         globals_1.jest
             .mocked(crud_helper_repository_1.CrudHelper.createData)
             .mockResolvedValueOnce({

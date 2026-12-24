@@ -1,8 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 const qcShift_1 = require("../models/qualityControl/qcShift");
-const criteriaPaperCheck_1 = require("../models/admin/criteriaCheck/criteriaPaperCheck");
-const criteriaBoxCheck_1 = require("../models/admin/criteriaCheck/criteriaBoxCheck");
+const masterDictionary_1 = require("../models/admin/masterDictionary");
 const planningPaper_1 = require("../models/planning/planningPaper");
 const planningBoxMachineTime_1 = require("../models/planning/planningBoxMachineTime");
 const qcInspectionPaper_1 = require("../models/qualityControl/inspection/qcInspectionPaper");
@@ -49,11 +48,8 @@ globals_1.jest.mock("../models/qualityControl/qcSession", () => ({
 globals_1.jest.mock("../models/qualityControl/qcSampleResult", () => ({
     QcSampleResult: { bulkCreate: globals_1.jest.fn() },
 }));
-globals_1.jest.mock("../models/admin/criteriaCheck/criteriaPaperCheck", () => ({
-    CriteriaPaperCheck: { findAll: globals_1.jest.fn() },
-}));
-globals_1.jest.mock("../models/admin/criteriaCheck/criteriaBoxCheck", () => ({
-    CriteriaBoxCheck: { findAll: globals_1.jest.fn() },
+globals_1.jest.mock("../models/admin/masterDictionary", () => ({
+    MasterDictionary: { findAll: globals_1.jest.fn(() => Promise.resolve([])) },
 }));
 globals_1.jest.mock("../models/planning/planningPaper", () => ({
     PlanningPaper: { findOne: globals_1.jest.fn(), update: globals_1.jest.fn() },
@@ -199,7 +195,9 @@ globals_1.jest.mock("../repository/helper/crud.helper.repository", () => ({
         (0, globals_1.expect)(inboundService_1.inboundService.inboundQtyPaper).toHaveBeenCalled();
     });
     (0, globals_1.it)("qcInspectionService: kiểm tra thiếu criteria (400), emit socket khi fail, và 404 PlanningBoxTime", async () => {
-        globals_1.jest.mocked(criteriaPaperCheck_1.CriteriaPaperCheck.findAll).mockResolvedValue([{ criteriaPaperCode: "P1" }]);
+        globals_1.jest.mocked(masterDictionary_1.MasterDictionary.findAll).mockResolvedValue([
+            { toJSON: () => ({ itemCode: "P1", isActive: true, scope: "" }) },
+        ]);
         await (0, globals_1.expect)(qcInspectionCheckService_1.qcInspectionService.checkingInspectionPaper({
             req: { user: { userId: 1, fullName: "QC" } },
             checking: {},
@@ -228,7 +226,9 @@ globals_1.jest.mock("../repository/helper/crud.helper.repository", () => ({
         globals_1.jest
             .mocked(planningBoxMachineTime_1.PlanningBoxTime.findOne)
             .mockResolvedValueOnce({ boxTimeId: 11, planningBoxId: 1, machine: "Máy In" });
-        globals_1.jest.mocked(criteriaBoxCheck_1.CriteriaBoxCheck.findAll).mockResolvedValueOnce([{ criteriaBoxCode: "B1" }]);
+        globals_1.jest.mocked(masterDictionary_1.MasterDictionary.findAll).mockResolvedValueOnce([
+            { toJSON: () => ({ itemCode: "B1", isActive: true, scope: "Máy In" }) },
+        ]);
         globals_1.jest.mocked(qcInspectionBox_1.QcInspectionBox.create).mockResolvedValueOnce({ qcInspectionBoxId: 3 });
         await qcInspectionCheckService_1.qcInspectionService.checkingInspectionBox({
             req: { user: { userId: 1, fullName: "QC" } },

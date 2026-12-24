@@ -8,7 +8,8 @@ const box_1 = require("../models/order/box");
 const product_1 = require("../models/product/product");
 const user_1 = require("../models/user/user");
 const order_1 = require("../models/order/order");
-const fluteRatio_1 = require("../models/admin/fluteRatio");
+const systemConfigService_1 = require("../service/admin/systemConfigService");
+const systemConfigRegistry_1 = require("../utils/config/systemConfigRegistry");
 const orderImage_1 = require("../models/order/orderImage");
 const planningPaper_1 = require("../models/planning/planningPaper");
 const paperClassifications_1 = require("../models/admin/paperClassifications/paperClassifications");
@@ -41,11 +42,10 @@ exports.orderRepository = {
         return queryOptions;
     },
     findOneFluteRatio: async (flute, transaction) => {
-        return await fluteRatio_1.FluteRatio.findOne({
-            where: { fluteName: flute },
-            attributes: ["ratio"],
-            transaction,
-        });
+        const list = await systemConfigService_1.systemConfigService.getValue(systemConfigRegistry_1.SYSTEM_CONFIG_KEYS.PAPER_FLUTE_RATIOS, transaction);
+        const target = (0, systemConfigRegistry_1.normalizeMatchKey)(flute);
+        const found = list.find((item) => (0, systemConfigRegistry_1.normalizeMatchKey)(item.fluteName) === target);
+        return found ? { ratio: found.ratio } : null;
     },
     getOrdersByIds: async ({ orderIds, transaction, options = {}, }) => {
         return await order_1.Order.findAll({

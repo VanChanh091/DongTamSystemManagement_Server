@@ -2,8 +2,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.qcInspectionService = void 0;
 const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
-const criteriaBoxCheck_1 = require("../../models/admin/criteriaCheck/criteriaBoxCheck");
-const criteriaPaperCheck_1 = require("../../models/admin/criteriaCheck/criteriaPaperCheck");
+const masterDictionaryService_1 = require("../admin/masterDictionaryService");
+const masterDictionaryRegistry_1 = require("../../utils/config/masterDictionaryRegistry");
 const planningPaper_1 = require("../../models/planning/planningPaper");
 const qcInspectionBox_1 = require("../../models/qualityControl/inspection/qcInspectionBox");
 const qcInspectionPaper_1 = require("../../models/qualityControl/inspection/qcInspectionPaper");
@@ -160,12 +160,12 @@ exports.qcInspectionService = {
                         dbData[key] = value;
                 }
                 //lay criteria check
-                const requiredCriteria = await criteriaPaperCheck_1.CriteriaPaperCheck.findAll({
-                    attributes: ["criteriaPaperCode"],
+                const requiredCriteria = await masterDictionaryService_1.masterDictionaryService.getItems({
+                    category: masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.CRITERIA_PAPER_CHECK,
                     transaction,
                 });
                 //so sánh với criteria check
-                const requiredCriteriaCodes = requiredCriteria.map((c) => c.criteriaPaperCode);
+                const requiredCriteriaCodes = requiredCriteria.map((c) => c.itemCode);
                 const missingCriteria = requiredCriteriaCodes.filter((code) => !(code in errProgress));
                 if (missingCriteria.length > 0) {
                     throw appError_1.AppError.BadRequest(`Missing required criteria: ${missingCriteria.join(", ")}`, "MISSING_REQUIRED_CRITERIA");
@@ -244,21 +244,15 @@ exports.qcInspectionService = {
             const isPaperType = isPaper === "paper";
             const summaryMap = {};
             const criteriaList = isPaperType
-                ? (await criteriaPaperCheck_1.CriteriaPaperCheck.findAll({
-                    attributes: [
-                        ["criteriaPaperCode", "code"],
-                        ["criteriaPaperName", "name"],
-                    ],
-                    raw: true,
-                })).map((item) => ({ code: item.code, name: item.name }))
-                : (await criteriaBoxCheck_1.CriteriaBoxCheck.findAll({
-                    where: { machine },
-                    attributes: [
-                        ["criteriaBoxCode", "code"],
-                        ["criteriaBoxName", "name"],
-                    ],
-                    raw: true,
-                })).map((item) => ({ code: item.code, name: item.name }));
+                ? (await masterDictionaryService_1.masterDictionaryService.getItems({
+                    category: masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.CRITERIA_PAPER_CHECK,
+                    includeInactive: true,
+                })).map((item) => ({ code: item.itemCode, name: item.itemName }))
+                : (await masterDictionaryService_1.masterDictionaryService.getItems({
+                    category: masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.CRITERIA_BOX_CHECK,
+                    scope: machine,
+                    includeInactive: true,
+                })).map((item) => ({ code: item.itemCode, name: item.itemName }));
             // Khởi tạo danh sách với count = 0
             for (const item of criteriaList) {
                 summaryMap[item.code] = { name: item.name, count: 0 };
@@ -420,13 +414,13 @@ exports.qcInspectionService = {
                 const boxTimeId = boxTime.boxTimeId;
                 dbData.boxTimeId = boxTimeId;
                 //get criteria check
-                const requiredCriteria = await criteriaBoxCheck_1.CriteriaBoxCheck.findAll({
-                    attributes: ["criteriaBoxCode"],
-                    where: { machine },
+                const requiredCriteria = await masterDictionaryService_1.masterDictionaryService.getItems({
+                    category: masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.CRITERIA_BOX_CHECK,
+                    scope: machine,
                     transaction,
                 });
                 //compare with criteria check
-                const requiredCriteriaCodes = requiredCriteria.map((c) => c.criteriaBoxCode);
+                const requiredCriteriaCodes = requiredCriteria.map((c) => c.itemCode);
                 const missingCriteria = requiredCriteriaCodes.filter((code) => !(code in errProgress));
                 if (missingCriteria.length > 0) {
                     throw appError_1.AppError.BadRequest(`Missing required criteria: ${missingCriteria.join(", ")}`, "MISSING_REQUIRED_CRITERIA");

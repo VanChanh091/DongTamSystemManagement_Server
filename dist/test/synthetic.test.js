@@ -6,7 +6,7 @@ const order_1 = require("../models/order/order");
 const planningPaper_1 = require("../models/planning/planningPaper");
 const inventory_1 = require("../models/warehouse/inventory/inventory");
 const inventoryTransfers_1 = require("../models/warehouse/inventory/inventoryTransfers");
-const criteriaPaperCheck_1 = require("../models/admin/criteriaCheck/criteriaPaperCheck");
+const masterDictionary_1 = require("../models/admin/masterDictionary");
 const syntheticRepository_1 = require("../repository/synthetic/syntheticRepository");
 const synthetic_reportRepository_1 = require("../repository/synthetic/synthetic.reportRepository");
 const productionReportRepository_1 = require("../repository/synthetic/productionReportRepository");
@@ -50,8 +50,8 @@ globals_1.jest.mock("../models/warehouse/inventory/inventory", () => ({
 globals_1.jest.mock("../models/warehouse/inventory/inventoryTransfers", () => ({
     InventoryTransfers: { findAll: globals_1.jest.fn(async () => []) },
 }));
-globals_1.jest.mock("../models/admin/criteriaCheck/criteriaPaperCheck", () => ({
-    CriteriaPaperCheck: { findAll: globals_1.jest.fn() },
+globals_1.jest.mock("../models/admin/masterDictionary", () => ({
+    MasterDictionary: { findAll: globals_1.jest.fn(() => Promise.resolve([])) },
 }));
 globals_1.jest.mock("../repository/synthetic/syntheticRepository", () => ({
     syntheticRepository: {
@@ -323,7 +323,7 @@ globals_1.jest.mock("../repository/planning/planningPaperRepository", () => ({
             currentUser: { userId: 1, role: "admin", fullName: "Admin" },
         });
         (0, globals_1.expect)(notFoundEmp.data).toEqual([]);
-        globals_1.jest.mocked(criteriaPaperCheck_1.CriteriaPaperCheck.findAll).mockResolvedValueOnce([]);
+        globals_1.jest.mocked(masterDictionary_1.MasterDictionary.findAll).mockResolvedValueOnce([]);
     });
 });
 //# sourceMappingURL=synthetic.test.js.map

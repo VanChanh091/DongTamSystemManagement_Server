@@ -13,15 +13,15 @@ const order_1 = require("../../models/order/order");
 const meiliService_1 = require("../system/meiliService");
 const cacheKey_1 = require("../../utils/helper/cache/cacheKey");
 const planningBox_1 = require("../../models/planning/planningBox");
-const wasteNormPaper_1 = require("../../models/admin/waste/wasteNormPaper");
 const machinePaper_1 = require("../../models/admin/machine/machinePaper");
+const systemConfigService_1 = require("../admin/systemConfigService");
+const systemConfigRegistry_1 = require("../../utils/config/systemConfigRegistry");
 const labelFields_1 = require("../../assets/labelFields");
 const redis_connect_1 = require("../../assets/configs/connect/redis.connect");
 const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const inventory_1 = require("../../models/warehouse/inventory/inventory");
 const meiliSearchHelper_1 = require("../../utils/helper/meiliSearchHelper");
-const waveCrestCoefficient_1 = require("../../models/admin/waste/waveCrestCoefficient");
 const timeOverflowPlanning_1 = require("../../models/planning/timeOverflowPlanning");
 const meiliTransformer_1 = require("../../assets/configs/meilisearch/meiliTransformer");
 const planningBoxRepository_1 = require("../../repository/planning/planningBoxRepository");
@@ -115,23 +115,18 @@ exports.planningStatusService = {
                     throw appError_1.AppError.BadRequest("Đơn 1 lớp chỉ được chạy ở Máy Quấn Cuồn", "INVALID_MACHINE_FOR_FLUTE");
                 }
                 // Lấy thông số định mức và hệ số sóng cho máy đã chọn
-                const [machineExists, wasteNorm, waveCoeff] = await Promise.all([
+                const [machineExists, wasteNormList, waveCoeffList] = await Promise.all([
                     machinePaper_1.MachinePaper.findOne({
                         where: { machineName: chooseMachine },
                         attributes: ["machineId"],
                         transaction,
                     }),
-                    crud_helper_repository_1.CrudHelper.findOne({
-                        model: wasteNormPaper_1.WasteNormPaper,
-                        where: { machineName: chooseMachine },
-                        options: { transaction },
-                    }),
-                    crud_helper_repository_1.CrudHelper.findOne({
-                        model: waveCrestCoefficient_1.WaveCrestCoefficient,
-                        where: { machineName: chooseMachine },
-                        options: { transaction },
-                    }),
+                    systemConfigService_1.systemConfigService.getValue(systemConfigRegistry_1.SYSTEM_CONFIG_KEYS.PAPER_WASTE_NORMS, transaction),
+                    systemConfigService_1.systemConfigService.getValue(systemConfigRegistry_1.SYSTEM_CONFIG_KEYS.PAPER_WAVE_CREST_COEFFICIENTS, transaction),
                 ]);
+                const machineKey = (0, systemConfigRegistry_1.normalizeMatchKey)(chooseMachine);
+                const wasteNorm = wasteNormList.find((w) => (0, systemConfigRegistry_1.normalizeMatchKey)(w.machineName) === machineKey);
+                const waveCoeff = waveCoeffList.find((w) => (0, systemConfigRegistry_1.normalizeMatchKey)(w.machineName) === machineKey);
                 if (!machineExists) {
                     throw appError_1.AppError.BadRequest(`Invalid machine: ${chooseMachine}`, "INVALID_MACHINE");
                 }

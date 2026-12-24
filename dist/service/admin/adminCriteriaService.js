@@ -1,10 +1,13 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.adminCriteriaService = void 0;
-const qcCriteria_1 = require("../../models/qualityControl/qcCriteria");
 const qcRepository_1 = require("../../repository/production/qcRepository");
 const appError_1 = require("../../utils/appError");
-const transactionHelper_1 = require("../../utils/helper/transactionHelper");
+const masterDictionaryRegistry_1 = require("../../utils/config/masterDictionaryRegistry");
+const masterDictionaryService_1 = require("./masterDictionaryService");
+const toCategory = (processType) => processType === "paper"
+    ? masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.QC_CRITERIA_PAPER
+    : masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.QC_CRITERIA_BOX;
 exports.adminCriteriaService = {
     getAllQcCriteria: async (type) => {
         try {
@@ -18,10 +21,22 @@ exports.adminCriteriaService = {
     },
     createNewCriteria: async (data) => {
         try {
-            return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
-                const newCriteria = await qcCriteria_1.QcCriteria.create({ ...data }, { transaction: transaction });
-                return { message: "Create Qc Criteria successfully", data: newCriteria };
+            const created = await masterDictionaryService_1.masterDictionaryService.createSingleItem({
+                category: toCategory(data.processType),
+                itemCode: data.criteriaCode,
+                itemName: data.criteriaName,
+                extraData: { isRequired: Boolean(data.isRequired) },
             });
+            return {
+                message: "Create Qc Criteria successfully",
+                data: {
+                    qcCriteriaId: created.dictionaryId,
+                    processType: data.processType,
+                    criteriaCode: created.itemCode,
+                    criteriaName: created.itemName,
+                    isRequired: Boolean(created.extraData?.isRequired),
+                },
+            };
         }
         catch (error) {
             console.error("create Qc Criteria failed:", error);
@@ -32,14 +47,14 @@ exports.adminCriteriaService = {
     },
     updateCriteria: async (qcCriteriaId, data) => {
         try {
-            return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
-                const existingCriteria = await qcRepository_1.qcRepository.findByPk(qcCriteria_1.QcCriteria, qcCriteriaId, transaction);
-                if (!existingCriteria) {
-                    throw appError_1.AppError.NotFound("QcCriteria not found", "CRITERIA_NOT_FOUND");
-                }
-                await existingCriteria.update({ ...data }, { transaction });
-                return { message: "update Qc Criteria successfully" };
+            await masterDictionaryService_1.masterDictionaryService.updateSingleItem({
+                dictionaryId: qcCriteriaId,
+                category: data.processType ? toCategory(data.processType) : undefined,
+                itemCode: data.criteriaCode,
+                itemName: data.criteriaName,
+                extraData: data.isRequired !== undefined ? { isRequired: Boolean(data.isRequired) } : undefined,
             });
+            return { message: "update Qc Criteria successfully" };
         }
         catch (error) {
             console.error("update Qc Criteria failed:", error);
@@ -50,14 +65,8 @@ exports.adminCriteriaService = {
     },
     deleteCriteria: async (qcCriteriaId) => {
         try {
-            return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
-                const existingCriteria = await qcRepository_1.qcRepository.findByPk(qcCriteria_1.QcCriteria, qcCriteriaId, transaction);
-                if (!existingCriteria) {
-                    throw appError_1.AppError.NotFound("QcCriteria not found", "CRITERIA_NOT_FOUND");
-                }
-                await existingCriteria.destroy({ transaction });
-                return { message: "delete Qc Criteria successfully" };
-            });
+            await masterDictionaryService_1.masterDictionaryService.deleteBatchItems([qcCriteriaId]);
+            return { message: "delete Qc Criteria successfully" };
         }
         catch (error) {
             console.error("delete Qc Criteria failed:", error);

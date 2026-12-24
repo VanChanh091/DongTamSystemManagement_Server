@@ -1,7 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.qcRepository = void 0;
-const qcCriteria_1 = require("../../models/qualityControl/qcCriteria");
+const masterDictionaryService_1 = require("../../service/admin/masterDictionaryService");
+const masterDictionaryRegistry_1 = require("../../utils/config/masterDictionaryRegistry");
 const qcSession_1 = require("../../models/qualityControl/qcSession");
 const qcSampleResult_1 = require("../../models/qualityControl/qcSampleResult");
 const planningPaper_1 = require("../../models/planning/planningPaper");
@@ -15,10 +16,17 @@ const qcInspectionBox_1 = require("../../models/qualityControl/inspection/qcInsp
 exports.qcRepository = {
     //===============================CRITERIA=================================
     getAllQcCriteria: async (type) => {
-        return await qcCriteria_1.QcCriteria.findAll({
-            where: { processType: type },
-            attributes: { exclude: ["createdAt", "updatedAt"] },
-        });
+        const category = type === "paper"
+            ? masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.QC_CRITERIA_PAPER
+            : masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.QC_CRITERIA_BOX;
+        const items = await masterDictionaryService_1.masterDictionaryService.getItems({ category });
+        return items.map((item) => ({
+            qcCriteriaId: item.dictionaryId,
+            processType: type,
+            criteriaCode: item.itemCode,
+            criteriaName: item.itemName,
+            isRequired: Boolean(item.extraData?.isRequired),
+        }));
     },
     findByPk: async (model, id, transaction) => {
         return await model.findByPk(id, { transaction });
@@ -59,14 +67,13 @@ exports.qcRepository = {
         });
     },
     getRequiredQcCriteria: async (processType, transaction) => {
-        return await qcCriteria_1.QcCriteria.findAll({
-            where: {
-                processType: processType,
-                isRequired: true,
-            },
-            attributes: ["criteriaCode"],
-            transaction,
-        });
+        const category = processType === "paper"
+            ? masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.QC_CRITERIA_PAPER
+            : masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.QC_CRITERIA_BOX;
+        const items = await masterDictionaryService_1.masterDictionaryService.getItems({ category, transaction });
+        return items
+            .filter((item) => Boolean(item.extraData?.isRequired))
+            .map((item) => ({ criteriaCode: item.itemCode }));
     },
     //========================INSPECTION PAPER============================
     buildInspectionPaperOptions: ({ page, pageSize, machine, whereCondition, transaction, isExport = false, }) => {
