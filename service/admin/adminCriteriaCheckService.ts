@@ -1,40 +1,87 @@
-import { CriteriaBoxCheck } from "../../models/admin/criteriaCheck/criteriaBoxCheck";
-import { CriteriaPaperCheck } from "../../models/admin/criteriaCheck/criteriaPaperCheck";
-import { qcRepository } from "../../repository/production/qcRepository";
 import { AppError } from "../../utils/appError";
-import { runInTransaction } from "../../utils/helper/transactionHelper";
+import { DICTIONARY_CATEGORIES } from "../../utils/config/masterDictionaryRegistry";
+import { masterDictionaryService } from "./masterDictionaryService";
 
 export const adminCriteriaCheckService = {
   getAllCriteriaCheck: async (isPaper: string, machine?: string) => {
     try {
-      const model = isPaper === "true" ? CriteriaPaperCheck : CriteriaBoxCheck;
+      const isPaperBool = isPaper === "true";
+      const category = isPaperBool
+        ? DICTIONARY_CATEGORIES.CRITERIA_PAPER_CHECK
+        : DICTIONARY_CATEGORIES.CRITERIA_BOX_CHECK;
 
-      const allCriteria = await (model as any).findAll({
-        where: machine ? { machine } : {},
-        attributes: { exclude: ["createdAt", "updatedAt"] },
+      const items = await masterDictionaryService.getItems({
+        category,
+        scope: !isPaperBool && machine ? machine : undefined,
       });
 
+      const mapped = isPaperBool
+        ? items.map((item) => ({
+            criteriaPaperId: item.dictionaryId,
+            criteriaPaperCode: item.itemCode,
+            criteriaPaperName: item.itemName,
+            isRequired: Boolean(item.extraData?.isRequired),
+            variance: item.extraData?.variance ?? null,
+          }))
+        : items.map((item) => ({
+            criteriaBoxId: item.dictionaryId,
+            criteriaBoxCode: item.itemCode,
+            criteriaBoxName: item.itemName,
+            variance: item.extraData?.variance ?? null,
+            machine: item.scope,
+          }));
+
       return {
-        message: `get Qc all Criteria ${isPaper === "true" ? "Paper" : "Box"} check successfully`,
-        data: allCriteria,
+        message: `get Qc all Criteria ${isPaperBool ? "Paper" : "Box"} check successfully`,
+        data: mapped,
       };
     } catch (error) {
       console.error("get all Qc Criteria check failed:", error);
+      if (error instanceof AppError) throw error;
       throw AppError.ServerError(error);
     }
   },
 
   createNewCriteriaCheck: async (data: any, isPaper: string) => {
     try {
-      return await runInTransaction(async (transaction) => {
-        const model = isPaper === "true" ? CriteriaPaperCheck : CriteriaBoxCheck;
-        const newCriteria = await (model as any).create({ ...data }, { transaction });
-
-        return {
-          message: `Create Qc Criteria ${isPaper === "true" ? "Paper" : "Box"} check successfully`,
-          data: newCriteria,
-        };
+      const isPaperBool = isPaper === "true";
+      const created = await masterDictionaryService.createSingleItem({
+        category: isPaperBool
+          ? DICTIONARY_CATEGORIES.CRITERIA_PAPER_CHECK
+          : DICTIONARY_CATEGORIES.CRITERIA_BOX_CHECK,
+        itemCode: isPaperBool ? data.criteriaPaperCode : data.criteriaBoxCode,
+        itemName: isPaperBool ? data.criteriaPaperName : data.criteriaBoxName,
+        scope: isPaperBool ? "" : data.machine,
+        extraData: isPaperBool
+          ? {
+              isRequired: Boolean(data.isRequired),
+              variance: data.variance != null && data.variance !== "" ? Number(data.variance) : null,
+            }
+          : {
+              variance: data.variance != null && data.variance !== "" ? Number(data.variance) : null,
+            },
       });
+
+      const mapped = isPaperBool
+        ? {
+            criteriaPaperId: created.dictionaryId,
+            criteriaPaperCode: created.itemCode,
+            criteriaPaperName: created.itemName,
+            isRequired: Boolean(created.extraData?.isRequired),
+            variance: created.extraData?.variance ?? null,
+          }
+        : {
+            criteriaBoxId: created.dictionaryId,
+            criteriaBoxCode: created.itemCode,
+            criteriaBoxName: created.itemName,
+            variance: created.extraData?.variance ?? null,
+            machine: created.scope,
+          };
+
+      return {
+        message: `Create Qc Criteria ${isPaperBool ? "Paper" : "Box"} check successfully`,
+        data: mapped,
+      };
     } catch (error) {
       console.error("create Qc Criteria check failed:", error);
       if (error instanceof AppError) throw error;
@@ -44,20 +91,29 @@ export const adminCriteriaCheckService = {
 
   updateCriteriaCheck: async (id: number, data: any, isPaper: string) => {
     try {
-      return await runInTransaction(async (transaction) => {
-        const model = isPaper === "true" ? CriteriaPaperCheck : CriteriaBoxCheck;
-
-        const existingCriteria = await qcRepository.findByPk(model, id, transaction);
-        if (!existingCriteria) {
-          throw AppError.NotFound("QcCriteria not found", "CRITERIA_NOT_FOUND");
-        }
-
-        await existingCriteria.update({ ...data }, { transaction });
-
-        return {
-          message: `update Qc Criteria ${isPaper === "true" ? "Paper" : "Box"} successfully`,
-        };
+      const isPaperBool = isPaper === "true";
+      await masterDictionaryService.updateSingleItem({
+        dictionaryId: id,
+        itemCode: isPaperBool ? data.criteriaPaperCode : data.criteriaBoxCode,
+        itemName: isPaperBool ? data.criteriaPaperName : data.criteriaBoxName,
+        scope: isPaperBool ? undefined : data.machine,
+        extraData: isPaperBool
+          ? {
+              ...(data.isRequired !== undefined ? { isRequired: Boolean(data.isRequired) } : {}),
+              ...(data.variance !== undefined
+                ? { variance: data.variance !== null && data.variance !== "" ? Number(data.variance) : null }
+                : {}),
+            }
+          : {
+              ...(data.variance !== undefined
+                ? { variance: data.variance !== null && data.variance !== "" ? Number(data.variance) : null }
+                : {}),
+            },
       });
+
+      return {
+        message: `update Qc Criteria ${isPaperBool ? "Paper" : "Box"} successfully`,
+      };
     } catch (error) {
       console.error("update Qc Criteria failed:", error);
       if (error instanceof AppError) throw error;
@@ -67,20 +123,10 @@ export const adminCriteriaCheckService = {
 
   deleteCriteriaCheck: async (id: number, isPaper: string) => {
     try {
-      return await runInTransaction(async (transaction) => {
-        const model = isPaper === "true" ? CriteriaPaperCheck : CriteriaBoxCheck;
-
-        const existingCriteria = await qcRepository.findByPk(model, id, transaction);
-        if (!existingCriteria) {
-          throw AppError.NotFound("QcCriteria not found", "CRITERIA_NOT_FOUND");
-        }
-
-        await existingCriteria.destroy({ transaction });
-
-        return {
-          message: `delete Qc Criteria ${isPaper === "true" ? "Paper" : "Box"} successfully`,
-        };
-      });
+      await masterDictionaryService.deleteBatchItems([id]);
+      return {
+        message: `delete Qc Criteria ${isPaper === "true" ? "Paper" : "Box"} successfully`,
+      };
     } catch (error) {
       console.error("delete Qc Criteria failed:", error);
       if (error instanceof AppError) throw error;

@@ -1,7 +1,11 @@
 import { Op, Transaction } from "sequelize";
 import { dayjsUtc, VN_TZ } from "../../../../assets/configs/dayjs/dayjs.config";
-import { DeliveryLeadTime } from "../../../../models/admin/deliveryLeadTime";
 import { OrderDeliveryConfirmation } from "../../../../models/order/orderDeliveryConfirmation";
+import { systemConfigService } from "../../../../service/admin/systemConfigService";
+import {
+  DeliveryLeadTimeRule,
+  SYSTEM_CONFIG_KEYS,
+} from "../../../config/systemConfigRegistry";
 
 export const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const CLOCK_SKEW_TOLERANCE_MS = 60 * 1000; // Chống lệch 1 phút giữa client và server
@@ -72,7 +76,6 @@ export interface DeliveryLeadTimeEvaluation {
   paperDays: number;
   boxDays: number;
   minRequiredDays: number;
-  workingDays: number;
 }
 
 export const evaluateOrderDeliveryLeadTime = async ({
@@ -100,14 +103,14 @@ export const evaluateOrderDeliveryLeadTime = async ({
       paperDays: 0,
       boxDays: 0,
       minRequiredDays: 0,
-      workingDays: 0,
     };
   }
 
-  const activeRules = await DeliveryLeadTime.findAll({
-    where: { isActive: true },
+  const allRules = await systemConfigService.getValue<DeliveryLeadTimeRule[]>(
+    SYSTEM_CONFIG_KEYS.ORDER_DELIVERY_LEAD_TIMES,
     transaction,
-  });
+  );
+  const activeRules = allRules.filter((r) => r.isActive);
 
   const baseRule = isRollPaper
     ? activeRules.find((r) => r.category === "ROLL_PAPER")
@@ -121,7 +124,6 @@ export const evaluateOrderDeliveryLeadTime = async ({
       paperDays: 0,
       boxDays: 0,
       minRequiredDays: 0,
-      workingDays: 0,
     };
   }
 
@@ -131,7 +133,6 @@ export const evaluateOrderDeliveryLeadTime = async ({
   const minRequiredDays = paperDays + boxDays;
 
   const workingMs = calculateWorkingMsExcludingSundays(baseDate, shippingDate);
-  const workingDays = Number((workingMs / MS_PER_DAY).toFixed(2));
   const requiresPlanConfirm = workingMs + CLOCK_SKEW_TOLERANCE_MS < minRequiredDays * MS_PER_DAY;
 
   return {
@@ -141,7 +142,6 @@ export const evaluateOrderDeliveryLeadTime = async ({
     paperDays,
     boxDays,
     minRequiredDays,
-    workingDays,
   };
 };
 

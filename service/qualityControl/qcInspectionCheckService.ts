@@ -1,7 +1,7 @@
 import { Request } from "express";
 import { safeRedis } from "../../assets/configs/connect/redis.connect";
-import { CriteriaBoxCheck } from "../../models/admin/criteriaCheck/criteriaBoxCheck";
-import { CriteriaPaperCheck } from "../../models/admin/criteriaCheck/criteriaPaperCheck";
+import { masterDictionaryService } from "../admin/masterDictionaryService";
+import { DICTIONARY_CATEGORIES } from "../../utils/config/masterDictionaryRegistry";
 import { PlanningPaper } from "../../models/planning/planningPaper";
 import {
   qcCheckBox,
@@ -228,13 +228,13 @@ export const qcInspectionService = {
         }
 
         //lay criteria check
-        const requiredCriteria = await CriteriaPaperCheck.findAll({
-          attributes: ["criteriaPaperCode"],
+        const requiredCriteria = await masterDictionaryService.getItems({
+          category: DICTIONARY_CATEGORIES.CRITERIA_PAPER_CHECK,
           transaction,
         });
 
         //so sánh với criteria check
-        const requiredCriteriaCodes = requiredCriteria.map((c) => c.criteriaPaperCode);
+        const requiredCriteriaCodes = requiredCriteria.map((c) => c.itemCode);
         const missingCriteria = requiredCriteriaCodes.filter((code) => !(code in errProgress));
 
         if (missingCriteria.length > 0) {
@@ -354,24 +354,18 @@ export const qcInspectionService = {
 
       const criteriaList: { code: string; name: string }[] = isPaperType
         ? (
-            await CriteriaPaperCheck.findAll({
-              attributes: [
-                ["criteriaPaperCode", "code"],
-                ["criteriaPaperName", "name"],
-              ],
-              raw: true,
+            await masterDictionaryService.getItems({
+              category: DICTIONARY_CATEGORIES.CRITERIA_PAPER_CHECK,
+              includeInactive: true,
             })
-          ).map((item: any) => ({ code: item.code, name: item.name }))
+          ).map((item) => ({ code: item.itemCode, name: item.itemName }))
         : (
-            await CriteriaBoxCheck.findAll({
-              where: { machine },
-              attributes: [
-                ["criteriaBoxCode", "code"],
-                ["criteriaBoxName", "name"],
-              ],
-              raw: true,
+            await masterDictionaryService.getItems({
+              category: DICTIONARY_CATEGORIES.CRITERIA_BOX_CHECK,
+              scope: machine,
+              includeInactive: true,
             })
-          ).map((item: any) => ({ code: item.code, name: item.name }));
+          ).map((item) => ({ code: item.itemCode, name: item.itemName }));
 
       // Khởi tạo danh sách với count = 0
       for (const item of criteriaList) {
@@ -583,14 +577,14 @@ export const qcInspectionService = {
         dbData.boxTimeId = boxTimeId;
 
         //get criteria check
-        const requiredCriteria = await CriteriaBoxCheck.findAll({
-          attributes: ["criteriaBoxCode"],
-          where: { machine },
+        const requiredCriteria = await masterDictionaryService.getItems({
+          category: DICTIONARY_CATEGORIES.CRITERIA_BOX_CHECK,
+          scope: machine,
           transaction,
         });
 
         //compare with criteria check
-        const requiredCriteriaCodes = requiredCriteria.map((c) => c.criteriaBoxCode);
+        const requiredCriteriaCodes = requiredCriteria.map((c) => c.itemCode);
         const missingCriteria = requiredCriteriaCodes.filter((code) => !(code in errProgress));
 
         if (missingCriteria.length > 0) {

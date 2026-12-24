@@ -1,6 +1,6 @@
 import { User } from "../../models/user/user";
 import { AppError } from "../../utils/appError";
-import { processTypeQC } from "../../models/qualityControl/qcCriteria";
+import { processTypeQC } from "../../utils/config/masterDictionaryRegistry";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { QcSession, statusQcSession } from "../../models/qualityControl/qcSession";
 import { CrudHelper } from "../../repository/helper/crud.helper.repository";

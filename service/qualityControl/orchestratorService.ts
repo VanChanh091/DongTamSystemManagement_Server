@@ -2,7 +2,7 @@ import { AppError } from "../../utils/appError";
 import { qcSampleService } from "./qcSampleService";
 import { qcSessionService } from "./qcSessionService";
 import { inboundService } from "../warehouse/inboundService";
-import { processTypeQC } from "../../models/qualityControl/qcCriteria";
+import { processTypeQC } from "../../utils/config/masterDictionaryRegistry";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { qcChecklistData } from "../../models/qualityControl/qcSampleResult";
 

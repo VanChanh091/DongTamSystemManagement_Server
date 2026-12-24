@@ -1,5 +1,6 @@
 import { FindOptions, Transaction } from "sequelize";
-import { QcCriteria } from "../../models/qualityControl/qcCriteria";
+import { masterDictionaryService } from "../../service/admin/masterDictionaryService";
+import { DICTIONARY_CATEGORIES } from "../../utils/config/masterDictionaryRegistry";
 import { QcSession } from "../../models/qualityControl/qcSession";
 import { QcSampleResult } from "../../models/qualityControl/qcSampleResult";
 import { PlanningPaper } from "../../models/planning/planningPaper";
@@ -14,10 +15,18 @@ import { QcInspectionBox } from "../../models/qualityControl/inspection/qcInspec
 export const qcRepository = {
   //===============================CRITERIA=================================
   getAllQcCriteria: async (type: string) => {
-    return await QcCriteria.findAll({
-      where: { processType: type },
-      attributes: { exclude: ["createdAt", "updatedAt"] },
-    });
+    const category =
+      type === "paper"
+        ? DICTIONARY_CATEGORIES.QC_CRITERIA_PAPER
+        : DICTIONARY_CATEGORIES.QC_CRITERIA_BOX;
+    const items = await masterDictionaryService.getItems({ category });
+    return items.map((item) => ({
+      qcCriteriaId: item.dictionaryId,
+      processType: type,
+      criteriaCode: item.itemCode,
+      criteriaName: item.itemName,
+      isRequired: Boolean(item.extraData?.isRequired),
+    }));
   },
 
   findByPk: async (model: any, id: number, transaction: Transaction) => {
@@ -66,14 +75,14 @@ export const qcRepository = {
   },
 
   getRequiredQcCriteria: async (processType: string, transaction: Transaction) => {
-    return await QcCriteria.findAll({
-      where: {
-        processType: processType,
-        isRequired: true,
-      },
-      attributes: ["criteriaCode"],
-      transaction,
-    });
+    const category =
+      processType === "paper"
+        ? DICTIONARY_CATEGORIES.QC_CRITERIA_PAPER
+        : DICTIONARY_CATEGORIES.QC_CRITERIA_BOX;
+    const items = await masterDictionaryService.getItems({ category, transaction });
+    return items
+      .filter((item) => Boolean(item.extraData?.isRequired))
+      .map((item) => ({ criteriaCode: item.itemCode }));
   },
 
   //========================INSPECTION PAPER============================

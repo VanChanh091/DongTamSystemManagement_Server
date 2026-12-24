@@ -1,6 +1,5 @@
 import { QcShift } from "../models/qualityControl/qcShift";
-import { CriteriaPaperCheck } from "../models/admin/criteriaCheck/criteriaPaperCheck";
-import { CriteriaBoxCheck } from "../models/admin/criteriaCheck/criteriaBoxCheck";
+import { MasterDictionary } from "../models/admin/masterDictionary";
 import { PlanningPaper } from "../models/planning/planningPaper";
 import { PlanningBoxTime } from "../models/planning/planningBoxMachineTime";
 import { QcInspectionPaper } from "../models/qualityControl/inspection/qcInspectionPaper";
@@ -52,11 +51,8 @@ jest.mock("../models/qualityControl/qcSession", () => ({
 jest.mock("../models/qualityControl/qcSampleResult", () => ({
   QcSampleResult: { bulkCreate: jest.fn() },
 }));
-jest.mock("../models/admin/criteriaCheck/criteriaPaperCheck", () => ({
-  CriteriaPaperCheck: { findAll: jest.fn() },
-}));
-jest.mock("../models/admin/criteriaCheck/criteriaBoxCheck", () => ({
-  CriteriaBoxCheck: { findAll: jest.fn() },
+jest.mock("../models/admin/masterDictionary", () => ({
+  MasterDictionary: { findAll: jest.fn(() => Promise.resolve([])) },
 }));
 jest.mock("../models/planning/planningPaper", () => ({
   PlanningPaper: { findOne: jest.fn(), update: jest.fn() },
@@ -233,7 +229,9 @@ describe("qcSubmitService & qcInspectionService", () => {
   });
 
   it("qcInspectionService: kiểm tra thiếu criteria (400), emit socket khi fail, và 404 PlanningBoxTime", async () => {
-    jest.mocked(CriteriaPaperCheck.findAll).mockResolvedValue([{ criteriaPaperCode: "P1" }] as any);
+    jest.mocked(MasterDictionary.findAll).mockResolvedValue([
+      { toJSON: () => ({ itemCode: "P1", isActive: true, scope: "" }) },
+    ] as any);
     await expect(
       qcInspectionService.checkingInspectionPaper({
         req: { user: { userId: 1, fullName: "QC" } } as any,
@@ -275,7 +273,9 @@ describe("qcSubmitService & qcInspectionService", () => {
     jest
       .mocked(PlanningBoxTime.findOne)
       .mockResolvedValueOnce({ boxTimeId: 11, planningBoxId: 1, machine: "Máy In" } as any);
-    jest.mocked(CriteriaBoxCheck.findAll).mockResolvedValueOnce([{ criteriaBoxCode: "B1" }] as any);
+    jest.mocked(MasterDictionary.findAll).mockResolvedValueOnce([
+      { toJSON: () => ({ itemCode: "B1", isActive: true, scope: "Máy In" }) },
+    ] as any);
     jest.mocked(QcInspectionBox.create).mockResolvedValueOnce({ qcInspectionBoxId: 3 } as any);
     await qcInspectionService.checkingInspectionBox({
       req: { user: { userId: 1, fullName: "QC" } } as any,

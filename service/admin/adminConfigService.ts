@@ -1,33 +1,32 @@
-import { Op } from "sequelize";
 import { AppError } from "../../utils/appError";
-import { runInTransaction } from "../../utils/helper/transactionHelper";
-import { DeliveryLeadTime, DeliveryLeadTimeCategory } from "../../models/admin/deliveryLeadTime";
+import { systemConfigService } from "./systemConfigService";
+import {
+  DeliveryLeadTimeCategory,
+  DeliveryLeadTimeRule,
+  SYSTEM_CONFIG_KEYS,
+} from "../../utils/config/systemConfigRegistry";
 
-const VALID_CATEGORIES: DeliveryLeadTimeCategory[] = ["PAPER", "BOX", "ROLL_PAPER"];
-
-const getDuplicateCategoryMessage = (
-  category: DeliveryLeadTimeCategory,
-  layerCount: number | null,
-) => {
-  if (category === "BOX") return "Đã tồn tại cấu hình thời gian cho Thùng/Hộp";
-  if (category === "ROLL_PAPER") return "Đã tồn tại cấu hình thời gian cho Giấy Quấn Cuồn";
-  return `Đã tồn tại cấu hình định mức cho giấy ${layerCount} lớp`;
-};
+const CONFIG_KEY = SYSTEM_CONFIG_KEYS.ORDER_DELIVERY_LEAD_TIMES;
+const ID_FIELD = "leadTimeId";
 
 export const adminConfigService = {
   // ======================= DELIVERY LEAD TIME =======================
   getDeliveryLeadTimes: async () => {
     try {
-      const rows = await DeliveryLeadTime.findAll({
-        order: [
-          ["category", "ASC"],
-          ["layerCount", "ASC"],
-          ["leadTimeId", "ASC"],
-        ],
+      const items = await systemConfigService.getTableItems<DeliveryLeadTimeRule>(
+        CONFIG_KEY,
+        ID_FIELD,
+      );
+
+      items.sort((a, b) => {
+        const catCmp = a.category.localeCompare(b.category);
+        if (catCmp !== 0) return catCmp;
+        const layerCmp = (a.layerCount ?? 0) - (b.layerCount ?? 0);
+        if (layerCmp !== 0) return layerCmp;
+        return (a.leadTimeId ?? 0) - (b.leadTimeId ?? 0);
       });
 
-      const plain = rows.map((r) => r.toJSON());
-      return { message: "Get delivery lead times successfully", data: plain };
+      return { message: "Get delivery lead times successfully", data: items };
     } catch (error) {
       console.error("Error getDeliveryLeadTimes:", error);
       if (error instanceof AppError) throw error;
@@ -47,58 +46,11 @@ export const adminConfigService = {
     isActive?: boolean;
   }) => {
     try {
-      if (!VALID_CATEGORIES.includes(category)) {
-        throw AppError.BadRequest(
-          "Loại định mức phải là PAPER, BOX hoặc ROLL_PAPER",
-          "INVALID_CATEGORY",
-        );
-      }
-
-      const parsedMinDays = Number(minDays);
-      if (!Number.isInteger(parsedMinDays) || parsedMinDays < 0) {
-        throw AppError.BadRequest("Số ngày tối thiểu phải là số nguyên >= 0", "INVALID_MIN_DAYS");
-      }
-
-      let normalizedLayerCount: number | null = null;
-      if (category === "PAPER") {
-        const parsedLayer = Number(layerCount);
-        if (!Number.isInteger(parsedLayer) || parsedLayer <= 0) {
-          throw AppError.BadRequest(
-            "Số lớp giấy phải là số nguyên lớn hơn 0",
-            "INVALID_LAYER_COUNT",
-          );
-        }
-        normalizedLayerCount = parsedLayer;
-      } else if (category === "ROLL_PAPER") {
-        normalizedLayerCount = 2;
-      }
-
-      const created = await runInTransaction(async (transaction) => {
-        const existed = await DeliveryLeadTime.findOne({
-          where:
-            category === "PAPER"
-              ? { category: "PAPER", layerCount: normalizedLayerCount }
-              : { category },
-          transaction,
-        });
-
-        if (existed) {
-          throw AppError.Conflict(
-            getDuplicateCategoryMessage(category, normalizedLayerCount),
-            "LEAD_TIME_DUPLICATE",
-          );
-        }
-
-        return await DeliveryLeadTime.create(
-          {
-            category,
-            layerCount: normalizedLayerCount,
-            minDays: parsedMinDays,
-            isActive: Boolean(isActive),
-          },
-          { transaction },
-        );
-      });
+      const created = await systemConfigService.createTableItem<DeliveryLeadTimeRule>(
+        CONFIG_KEY,
+        ID_FIELD,
+        { category, layerCount, minDays, isActive },
+      );
 
       return { message: "Tạo định mức ngày giao hàng thành công", data: created };
     } catch (error) {
@@ -126,70 +78,18 @@ export const adminConfigService = {
         throw AppError.BadRequest("leadTimeId không hợp lệ", "INVALID_LEAD_TIME_ID");
       }
 
-      const updated = await runInTransaction(async (transaction) => {
-        const record = await DeliveryLeadTime.findByPk(leadTimeId, { transaction });
-        if (!record) {
-          throw AppError.NotFound("Không tìm thấy định mức ngày giao hàng", "LEAD_TIME_NOT_FOUND");
-        }
+      const patch: Record<string, any> = {};
+      if (category !== undefined) patch.category = category;
+      if (layerCount !== undefined) patch.layerCount = layerCount;
+      if (minDays !== undefined) patch.minDays = minDays;
+      if (isActive !== undefined) patch.isActive = Boolean(isActive);
 
-        const nextCategory = category ?? record.category;
-        if (!VALID_CATEGORIES.includes(nextCategory)) {
-          throw AppError.BadRequest(
-            "Loại định mức phải là PAPER, BOX hoặc ROLL_PAPER",
-            "INVALID_CATEGORY",
-          );
-        }
-
-        const nextMinDays = minDays !== undefined ? Number(minDays) : record.minDays;
-        if (!Number.isInteger(nextMinDays) || nextMinDays < 0) {
-          throw AppError.BadRequest("Số ngày tối thiểu phải là số nguyên >= 0", "INVALID_MIN_DAYS");
-        }
-
-        let nextLayerCount: number | null = null;
-        if (nextCategory === "PAPER") {
-          const parsedLayer = layerCount !== undefined ? Number(layerCount) : record.layerCount;
-          if (!parsedLayer || !Number.isInteger(parsedLayer) || parsedLayer <= 0) {
-            throw AppError.BadRequest(
-              "Số lớp giấy phải là số nguyên lớn hơn 0",
-              "INVALID_LAYER_COUNT",
-            );
-          }
-          nextLayerCount = parsedLayer;
-        } else if (nextCategory === "ROLL_PAPER") {
-          nextLayerCount = 2;
-        }
-
-        const duplicated = await DeliveryLeadTime.findOne({
-          where:
-            nextCategory === "PAPER"
-              ? {
-                  category: "PAPER",
-                  layerCount: nextLayerCount,
-                  leadTimeId: { [Op.ne]: leadTimeId },
-                }
-              : { category: nextCategory, leadTimeId: { [Op.ne]: leadTimeId } },
-          transaction,
-        });
-
-        if (duplicated) {
-          throw AppError.Conflict(
-            getDuplicateCategoryMessage(nextCategory, nextLayerCount),
-            "LEAD_TIME_DUPLICATE",
-          );
-        }
-
-        await record.update(
-          {
-            category: nextCategory,
-            layerCount: nextLayerCount,
-            minDays: nextMinDays,
-            isActive: isActive !== undefined ? Boolean(isActive) : record.isActive,
-          },
-          { transaction },
-        );
-
-        return record;
-      });
+      const updated = await systemConfigService.updateTableItem<DeliveryLeadTimeRule>(
+        CONFIG_KEY,
+        ID_FIELD,
+        leadTimeId,
+        patch,
+      );
 
       return { message: "Cập nhật định mức ngày giao hàng thành công", data: updated };
     } catch (error) {
@@ -205,12 +105,7 @@ export const adminConfigService = {
         throw AppError.BadRequest("leadTimeId không hợp lệ", "INVALID_LEAD_TIME_ID");
       }
 
-      const record = await DeliveryLeadTime.findByPk(leadTimeId);
-      if (!record) {
-        throw AppError.NotFound("Không tìm thấy định mức ngày giao hàng", "LEAD_TIME_NOT_FOUND");
-      }
-
-      await record.destroy();
+      await systemConfigService.deleteTableItem(CONFIG_KEY, ID_FIELD, leadTimeId);
       return { message: "Xóa định mức ngày giao hàng thành công" };
     } catch (error) {
       console.error("Error deleteDeliveryLeadTime:", error);

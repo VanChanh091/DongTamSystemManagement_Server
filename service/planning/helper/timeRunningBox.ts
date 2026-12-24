@@ -1,4 +1,9 @@
-import { WasteNormBox } from "../../../models/admin/waste/wasteNormBox";
+import { systemConfigService } from "../../admin/systemConfigService";
+import {
+  normalizeMatchKey,
+  SYSTEM_CONFIG_KEYS,
+  WasteNormBoxItem,
+} from "../../../utils/config/systemConfigRegistry";
 import { PlanningBox } from "../../../models/planning/planningBox";
 import { PlanningBoxTime } from "../../../models/planning/planningBoxMachineTime";
 import { timeOverflowPlanning } from "../../../models/planning/timeOverflowPlanning";
@@ -405,18 +410,19 @@ const calculateWasteBoxValue = async ({
 }) => {
   if (runningPlan <= 0) return null;
 
-  const wasteNorm = await CrudHelper.findOne({
-    model: WasteNormBox,
-    where: { machineName: machine },
-    options: { transaction },
-  });
+  const wasteNorms = await systemConfigService.getValue<WasteNormBoxItem[]>(
+    SYSTEM_CONFIG_KEYS.BOX_WASTE_NORMS,
+    transaction,
+  );
+  const targetMachine = normalizeMatchKey(machine);
+  const wasteNorm = wasteNorms.find((w) => normalizeMatchKey(w.machineName) === targetMachine);
   if (!wasteNorm) return null;
 
   const {
     colorNumberOnProduct = 0,
     paperNumberOnProduct = 0,
     totalLossOnTotalQty = 0,
-  } = wasteNorm.get();
+  } = wasteNorm;
 
   const box = Order?.box.dataValues;
 

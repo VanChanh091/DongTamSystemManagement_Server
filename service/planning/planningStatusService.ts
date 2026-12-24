@@ -9,15 +9,20 @@ import { Order } from "../../models/order/order";
 import { meiliService } from "../system/meiliService";
 import { CacheKey } from "../../utils/helper/cache/cacheKey";
 import { PlanningBox } from "../../models/planning/planningBox";
-import { WasteNormPaper } from "../../models/admin/waste/wasteNormPaper";
 import { MachinePaper } from "../../models/admin/machine/machinePaper";
+import { systemConfigService } from "../admin/systemConfigService";
+import {
+  normalizeMatchKey,
+  SYSTEM_CONFIG_KEYS,
+  WasteNormPaperItem,
+  WaveCrestItem,
+} from "../../utils/config/systemConfigRegistry";
 import { isRollPaperMachine, machineMap, MEILI_INDEX } from "../../assets/labelFields";
 import { safeRedis } from "../../assets/configs/connect/redis.connect";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { Inventory } from "../../models/warehouse/inventory/inventory";
 import { safeMeiliSearch } from "../../utils/helper/meiliSearchHelper";
-import { WaveCrestCoefficient } from "../../models/admin/waste/waveCrestCoefficient";
 import { timeOverflowPlanning } from "../../models/planning/timeOverflowPlanning";
 import { meiliTransformer } from "../../assets/configs/meilisearch/meiliTransformer";
 import { planningBoxRepository } from "../../repository/planning/planningBoxRepository";
@@ -34,45 +39,14 @@ import { CrudHelper } from "../../repository/helper/crud.helper.repository";
 import { OrderApproved } from "../../models/order/orderApproved";
 
 const devEnvironment = process.env.NODE_ENV !== "production";
-const { stop, order } = CacheKey.planning;
+const { stop } = CacheKey.planning;
 
 export const planningStatusService = {
   //===============================PLANNING ORDER=====================================
 
-  //"unplanned" | "planned" | "partial"
   getOrderAccept: async (type: string) => {
-    // const cacheKey = order.all;
-
     try {
-      // const { isChanged: order } = await CacheManager.check(
-      //   [{ model: Order, where: { status: "accept" } }],
-      //   "planningOrder",
-      // );
-
-      // const { isChanged: planningPaper } = await CacheManager.check(
-      //   [
-      //     { model: PlanningPaper },
-      //     { model: timeOverflowPlanning, where: { planningId: { [Op.ne]: null } } },
-      //   ],
-      //   "planningOrderPaper",
-      //   { setCache: false },
-      // );
-
-      // const isChangedData = order || planningPaper;
-
-      // if (isChangedData) {
-      //   await CacheManager.clear("orderAccept");
-      // } else {
-      //   const cachedData = await redisCache.get(cacheKey);
-      //   if (cachedData) {
-      //     return { ...JSON.parse(cachedData), fromCache: true };
-      //   }
-      // }
-
       const result = await planningStatusRepository.getOrderAccept(type);
-
-      // await redisCache.set(cacheKey, JSON.stringify(result), "EX", 3600);
-
       return { message: "get order accept successfully", data: result };
     } catch (error) {
       console.error("❌ get all order accept failed:", error);
@@ -134,23 +108,29 @@ export const planningStatusService = {
         }
 
         // Lấy thông số định mức và hệ số sóng cho máy đã chọn
-        const [machineExists, wasteNorm, waveCoeff] = await Promise.all([
+        const [machineExists, wasteNormList, waveCoeffList] = await Promise.all([
           MachinePaper.findOne({
             where: { machineName: chooseMachine },
             attributes: ["machineId"],
             transaction,
           }),
-          CrudHelper.findOne({
-            model: WasteNormPaper,
-            where: { machineName: chooseMachine },
-            options: { transaction },
-          }),
-          CrudHelper.findOne({
-            model: WaveCrestCoefficient,
-            where: { machineName: chooseMachine },
-            options: { transaction },
-          }),
+          systemConfigService.getValue<WasteNormPaperItem[]>(
+            SYSTEM_CONFIG_KEYS.PAPER_WASTE_NORMS,
+            transaction,
+          ),
+          systemConfigService.getValue<WaveCrestItem[]>(
+            SYSTEM_CONFIG_KEYS.PAPER_WAVE_CREST_COEFFICIENTS,
+            transaction,
+          ),
         ]);
+
+        const machineKey = normalizeMatchKey(chooseMachine);
+        const wasteNorm = wasteNormList.find(
+          (w) => normalizeMatchKey(w.machineName) === machineKey,
+        );
+        const waveCoeff = waveCoeffList.find(
+          (w) => normalizeMatchKey(w.machineName) === machineKey,
+        );
 
         if (!machineExists) {
           throw AppError.BadRequest(`Invalid machine: ${chooseMachine}`, "INVALID_MACHINE");

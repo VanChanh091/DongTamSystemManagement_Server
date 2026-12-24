@@ -4,7 +4,7 @@ import { Order } from "../models/order/order";
 import { PlanningPaper } from "../models/planning/planningPaper";
 import { Inventory } from "../models/warehouse/inventory/inventory";
 import { InventoryTransfers } from "../models/warehouse/inventory/inventoryTransfers";
-import { CriteriaPaperCheck } from "../models/admin/criteriaCheck/criteriaPaperCheck";
+import { MasterDictionary } from "../models/admin/masterDictionary";
 import { syntheticRepository } from "../repository/synthetic/syntheticRepository";
 import { syntheticReportRepository } from "../repository/synthetic/synthetic.reportRepository";
 import { productionReportRepository } from "../repository/synthetic/productionReportRepository";
@@ -60,8 +60,8 @@ jest.mock("../models/warehouse/inventory/inventory", () => ({
 jest.mock("../models/warehouse/inventory/inventoryTransfers", () => ({
   InventoryTransfers: { findAll: jest.fn(async () => []) },
 }));
-jest.mock("../models/admin/criteriaCheck/criteriaPaperCheck", () => ({
-  CriteriaPaperCheck: { findAll: jest.fn() },
+jest.mock("../models/admin/masterDictionary", () => ({
+  MasterDictionary: { findAll: jest.fn(() => Promise.resolve([])) },
 }));
 
 jest.mock("../repository/synthetic/syntheticRepository", () => ({
@@ -398,6 +398,6 @@ describe("statisticRevenueService, productionReportService & statisticErrProduct
     });
     expect(notFoundEmp.data).toEqual([]);
 
-    jest.mocked(CriteriaPaperCheck.findAll).mockResolvedValueOnce([]);
+    jest.mocked(MasterDictionary.findAll).mockResolvedValueOnce([]);
   });
 });

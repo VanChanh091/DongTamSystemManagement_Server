@@ -10,6 +10,7 @@ import { InspectionRequest } from "../models/qualityControl/inspection/inspectio
 import { planningPaperRepository } from "../repository/planning/planningPaperRepository";
 import { planningBoxRepository } from "../repository/planning/planningBoxRepository";
 import { planningStatusRepository } from "../repository/planning/planningStatusRepository";
+import { systemConfigService } from "../service/admin/systemConfigService";
 import { CrudHelper } from "../repository/helper/crud.helper.repository";
 import { planningPaperService } from "../service/planning/planningPaperService";
 import { planningBoxService } from "../service/planning/planningBoxService";
@@ -70,9 +71,11 @@ jest.mock("../models/admin/machine/machinePaper", () => ({
   MachinePaper: { findOne: jest.fn(), findAll: jest.fn() },
 }));
 jest.mock("../models/admin/machine/machineBox", () => ({ MachineBox: { findOne: jest.fn() } }));
-jest.mock("../models/admin/waste/wasteNormPaper", () => ({ WasteNormPaper: {} }));
-jest.mock("../models/admin/waste/wasteNormBox", () => ({ WasteNormBox: { findOne: jest.fn() } }));
-jest.mock("../models/admin/waste/waveCrestCoefficient", () => ({ WaveCrestCoefficient: {} }));
+jest.mock("../service/admin/systemConfigService", () => ({
+  systemConfigService: {
+    getValue: jest.fn(),
+  },
+}));
 jest.mock("../models/qualityControl/inspection/inspection_request", () => ({
   InspectionRequest: { findAll: jest.fn(), update: jest.fn() },
 }));
@@ -397,13 +400,26 @@ describe("planningBoxService, planningStatusService, paperRequirementService & t
     } as any);
     jest.mocked(MachinePaper.findOne).mockResolvedValueOnce({ machineId: 1 } as any);
     jest
-      .mocked(CrudHelper.findOne)
-      .mockResolvedValueOnce({
-        lossInProcess: 2,
-        lossInSheetingAndCutting: 1,
-        lossPerOrder: 5,
-      } as any)
-      .mockResolvedValueOnce({ E: 1.4, B: 1.3, C: 1.45, A: 1.5, E2: 1.4 } as any);
+      .mocked(systemConfigService.getValue)
+      .mockResolvedValueOnce([
+        {
+          machineName: "Máy 1800",
+          waveCrest: 1,
+          waveCrestSoft: 1,
+          lossInProcess: 2,
+          lossInSheetingAndSlitting: 1,
+        },
+      ] as any)
+      .mockResolvedValueOnce([
+        {
+          machineName: "Máy 1800",
+          fluteE_1: 1.4,
+          fluteE_2: 1.4,
+          fluteB: 1.3,
+          fluteC: 1.45,
+          fluteA: 1.5,
+        },
+      ] as any);
     jest
       .mocked(CrudHelper.createData)
       .mockResolvedValueOnce({
@@ -439,20 +455,26 @@ describe("planningBoxService, planningStatusService, paperRequirementService & t
     } as any);
     jest.mocked(MachinePaper.findOne).mockResolvedValueOnce({ machineId: 2 } as any);
     jest
-      .mocked(CrudHelper.findOne)
-      .mockResolvedValueOnce({
-        lossInProcess: 2,
-        lossInSheetingAndSlitting: 1,
-        waveCrest: 1,
-        waveCrestSoft: 1,
-      } as any)
-      .mockResolvedValueOnce({
-        fluteE_1: 1.3,
-        fluteE_2: 1.3,
-        fluteB: 1.35,
-        fluteC: 1.45,
-        fluteA: 1.5,
-      } as any);
+      .mocked(systemConfigService.getValue)
+      .mockResolvedValueOnce([
+        {
+          machineName: "Máy 2 Lớp",
+          lossInProcess: 2,
+          lossInSheetingAndSlitting: 1,
+          waveCrest: 1,
+          waveCrestSoft: 1,
+        },
+      ] as any)
+      .mockResolvedValueOnce([
+        {
+          machineName: "Máy 2 Lớp",
+          fluteE_1: 1.3,
+          fluteE_2: 1.3,
+          fluteB: 1.35,
+          fluteC: 1.45,
+          fluteA: 1.5,
+        },
+      ] as any);
     jest
       .mocked(CrudHelper.createData)
       .mockResolvedValueOnce({

@@ -3,16 +3,17 @@ import { adminCriteriaCheckService } from "../../service/admin/adminCriteriaChec
 import { adminService } from "../../service/admin/adminService";
 import {
   processTypeQC,
-  QcCriteriaCreationAttributes,
-} from "../../models/qualityControl/qcCriteria";
+  QcCriteriaInput,
+} from "../../utils/config/masterDictionaryRegistry";
 import { adminCriteriaService } from "../../service/admin/adminCriteriaService";
-import { FluteRatio, FluteRatioCreationAttributes } from "../../models/admin/fluteRatio";
+import { systemConfigService } from "../../service/admin/systemConfigService";
+import {
+  FluteRatioItem,
+  SYSTEM_CONFIG_KEYS,
+  WaveCrestItem,
+} from "../../utils/config/systemConfigRegistry";
 import { userRole } from "../../models/user/user";
 import { Vehicle, VehicleCreationAttributes } from "../../models/admin/vehicle";
-import {
-  WaveCrestCoefficient,
-  WaveCrestCreationAttributes,
-} from "../../models/admin/waste/waveCrestCoefficient";
 import { OrderStatus } from "../../models/order/order";
 
 // ================================ ORDER ====================================
@@ -153,9 +154,7 @@ export const getAllQcCriteria = async (req: Request, res: Response, next: NextFu
 //create new qc criteria
 export const createNewCriteria = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const response = await adminCriteriaService.createNewCriteria(
-      req.body as QcCriteriaCreationAttributes,
-    );
+    const response = await adminCriteriaService.createNewCriteria(req.body as QcCriteriaInput);
     return res.status(200).json(response);
   } catch (error) {
     next(error);
@@ -169,7 +168,7 @@ export const updateCriteria = async (req: Request, res: Response, next: NextFunc
   try {
     const response = await adminCriteriaService.updateCriteria(
       Number(qcCriteriaId),
-      req.body as QcCriteriaCreationAttributes,
+      req.body as QcCriteriaInput,
     );
     return res.status(200).json(response);
   } catch (error) {
@@ -191,38 +190,39 @@ export const deleteCriteria = async (req: Request, res: Response, next: NextFunc
 
 // ============================= FLUTE RATIO =================================
 
-export const getAllFluteRatio = async (req: Request, res: Response, next: NextFunction) => {
+export const getAllFluteRatio = async (_req: Request, res: Response, next: NextFunction) => {
   try {
-    const response = await adminService.getAllItems({ model: FluteRatio });
+    const data = await systemConfigService.getTableItems<FluteRatioItem>(
+      SYSTEM_CONFIG_KEYS.PAPER_FLUTE_RATIOS,
+      "fluteRatioId",
+    );
     const fluteOrder: Record<string, number> = { E: 1, B: 2, C: 3, A: 4 };
 
-    if (Array.isArray(response?.data)) {
-      response.data.sort((a: any, b: any) => {
-        const matchA = (a.fluteName || "").trim().match(/^(\d+)(.*)$/);
-        const matchB = (b.fluteName || "").trim().match(/^(\d+)(.*)$/);
+    data.sort((a: any, b: any) => {
+      const matchA = (a.fluteName || "").trim().match(/^(\d+)(.*)$/);
+      const matchB = (b.fluteName || "").trim().match(/^(\d+)(.*)$/);
 
-        const layerA = matchA ? parseInt(matchA[1], 10) : 0;
-        const layerB = matchB ? parseInt(matchB[1], 10) : 0;
+      const layerA = matchA ? parseInt(matchA[1], 10) : 0;
+      const layerB = matchB ? parseInt(matchB[1], 10) : 0;
 
-        // So sánh số lớp (1 -> 7)
-        if (layerA !== layerB) return layerA - layerB;
+      // So sánh số lớp (1 -> 7)
+      if (layerA !== layerB) return layerA - layerB;
 
-        // So sánh ký tự sóng theo thứ tự E -> B -> C -> A
-        const flutesA = matchA ? matchA[2].toUpperCase() : "";
-        const flutesB = matchB ? matchB[2].toUpperCase() : "";
-        const minLen = Math.min(flutesA.length, flutesB.length);
+      // So sánh ký tự sóng theo thứ tự E -> B -> C -> A
+      const flutesA = matchA ? matchA[2].toUpperCase() : "";
+      const flutesB = matchB ? matchB[2].toUpperCase() : "";
+      const minLen = Math.min(flutesA.length, flutesB.length);
 
-        for (let i = 0; i < minLen; i++) {
-          const rankA = fluteOrder[flutesA[i]] ?? 99;
-          const rankB = fluteOrder[flutesB[i]] ?? 99;
-          if (rankA !== rankB) return rankA - rankB;
-        }
+      for (let i = 0; i < minLen; i++) {
+        const rankA = fluteOrder[flutesA[i]] ?? 99;
+        const rankB = fluteOrder[flutesB[i]] ?? 99;
+        if (rankA !== rankB) return rankA - rankB;
+      }
 
-        return flutesA.length - flutesB.length;
-      });
-    }
+      return flutesA.length - flutesB.length;
+    });
 
-    return res.status(200).json(response);
+    return res.status(200).json({ message: "Get all items successfully", data });
   } catch (error) {
     next(error);
   }
@@ -230,12 +230,14 @@ export const getAllFluteRatio = async (req: Request, res: Response, next: NextFu
 
 export const createFluteRatio = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const response = await adminService.createNewItem({
-      model: FluteRatio,
-      data: req.body as FluteRatioCreationAttributes,
-    });
+    const created = await systemConfigService.createTableItem<FluteRatioItem>(
+      SYSTEM_CONFIG_KEYS.PAPER_FLUTE_RATIOS,
+      "fluteRatioId",
+      req.body,
+      req.user?.userId,
+    );
 
-    return res.status(200).json(response);
+    return res.status(200).json({ message: "Create item successfully", data: created });
   } catch (error) {
     next(error);
   }
@@ -245,13 +247,15 @@ export const updateFluteRatio = async (req: Request, res: Response, next: NextFu
   const { fluteRatioId } = req.query as { fluteRatioId: string };
 
   try {
-    const response = await adminService.updateItem({
-      model: FluteRatio,
-      itemId: Number(fluteRatioId),
-      dataUpdated: req.body as FluteRatioCreationAttributes,
-    });
+    const updated = await systemConfigService.updateTableItem<FluteRatioItem>(
+      SYSTEM_CONFIG_KEYS.PAPER_FLUTE_RATIOS,
+      "fluteRatioId",
+      Number(fluteRatioId),
+      req.body,
+      req.user?.userId,
+    );
 
-    return res.status(200).json(response);
+    return res.status(200).json({ message: "Update item successfully", data: updated });
   } catch (error) {
     next(error);
   }
@@ -261,12 +265,14 @@ export const deleteFluteRatio = async (req: Request, res: Response, next: NextFu
   const { fluteRatioId } = req.query as { fluteRatioId: string };
 
   try {
-    const response = await adminService.deleteItem({
-      model: FluteRatio,
-      itemId: Number(fluteRatioId),
-    });
+    await systemConfigService.deleteTableItem(
+      SYSTEM_CONFIG_KEYS.PAPER_FLUTE_RATIOS,
+      "fluteRatioId",
+      Number(fluteRatioId),
+      req.user?.userId,
+    );
 
-    return res.status(200).json(response);
+    return res.status(200).json({ message: "Delete item successfully" });
   } catch (error) {
     next(error);
   }
@@ -410,20 +416,20 @@ export const getWaveCrestCoefficient = async (req: Request, res: Response, next:
   const { waveCrestId } = req.query as { waveCrestId: string };
 
   try {
-    let response;
-
     if (waveCrestId) {
-      response = await adminService.getItemById({
-        model: WaveCrestCoefficient,
-        itemId: Number(waveCrestId),
-      });
-    } else {
-      response = await adminService.getAllItems({
-        model: WaveCrestCoefficient,
-      });
+      const data = await systemConfigService.getTableItemById<WaveCrestItem>(
+        SYSTEM_CONFIG_KEYS.PAPER_WAVE_CREST_COEFFICIENTS,
+        "waveCrestCoefficientId",
+        Number(waveCrestId),
+      );
+      return res.status(200).json({ message: "Get item successfully", data });
     }
 
-    return res.status(200).json(response);
+    const data = await systemConfigService.getTableItems<WaveCrestItem>(
+      SYSTEM_CONFIG_KEYS.PAPER_WAVE_CREST_COEFFICIENTS,
+      "waveCrestCoefficientId",
+    );
+    return res.status(200).json({ message: "Get all items successfully", data });
   } catch (error) {
     next(error);
   }
@@ -432,12 +438,14 @@ export const getWaveCrestCoefficient = async (req: Request, res: Response, next:
 //add wave crest coefficient
 export const createWaveCrest = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const response = await adminService.createNewItem({
-      model: WaveCrestCoefficient,
-      data: req.body as WaveCrestCreationAttributes,
-    });
+    const created = await systemConfigService.createTableItem<WaveCrestItem>(
+      SYSTEM_CONFIG_KEYS.PAPER_WAVE_CREST_COEFFICIENTS,
+      "waveCrestCoefficientId",
+      req.body,
+      req.user?.userId,
+    );
 
-    return res.status(200).json(response);
+    return res.status(200).json({ message: "Create item successfully", data: created });
   } catch (error) {
     next(error);
   }
@@ -448,13 +456,15 @@ export const updateWaveCrest = async (req: Request, res: Response, next: NextFun
   const { waveCrestId } = req.query as { waveCrestId: string };
 
   try {
-    const response = await adminService.updateItem({
-      model: WaveCrestCoefficient,
-      itemId: Number(waveCrestId),
-      dataUpdated: req.body as WaveCrestCreationAttributes,
-    });
+    const updated = await systemConfigService.updateTableItem<WaveCrestItem>(
+      SYSTEM_CONFIG_KEYS.PAPER_WAVE_CREST_COEFFICIENTS,
+      "waveCrestCoefficientId",
+      Number(waveCrestId),
+      req.body,
+      req.user?.userId,
+    );
 
-    return res.status(200).json(response);
+    return res.status(200).json({ message: "Update item successfully", data: updated });
   } catch (error) {
     next(error);
   }
@@ -465,12 +475,14 @@ export const deleteWaveCrest = async (req: Request, res: Response, next: NextFun
   const { waveCrestId } = req.query as { waveCrestId: string };
 
   try {
-    const response = await adminService.deleteItem({
-      model: WaveCrestCoefficient,
-      itemId: Number(waveCrestId),
-    });
+    await systemConfigService.deleteTableItem(
+      SYSTEM_CONFIG_KEYS.PAPER_WAVE_CREST_COEFFICIENTS,
+      "waveCrestCoefficientId",
+      Number(waveCrestId),
+      req.user?.userId,
+    );
 
-    return res.status(200).json(response);
+    return res.status(200).json({ message: "Delete item successfully" });
   } catch (error) {
     next(error);
   }

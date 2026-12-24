@@ -13,7 +13,8 @@ import { CacheKey } from "../../../utils/helper/cache/cacheKey";
 import { dayjsUtc } from "../../../assets/configs/dayjs/dayjs.config";
 import { safeRedis } from "../../../assets/configs/connect/redis.connect";
 import { syntheticReportRepository } from "../../../repository/synthetic/synthetic.reportRepository";
-import { CriteriaPaperCheck } from "../../../models/admin/criteriaCheck/criteriaPaperCheck";
+import { masterDictionaryService } from "../../admin/masterDictionaryService";
+import { DICTIONARY_CATEGORIES } from "../../../utils/config/masterDictionaryRegistry";
 
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { reports } = CacheKey.synthetic;
@@ -281,13 +282,12 @@ export const statisticErrProductionService = {
 
       // 4. Chạy song song tất cả các truy vấn DB cần thiết
       const [allCriteria, emp, inspections, reportsData] = await Promise.all([
-        CriteriaPaperCheck.findAll({
-          attributes: [
-            ["criteriaPaperCode", "code"],
-            ["criteriaPaperName", "name"],
-          ],
-          raw: true,
-        }) as unknown as Promise<{ code: string; name: string }[]>,
+        masterDictionaryService
+          .getItems({
+            category: DICTIONARY_CATEGORIES.CRITERIA_PAPER_CHECK,
+            includeInactive: true,
+          })
+          .then((items) => items.map((item) => ({ code: item.itemCode, name: item.itemName }))),
 
         effectiveEmployeeId && effectiveEmployeeId !== "all"
           ? syntheticReportRepository.getEmployeeErrorProduction(Number(effectiveEmployeeId))

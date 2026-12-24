@@ -5,7 +5,12 @@ import { Box } from "../models/order/box";
 import { Product } from "../models/product/product";
 import { User } from "../models/user/user";
 import { Order } from "../models/order/order";
-import { FluteRatio } from "../models/admin/fluteRatio";
+import { systemConfigService } from "../service/admin/systemConfigService";
+import {
+  FluteRatioItem,
+  normalizeMatchKey,
+  SYSTEM_CONFIG_KEYS,
+} from "../utils/config/systemConfigRegistry";
 import { OrderImage } from "../models/order/orderImage";
 import { PlanningPaper } from "../models/planning/planningPaper";
 import { PaperClassifications } from "../models/admin/paperClassifications/paperClassifications";
@@ -50,11 +55,13 @@ export const orderRepository = {
   },
 
   findOneFluteRatio: async (flute: string, transaction?: Transaction) => {
-    return await FluteRatio.findOne({
-      where: { fluteName: flute },
-      attributes: ["ratio"],
+    const list = await systemConfigService.getValue<FluteRatioItem[]>(
+      SYSTEM_CONFIG_KEYS.PAPER_FLUTE_RATIOS,
       transaction,
-    });
+    );
+    const target = normalizeMatchKey(flute);
+    const found = list.find((item) => normalizeMatchKey(item.fluteName) === target);
+    return found ? { ratio: found.ratio } : null;
   },
 
   getOrdersByIds: async ({

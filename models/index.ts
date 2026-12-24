@@ -1,8 +1,6 @@
 import { sequelize } from "../assets/configs/connect/database.connect";
-import { initCriteriaBoxCheckModel } from "./admin/criteriaCheck/criteriaBoxCheck";
-import { initCriteriaPaperCheckModel } from "./admin/criteriaCheck/criteriaPaperCheck";
-import { initFluteRatioCoefficientModel } from "./admin/fluteRatio";
-import { initDeliveryLeadTimeModel } from "./admin/deliveryLeadTime";
+import { initSystemConfigModel } from "./admin/systemConfig";
+import { initMasterDictionaryModel } from "./admin/masterDictionary";
 import { initMachineBoxModel } from "./admin/machine/machineBox";
 import { initMachinePaperModel } from "./admin/machine/machinePaper";
 import { initPaperBasisWeightsModel } from "./admin/paperClassifications/paperBasisWeights";
@@ -11,9 +9,6 @@ import { initPaperTypesModel } from "./admin/paperClassifications/paperTypes";
 import { initSupplierPaperCodesModel } from "./admin/paperClassifications/supplierPaperCodes";
 import { initSuppliersModel } from "./admin/paperClassifications/suppliers";
 import { initVehicleModel } from "./admin/vehicle";
-import { initWasteNormBoxModel } from "./admin/waste/wasteNormBox";
-import { initWasteNormPaperModel } from "./admin/waste/wasteNormPaper";
-import { initWaveCrestCoefficientModel } from "./admin/waste/waveCrestCoefficient";
 import { setupAssociations } from "./associations";
 import { initCustomerModel } from "./customer/customer";
 import { initCustomerPaymentModel } from "./customer/customerPayment";
@@ -36,7 +31,6 @@ import { initPaperRequirementLayersModel } from "./planning/requirement/paper_re
 import { initPaperRequirementsModel } from "./planning/requirement/paperRequirements";
 import { initTimeOverflowPlanningModel } from "./planning/timeOverflowPlanning";
 import { initProductModel } from "./product/product";
-import { initQcCriteriaModel } from "./qualityControl/qcCriteria";
 import { initQcInspectionBoxModel } from "./qualityControl/inspection/qcInspectionBox";
 import { initQcInspectionPaperModel } from "./qualityControl/inspection/qcInspectionPaper";
 import { initQcSamepleResultModel } from "./qualityControl/qcSampleResult";
@@ -68,16 +62,9 @@ import { initOutboxEventModel } from "./system/outboxEvent";
 //admin
 const MachinePaper = initMachinePaperModel(sequelize);
 const MachineBox = initMachineBoxModel(sequelize);
-const WasteNormPaper = initWasteNormPaperModel(sequelize);
-const WasteNormBox = initWasteNormBoxModel(sequelize);
-const WaveCrestCoefficient = initWaveCrestCoefficientModel(sequelize);
 const Vehicle = initVehicleModel(sequelize);
-const FluteRatio = initFluteRatioCoefficientModel(sequelize);
-const DeliveryLeadTime = initDeliveryLeadTimeModel(sequelize);
-
-//admin criteria check
-const CriteriaPaperCheck = initCriteriaPaperCheckModel(sequelize);
-const CriteriaBoxCheck = initCriteriaBoxCheckModel(sequelize);
+const SystemConfig = initSystemConfigModel(sequelize);
+const MasterDictionary = initMasterDictionaryModel(sequelize);
 
 //admin paper classifications
 const Suppliers = initSuppliersModel(sequelize);
@@ -126,7 +113,6 @@ const EmployeeCompanyInfo = initEmployeeCompanyInfoModel(sequelize);
 
 //QC
 const QcSession = initQcSessionModel(sequelize);
-const QcCriteria = initQcCriteriaModel(sequelize);
 const QcSampleResult = initQcSamepleResultModel(sequelize);
 const QcShift = initQcShiftModel(sequelize);
 const InspectionRequest = initInspectionRequestModel(sequelize);
@@ -173,16 +159,9 @@ const models = {
   //admin
   MachinePaper,
   MachineBox,
-  WasteNormPaper,
-  WasteNormBox,
-  WaveCrestCoefficient,
   Vehicle,
-  FluteRatio,
-  DeliveryLeadTime,
-
-  //admin criteria check
-  CriteriaPaperCheck,
-  CriteriaBoxCheck,
+  SystemConfig,
+  MasterDictionary,
 
   // admin paper classifications
   Suppliers,
@@ -228,7 +207,6 @@ const models = {
   EmployeeCompanyInfo,
 
   //QC
-  QcCriteria,
   QcSession,
   QcSampleResult,
   QcShift,

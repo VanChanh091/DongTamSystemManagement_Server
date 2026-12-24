@@ -9,9 +9,7 @@ import { PaperClassifications } from "../models/admin/paperClassifications/paper
 import { PaperBasisWeights } from "../models/admin/paperClassifications/paperBasisWeights";
 import { ActionPlanTarget } from "../models/admin/actionPlan/actionPlanTarget";
 import { ActionPlanDebtSnapshot } from "../models/admin/actionPlan/actionPlanDebtSnapshot";
-import { CriteriaBoxCheck } from "../models/admin/criteriaCheck/criteriaBoxCheck";
-import { CriteriaPaperCheck } from "../models/admin/criteriaCheck/criteriaPaperCheck";
-import { QcCriteria } from "../models/qualityControl/qcCriteria";
+import { MasterDictionary } from "../models/admin/masterDictionary";
 import { adminRepository } from "../repository/admin/adminRepository";
 import { actionPlanRepository } from "../repository/admin/actionPlanRepository";
 import { notificationRepository } from "../repository/notificationRepository";
@@ -33,6 +31,7 @@ jest.mock("../assets/configs/connect/redis.connect", () => {
   return {
     __esModule: true,
     default: client,
+    isRedisCacheReady: jest.fn(() => false),
     execRedisOtp: jest.fn(async (fn: () => Promise<any>) => fn()),
     safeRedis: { get: jest.fn(), set: jest.fn(), del: jest.fn() },
   };
@@ -75,12 +74,14 @@ jest.mock("../models/admin/paperClassifications/paperTypes", () => ({
 jest.mock("../models/admin/paperClassifications/paperBasisWeights", () => ({
   PaperBasisWeights: { findAll: jest.fn() },
 }));
-jest.mock("../models/qualityControl/qcCriteria", () => ({ QcCriteria: { create: jest.fn() } }));
-jest.mock("../models/admin/criteriaCheck/criteriaBoxCheck", () => ({
-  CriteriaBoxCheck: { findAll: jest.fn(), create: jest.fn() },
-}));
-jest.mock("../models/admin/criteriaCheck/criteriaPaperCheck", () => ({
-  CriteriaPaperCheck: { findAll: jest.fn(), create: jest.fn() },
+jest.mock("../models/admin/masterDictionary", () => ({
+  MasterDictionary: {
+    findAll: jest.fn(() => Promise.resolve([])),
+    findOne: jest.fn(() => Promise.resolve(null)),
+    findByPk: jest.fn(() => Promise.resolve(null)),
+    create: jest.fn((data: any) => Promise.resolve({ dictionaryId: 1, ...data })),
+    destroy: jest.fn(() => Promise.resolve(1)),
+  },
 }));
 jest.mock("../models/admin/actionPlan/actionPlanTarget", () => ({
   ActionPlanTarget: { bulkCreate: jest.fn() },
@@ -412,18 +413,21 @@ describe("adminCriteriaService, adminCriteriaCheckService & actionPlanService", 
   });
 
   it("adminCriteriaService & adminCriteriaCheckService chọn đúng model và ném 404 CRITERIA_NOT_FOUND", async () => {
-    jest.mocked(qcRepository.findByPk).mockResolvedValueOnce(null);
     await expect(adminCriteriaService.updateCriteria(1, {} as any)).rejects.toMatchObject({
       statusCode: 404,
       errorCode: "CRITERIA_NOT_FOUND",
     });
-    await adminCriteriaService.createNewCriteria({ criteriaCode: "K1" } as any);
-    expect(QcCriteria.create).toHaveBeenCalled();
+    const created = await adminCriteriaService.createNewCriteria({
+      processType: "paper",
+      criteriaCode: "K1",
+      criteriaName: "Kiểm tra 1",
+      isRequired: true,
+    } as any);
+    expect(created.data.criteriaCode).toBe("K1");
 
     await adminCriteriaCheckService.getAllCriteriaCheck("true", "Máy 1800");
-    expect(CriteriaPaperCheck.findAll).toHaveBeenCalled();
     await adminCriteriaCheckService.getAllCriteriaCheck("false");
-    expect(CriteriaBoxCheck.findAll).toHaveBeenCalled();
+    expect(MasterDictionary.findAll).toHaveBeenCalledTimes(2);
   });
 
   it("actionPlanService: getYearlyActionPlan (cache/DB), saveYearlyTargets & captureDebtSnapshot (cron ngày 1/15)", async () => {
