@@ -70,15 +70,22 @@ const exportDebtCustomer = async (req, res, next) => {
 exports.exportDebtCustomer = exportDebtCustomer;
 //=================================PAYMENT=======================================
 const paymentDebtByCustomerId = async (req, res, next) => {
-    const { customerId, amount, outboundSlipCodes } = req.body;
+    const { customerId, amount, outboundSlipCodes, paymentMethod } = req.body;
     try {
-        if (!customerId) {
-            throw appError_1.AppError.BadRequest("Cần truyền mã khách hàng khi chốt nợ thủ công", "MISSING_CUSTOMER_ID");
+        if (!customerId || !customerId.trim()) {
+            throw appError_1.AppError.BadRequest("Cần truyền mã khách hàng khi thanh toán công nợ", "MISSING_CUSTOMER_ID");
         }
+        const normalizedMethod = paymentMethod ?? "MANUAL";
+        if (!["MANUAL", "surplus"].includes(normalizedMethod)) {
+            throw appError_1.AppError.BadRequest("Phương thức thanh toán không hợp lệ", "INVALID_PAYMENT_METHOD");
+        }
+        const parsedAmount = amount !== undefined && amount !== null && String(amount).trim() !== ""
+            ? Number(amount)
+            : undefined;
         const response = await debtManagementService_1.debtManagementService.paymentDebtByCustomerId({
-            customerId,
-            amount,
-            paymentMethod: "MANUAL",
+            customerId: customerId.trim(),
+            amount: parsedAmount,
+            paymentMethod: normalizedMethod,
             outboundSlipCodes,
         });
         return res.status(200).json(response);

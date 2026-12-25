@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.paymentAllocationService = void 0;
 const appError_1 = require("../../utils/appError");
+const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 const paymentAllocationRepository_1 = require("../../repository/debt/paymentAllocationRepository");
 const excelExporter_1 = require("../../utils/helper/export/excelExporter");
 const paymentAllocation_1 = require("../../models/warehouse/payment/paymentAllocation");
@@ -16,7 +17,13 @@ exports.paymentAllocationService = {
             if (!result) {
                 throw appError_1.AppError.NotFound("Không tìm thấy thông tin phiếu xuất kho", "OUTBOUND_NOT_FOUND");
             }
-            return { message: "Lấy lịch sử cấn trừ của phiếu thành công", data: result };
+            const formattedData = result.map((item) => ({
+                ...item,
+                createdAt: item.createdAt
+                    ? (0, dayjs_config_1.dayjsUtc)(item.createdAt).tz(dayjs_config_1.VN_TZ).format("YYYY-MM-DDTHH:mm:ss")
+                    : null,
+            }));
+            return { message: "Lấy lịch sử cấn trừ của phiếu thành công", data: formattedData };
         }
         catch (error) {
             console.error("get outbound allocation history failed", error);

@@ -47,6 +47,10 @@ var RequestType;
     RequestType["CREDIT_LIMIT_REJECTED"] = "CREDIT_LIMIT_REJECTED";
     // order escalation
     RequestType["ORDER_ESCALATE_ADMIN"] = "ORDER_ESCALATE_ADMIN";
+    // order delivery date confirmation by planning
+    RequestType["ORDER_DELIVERY_CONFIRM_REQUEST"] = "ORDER_DELIVERY_CONFIRM_REQUEST";
+    RequestType["ORDER_DELIVERY_CONFIRM_APPROVED"] = "ORDER_DELIVERY_CONFIRM_APPROVED";
+    RequestType["ORDER_DELIVERY_CONFIRM_REJECTED"] = "ORDER_DELIVERY_CONFIRM_REJECTED";
 })(RequestType || (exports.RequestType = RequestType = {}));
 var RequestAction;
 (function (RequestAction) {
@@ -132,6 +136,26 @@ exports.REQUEST_CONFIG = {
         titleCreate: (orderId) => orderId ? `Trình duyệt đơn hàng ${orderId}` : "Có đơn hàng mới trình duyệt",
         titleApproved: "Đơn hàng đã được duyệt",
         titleRejected: "Đơn hàng bị từ chối",
+    },
+    //order delivery date confirmation by planning
+    [RequestType.ORDER_DELIVERY_CONFIRM_REQUEST]: {
+        titleCreate: (orderId) => orderId
+            ? `Đơn hàng ${orderId} cần được xác nhận ngày giao gấp`
+            : "Có đơn hàng cần được xác nhận ngày giao gấp",
+        titleApproved: "Kế hoạch đã xác nhận ngày giao hàng",
+        titleRejected: "Kế hoạch từ chối ngày giao hàng",
+    },
+    [RequestType.ORDER_DELIVERY_CONFIRM_APPROVED]: {
+        titleCreate: (orderId) => orderId
+            ? `Kế hoạch đã xác nhận ngày giao cho đơn ${orderId}`
+            : "Kế hoạch đã xác nhận ngày giao hàng",
+        titleApproved: "Đã xem",
+        titleRejected: "Đã xem",
+    },
+    [RequestType.ORDER_DELIVERY_CONFIRM_REJECTED]: {
+        titleCreate: (orderId) => orderId ? `Kế hoạch từ chối ngày giao cho đơn ${orderId}` : "Kế hoạch từ chối ngày giao hàng",
+        titleApproved: "Đã xem",
+        titleRejected: "Đã xem",
     },
 };
 //# sourceMappingURL=requestType.js.map

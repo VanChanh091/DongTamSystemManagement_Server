@@ -23,6 +23,7 @@ import {
 } from "../../utils/helper/modelHelper/paperCodeHelper";
 import { CrudHelper } from "../../repository/helper/crud.helper.repository";
 import { adminRepository } from "../../repository/admin/adminRepository";
+import { CacheManager } from "../../utils/helper/cache/cacheManager";
 
 export const adminPaperCodeService = {
   //=============================== SUPPLIERS =================================
@@ -34,7 +35,7 @@ export const adminPaperCodeService = {
     data: Partial<SuppliersCreationAttributes>;
   }) => {
     try {
-      return await runInTransaction(async (transaction: Transaction) => {
+      const result = await runInTransaction(async (transaction: Transaction) => {
         const existingSupplier = await Suppliers.findByPk(supplierId, { transaction });
 
         if (!existingSupplier) {
@@ -105,6 +106,8 @@ export const adminPaperCodeService = {
           data: { supplierId, ...data },
         };
       });
+      await CacheManager.clear("paperCodes");
+      return result;
     } catch (error) {
       console.error("Update supplier failed:", error);
       if (error instanceof AppError) throw error;
@@ -114,7 +117,7 @@ export const adminPaperCodeService = {
 
   toggleActiveSupplier: async ({ supplierId }: { supplierId: number }) => {
     try {
-      return await runInTransaction(async (transaction: Transaction) => {
+      const result = await runInTransaction(async (transaction: Transaction) => {
         const supplier = await Suppliers.findByPk(supplierId, { transaction });
 
         if (!supplier) {
@@ -131,6 +134,8 @@ export const adminPaperCodeService = {
 
         return { message: `Successfully toggled supplier status ` };
       });
+      await CacheManager.clear("paperCodes");
+      return result;
     } catch (error) {
       console.error("Toggle active supplier failed:", error);
       if (error instanceof AppError) throw error;
@@ -151,7 +156,7 @@ export const adminPaperCodeService = {
 
   createSupplierPaperCode: async (items: SupplierPaperCodesCreationAttributes[]) => {
     try {
-      return await runInTransaction(async (transaction) => {
+      const result = await runInTransaction(async (transaction) => {
         const { supplierMap, paperTypeMap } = await getSupplierAndPaperTypeMaps({
           supplierIds: items.map((i) => i.supplierId),
           paperTypeIds: items.map((i) => i.paperTypeId),
@@ -186,6 +191,8 @@ export const adminPaperCodeService = {
           data: newSupplierPaperCodes,
         };
       });
+      await CacheManager.clear("paperCodes");
+      return result;
     } catch (error) {
       console.error("create supplier paper codes failed:", error);
       if (error instanceof AppError) throw error;
@@ -195,7 +202,7 @@ export const adminPaperCodeService = {
 
   updateSupplierPaperCode: async (items: SupplierPaperCodesAttributes[]) => {
     try {
-      return await runInTransaction(async (transaction) => {
+      const result = await runInTransaction(async (transaction) => {
         const targetIds = items.map((i) => i.supplierPaperId);
         const existingRecords = await SupplierPaperCodes.findAll({
           where: { supplierPaperId: { [Op.in]: targetIds } },
@@ -264,6 +271,8 @@ export const adminPaperCodeService = {
 
         return { message: `Successfully updated ${items.length} records` };
       });
+      await CacheManager.clear("paperCodes");
+      return result;
     } catch (error) {
       console.error("update supplier paper codes failed:", error);
       if (error instanceof AppError) throw error;
@@ -293,7 +302,7 @@ export const adminPaperCodeService = {
 
   createPaperClassification: async (items: PaperClassificationsCreationAttributes[]) => {
     try {
-      return await runInTransaction(async (transaction) => {
+      const result = await runInTransaction(async (transaction) => {
         const { supplierPaperMap, basisWeightMap } = await getClassificationDependencyMaps({
           supplierPaperIds: items.map((i) => i.supplierPaperId),
           basisWeightIds: items.map((i) => i.basisWeightId),
@@ -334,6 +343,8 @@ export const adminPaperCodeService = {
 
         return { message: "Successfully created paper classifications", data: newClassifications };
       });
+      await CacheManager.clear("paperCodes");
+      return result;
     } catch (error) {
       console.error("create paper classification failed:", error);
       if (error instanceof AppError) throw error;
@@ -343,7 +354,7 @@ export const adminPaperCodeService = {
 
   updatePaperClassification: async (items: PaperClassificationsAttributes[]) => {
     try {
-      return await runInTransaction(async (transaction) => {
+      const result = await runInTransaction(async (transaction) => {
         const targetIds = items.map((i) => i.classificationId);
         const existingRecords = await PaperClassifications.findAll({
           where: { classificationId: { [Op.in]: targetIds } },
@@ -419,6 +430,8 @@ export const adminPaperCodeService = {
 
         return { message: `Successfully updated ${items.length} records` };
       });
+      await CacheManager.clear("paperCodes");
+      return result;
     } catch (error) {
       console.error("update paper classification failed:", error);
       if (error instanceof AppError) throw error;

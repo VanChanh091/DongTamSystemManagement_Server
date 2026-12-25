@@ -75,7 +75,6 @@ const evaluateOrderDeliveryLeadTime = async ({ orderFields, isBox, typeProduct, 
             paperDays: 0,
             boxDays: 0,
             minRequiredDays: 0,
-            workingDays: 0,
         };
     }
     const allRules = await systemConfigService_1.systemConfigService.getValue(systemConfigRegistry_1.SYSTEM_CONFIG_KEYS.ORDER_DELIVERY_LEAD_TIMES, transaction);
@@ -91,7 +90,6 @@ const evaluateOrderDeliveryLeadTime = async ({ orderFields, isBox, typeProduct, 
             paperDays: 0,
             boxDays: 0,
             minRequiredDays: 0,
-            workingDays: 0,
         };
     }
     const boxRule = isBox ? activeRules.find((r) => r.category === "BOX") : undefined;
@@ -99,7 +97,6 @@ const evaluateOrderDeliveryLeadTime = async ({ orderFields, isBox, typeProduct, 
     const boxDays = isBox ? (boxRule?.minDays ?? 0) : 0;
     const minRequiredDays = paperDays + boxDays;
     const workingMs = (0, exports.calculateWorkingMsExcludingSundays)(baseDate, shippingDate);
-    const workingDays = Number((workingMs / exports.MS_PER_DAY).toFixed(2));
     const requiresPlanConfirm = workingMs + CLOCK_SKEW_TOLERANCE_MS < minRequiredDays * exports.MS_PER_DAY;
     return {
         requiresPlanConfirm,
@@ -108,7 +105,6 @@ const evaluateOrderDeliveryLeadTime = async ({ orderFields, isBox, typeProduct, 
         paperDays,
         boxDays,
         minRequiredDays,
-        workingDays,
     };
 };
 exports.evaluateOrderDeliveryLeadTime = evaluateOrderDeliveryLeadTime;

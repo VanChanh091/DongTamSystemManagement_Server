@@ -40,7 +40,7 @@ const validateCustomerAndProduct = async (customerId, productId, transaction) =>
     if (!product) {
         return { success: false, statusCode: 404, message: "Product not found" };
     }
-    return { success: true };
+    return { success: true, product };
 };
 exports.validateCustomerAndProduct = validateCustomerAndProduct;
 const generateOrderId = async (prefix, transaction) => {

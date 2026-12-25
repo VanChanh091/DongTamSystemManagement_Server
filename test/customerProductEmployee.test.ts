@@ -175,6 +175,7 @@ describe("customerService", () => {
     expect(searchMock).toHaveBeenCalledWith(
       "",
       expect.objectContaining({ filter: expect.any(String) }),
+      expect.objectContaining({ signal: expect.anything() }),
     );
   });
 

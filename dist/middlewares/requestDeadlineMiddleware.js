@@ -1,10 +1,19 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.requestDeadline = exports.RequestDeadlineError = exports.ClientDisconnectedError = void 0;
 exports.getRequestDeadlineContext = getRequestDeadlineContext;
+const dotenv_1 = __importDefault(require("dotenv"));
+dotenv_1.default.config();
 const async_hooks_1 = require("async_hooks");
-const DEFAULT_TIMEOUT_MS = 15_000; // 15s cho API nghiệp vụ thông thường
-const HEAVY_ROUTE_TIMEOUT_MS = 90_000; // 90s cho route export Excel/PDF, báo cáo, resync Meilisearch
+const parsePositiveInt = (raw, fallback) => {
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+};
+const DEFAULT_TIMEOUT_MS = parsePositiveInt(process.env.REQUEST_DEFAULT_TIMEOUT_MS, 15_000); // 15s cho API nghiệp vụ thông thường
+const HEAVY_ROUTE_TIMEOUT_MS = parsePositiveInt(process.env.REQUEST_HEAVY_ROUTE_TIMEOUT_MS, 90_000); // 90s cho route export Excel/PDF, báo cáo, resync Meilisearch
 const requestDeadlineStorage = new async_hooks_1.AsyncLocalStorage();
 /**
  * Lấy abortSignal & ngân sách thời gian còn lại của HTTP request hiện tại.

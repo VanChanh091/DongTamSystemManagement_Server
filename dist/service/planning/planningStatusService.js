@@ -33,36 +33,12 @@ const paperRequirements_1 = require("../../models/planning/requirement/paperRequ
 const crud_helper_repository_1 = require("../../repository/helper/crud.helper.repository");
 const orderApproved_1 = require("../../models/order/orderApproved");
 const devEnvironment = process.env.NODE_ENV !== "production";
-const { stop, order } = cacheKey_1.CacheKey.planning;
+const { stop } = cacheKey_1.CacheKey.planning;
 exports.planningStatusService = {
     //===============================PLANNING ORDER=====================================
-    //"unplanned" | "planned" | "partial"
     getOrderAccept: async (type) => {
-        // const cacheKey = order.all;
         try {
-            // const { isChanged: order } = await CacheManager.check(
-            //   [{ model: Order, where: { status: "accept" } }],
-            //   "planningOrder",
-            // );
-            // const { isChanged: planningPaper } = await CacheManager.check(
-            //   [
-            //     { model: PlanningPaper },
-            //     { model: timeOverflowPlanning, where: { planningId: { [Op.ne]: null } } },
-            //   ],
-            //   "planningOrderPaper",
-            //   { setCache: false },
-            // );
-            // const isChangedData = order || planningPaper;
-            // if (isChangedData) {
-            //   await CacheManager.clear("orderAccept");
-            // } else {
-            //   const cachedData = await redisCache.get(cacheKey);
-            //   if (cachedData) {
-            //     return { ...JSON.parse(cachedData), fromCache: true };
-            //   }
-            // }
             const result = await planningStatusRepository_1.planningStatusRepository.getOrderAccept(type);
-            // await redisCache.set(cacheKey, JSON.stringify(result), "EX", 3600);
             return { message: "get order accept successfully", data: result };
         }
         catch (error) {

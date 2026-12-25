@@ -3,19 +3,23 @@
     <channel>
         <title>DongTam Updates</title>
         <item>
-            <title>Version 5.0.3</title>
-            <sparkle:version>5.0.3</sparkle:version> 
+            <title>Version 5.0.4</title>
+            <sparkle:version>5.0.4</sparkle:version>
             <description>
-                Cho phép thêm nhiều ảnh vào form xin cấp hạn mức
-                Thêm chức năng xuất excel số lượng kiểm tra sản xuất
-                Điều chỉnh logic tính toán ở kế hoạch và điều chuyển số lượng
+                Thêm chức năng Kế hoạch xác nhận ngày giao hàng và cấu hình thời gian giao hàng tối thiểu
+                Thêm chức năng xuất file PDF thông tin khách hàng và bổ sung trường email
+                Hỗ trợ thanh toán công nợ bằng tiền dư khách hàng
+                Thêm tìm kiếm và lọc theo ngày cho yêu cầu cấn trừ công nợ
+                Thêm lọc đơn hàng đã duyệt nhưng chưa lên kế hoạch hoặc lên kế hoạch một phần
+                Bổ sung thông tin sản phẩm ở Kế hoạch thùng và Sản xuất thùng
+                Thêm vai trò Kiểm soát viên
             </description>
-            <pubDate>Wed, 16 December 2026</pubDate>
-            <enclosure url="dongtam.exe" 
-                    sparkle:os="windows" 
-                    length="12345678" 
-                    type="application/octet-stream" 
+            <pubDate>Fri, 25 December 2026</pubDate>
+            <enclosure url="dongtam.exe"
+                    sparkle:os="windows"
+                    length="12345678"
+                    type="application/octet-stream"
             />
         </item>
     </channel>
-</rss>  
+</rss>

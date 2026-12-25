@@ -157,16 +157,14 @@ exports.adminService = {
                 ...new Set(orders.map((o) => (0, orderHelpers_1.extractOrderGroupPrefix)(o.orderId)).filter(Boolean)),
             ];
             const minDepositRate = (0, paymentConfigValidator_1.getMinDepositRate)();
-            const [debtMap, pendingOutboundDebtMap, overdueCustomerSet, groupTotalsMap, depositMap] = await Promise.all([
+            const [debtMap, pendingOutboundDebtMap, overdueCustomerSet, groupTotalsMap, depositMap,] = await Promise.all([
                 customerIds.length
                     ? debtRepository_1.debtRepository.getCustomersCurrentDebt(customerIds)
                     : new Map(),
                 customerIds.length
                     ? debtRepository_1.debtRepository.getCustomersPendingOutboundDebt(customerIds)
                     : new Map(),
-                customerIds.length
-                    ? debtRepository_1.debtRepository.getOverdueCustomerIds(customerIds)
-                    : new Set(),
+                customerIds.length ? debtRepository_1.debtRepository.getOverdueCustomerIds(customerIds) : new Set(),
                 groupPrefixes.length
                     ? debtRepository_1.debtRepository.getGroupTotalsByOrderGroups(groupPrefixes)
                     : new Map(),

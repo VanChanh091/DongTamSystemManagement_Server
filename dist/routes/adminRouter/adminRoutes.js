@@ -11,6 +11,7 @@ const adminWasteNormController_1 = require("../../controller/admin/adminWasteNor
 const adminController_1 = require("../../controller/admin/adminController");
 const adminPaperCodeController_1 = require("../../controller/admin/adminPaperCodeController");
 const actionPlanController_1 = require("../../controller/actionPlan/actionPlanController");
+const adminConfigController_1 = require("../../controller/admin/adminConfigController");
 const router = (0, express_1.Router)();
 const authorizeAdmin = () => (0, permissionMiddleware_1.authorizeAccess)({});
 const authorizeManagerSale = () => (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Sale"], roles: ["manager"], requireDept: true });
@@ -95,5 +96,10 @@ router.put("/paper-classifications", authMiddleware_1.default, authorizeAdmin(),
 router.get("/action-plan", authMiddleware_1.default, actionPlanController_1.getYearlyActionPlan);
 router.post("/action-plan/targets", authMiddleware_1.default, authorizeAdmin(), actionPlanController_1.saveYearlyTargets);
 router.post("/action-plan/debt-snapshot", authMiddleware_1.default, authorizeAdmin(), actionPlanController_1.triggerDebtSnapshot);
+// ====================== DELIVERY LEAD TIME ==========================
+router.get("/delivery-lead-times", authMiddleware_1.default, adminConfigController_1.getDeliveryLeadTimes);
+router.post("/delivery-lead-times", authMiddleware_1.default, authorizeAdmin(), adminConfigController_1.handleDeliveryLeadTime);
+router.put("/delivery-lead-times", authMiddleware_1.default, authorizeAdmin(), adminConfigController_1.handleDeliveryLeadTime);
+router.delete("/delivery-lead-times", authMiddleware_1.default, authorizeAdmin(), adminConfigController_1.deleteDeliveryLeadTime);
 exports.default = router;
 //# sourceMappingURL=adminRoutes.js.map

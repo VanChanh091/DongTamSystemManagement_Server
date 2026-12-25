@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.revokeApprovedOrderDepositSurplus = exports.restoreSurplusAllocations = exports.applyCustomerSurplusToOutbound = exports.convertFreeSurplusToOrderDeposit = exports.getAvailableSurplusSummaryForDeposit = exports.getFreeAvailableSurplusesForCustomer = exports.getFinishedOrderGroupSet = exports.saveCustomerSurplus = void 0;
+exports.payOutboundsFromFreeSurplus = exports.revokeApprovedOrderDepositSurplus = exports.restoreSurplusAllocations = exports.applyCustomerSurplusToOutbound = exports.convertFreeSurplusToOrderDeposit = exports.getAvailableSurplusSummaryForDeposit = exports.getFreeAvailableSurplusesForCustomer = exports.getFinishedOrderGroupSet = exports.saveCustomerSurplus = void 0;
 const sequelize_1 = require("sequelize");
 const customerPayment_1 = require("../../../models/customer/customerPayment");
 const core_debt_helper_1 = require("../core_debt_helper");
@@ -562,4 +562,202 @@ const revokeApprovedOrderDepositSurplus = async ({ requestId, customerId, transa
     }
 };
 exports.revokeApprovedOrderDepositSurplus = revokeApprovedOrderDepositSurplus;
+/**
+ * Thanh toán công nợ cho các PXK từ tiền dư TỰ DO khả dụng của khách hàng:
+ * - Chỉ sử dụng tiền dư tự do (DEBT_DEDUCTION, DIRECT_PAYMENT, EXCEL_IMPORT)
+ *   và phần dư cọc ORDER_DEPOSIT của các nhóm đơn ĐÃ HOÀN TẤT (đã trừ phiếu cọc surplus đang pending).
+ * - Khi chỉ định outboundSlipCodes: chỉ cấn trừ tối đa đúng tổng nợ của các PXK đã chọn
+ *   (nếu không truyền amount thì tự động bốc đủ số tiền cần thanh toán của các PXK đó).
+ * - Không tạo ngược lại bản ghi CustomerSurplus mới từ phần dư chưa dùng.
+ */
+const payOutboundsFromFreeSurplus = async ({ customerId, amount, outboundSlipCodes, outbounds, transaction, }) => {
+    const normalizedSlipCodes = Array.from(new Set((outboundSlipCodes ?? []).map((code) => String(code || "").trim()).filter(Boolean)));
+    const hasExplicitAmount = amount !== undefined && amount !== null;
+    if (hasExplicitAmount && (!Number.isFinite(amount) || amount <= 0)) {
+        throw appError_1.AppError.BadRequest("Số tiền phải lớn hơn 0", "INVALID_AMOUNT");
+    }
+    if (!hasExplicitAmount && normalizedSlipCodes.length === 0) {
+        throw appError_1.AppError.BadRequest("Vui lòng nhập số tiền thanh toán hoặc mã phiếu xuất kho", "INVALID_AMOUNT");
+    }
+    // 1. Xác định danh sách PXK mục tiêu
+    let targetOutbounds = [];
+    if (normalizedSlipCodes.length > 0) {
+        const outboundByCode = new Map();
+        for (const ob of outbounds) {
+            if (ob.outboundSlipCode) {
+                outboundByCode.set(String(ob.outboundSlipCode).trim().toUpperCase(), ob);
+            }
+        }
+        for (const slipCode of normalizedSlipCodes) {
+            const matched = outboundByCode.get(slipCode.toUpperCase());
+            if (!matched) {
+                throw appError_1.AppError.BadRequest(`Không tìm thấy PXK: ${slipCode}`, "OUTBOUND_NOT_FOUND");
+            }
+            if ((0, core_debt_helper_1.round2)(Number(matched.remainingAmount || 0)) < SURPLUS_EPSILON) {
+                throw appError_1.AppError.BadRequest(`PXK: ${slipCode} đã được thanh toán hết`, "OUTBOUND_ALREADY_PAID");
+            }
+            targetOutbounds.push(matched);
+        }
+    }
+    else {
+        targetOutbounds = outbounds.filter((ob) => (0, core_debt_helper_1.round2)(Number(ob.remainingAmount || 0)) >= SURPLUS_EPSILON);
+        if (targetOutbounds.length === 0) {
+            throw appError_1.AppError.BadRequest("Khách hàng không có phiếu xuất kho nào cần thanh toán", "NO_UNPAID_OUTBOUND");
+        }
+    }
+    const targetTotalRemaining = (0, core_debt_helper_1.round2)(targetOutbounds.reduce((sum, ob) => sum + Number(ob.remainingAmount || 0), 0));
+    const requestedAmount = hasExplicitAmount ? (0, core_debt_helper_1.round2)(amount) : targetTotalRemaining;
+    const amountToAllocate = (0, core_debt_helper_1.round2)(Math.min(requestedAmount, targetTotalRemaining));
+    if (amountToAllocate < SURPLUS_EPSILON) {
+        throw appError_1.AppError.BadRequest("Không có khoản công nợ hợp lệ để thanh toán", "NO_UNPAID_OUTBOUND");
+    }
+    // 2. Khóa CustomerPayment -> CustomerSurplus (giữ đúng thứ tự lock)
+    const lockedPayment = await lockCustomerPaymentRow({
+        customerId,
+        createIfMissing: false,
+        transaction,
+    });
+    const { freeSurpluses, freeSurplusBalance, lockedDepositBalance } = await (0, exports.getFreeAvailableSurplusesForCustomer)({
+        customerId,
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+    });
+    const rawPending = await debtDeductionRequest_1.DebtDeductionRequest.sum("amountRequested", {
+        where: {
+            customerId,
+            requestType: "ORDER_DEPOSIT",
+            paymentMethod: "surplus",
+            status: "pending",
+        },
+        transaction,
+    });
+    const pendingSurplusDeposit = (0, core_debt_helper_1.round2)(Number(rawPending || 0));
+    const usableFreeSurplus = Math.max(0, (0, core_debt_helper_1.round2)(freeSurplusBalance - pendingSurplusDeposit));
+    if (usableFreeSurplus < SURPLUS_EPSILON) {
+        const lockedHint = lockedDepositBalance > 0
+            ? ` (hiện còn ${Math.round(lockedDepositBalance).toLocaleString()}đ đang khóa cọc cho đơn chưa hoàn tất)`
+            : "";
+        throw appError_1.AppError.BadRequest(`Khách hàng không có tiền dư tự do khả dụng để thanh toán${lockedHint}!`, "INSUFFICIENT_SURPLUS");
+    }
+    if (usableFreeSurplus < amountToAllocate) {
+        throw appError_1.AppError.BadRequest(`Tiền dư tự do khả dụng (${Math.round(usableFreeSurplus).toLocaleString()}đ) không đủ để thanh toán ${Math.round(amountToAllocate).toLocaleString()}đ!`, "INSUFFICIENT_SURPLUS");
+    }
+    // 3. Phân bổ FIFO từ freeSurpluses vào targetOutbounds (tính toán trong RAM, không query trong vòng lặp)
+    let remainingToPay = amountToAllocate;
+    let surplusIdx = 0;
+    let currentSurplusRem = freeSurpluses.length > 0 ? (0, core_debt_helper_1.round2)(Number(freeSurpluses[0].remainingAmount || 0)) : 0;
+    const surplusStateMap = new Map();
+    const updatedOutboundData = [];
+    const allocationsToCreate = [];
+    const allocatedAt = new Date();
+    let actualAllocated = 0;
+    let totalRemovedFromBalance = 0;
+    for (const outbound of targetOutbounds) {
+        if (remainingToPay < SURPLUS_EPSILON)
+            break;
+        const obRemaining = (0, core_debt_helper_1.round2)(Number(outbound.remainingAmount || 0));
+        if (obRemaining < SURPLUS_EPSILON)
+            continue;
+        let obNeed = (0, core_debt_helper_1.round2)(Math.min(obRemaining, remainingToPay));
+        let obPaidAdded = 0;
+        while (obNeed >= SURPLUS_EPSILON && surplusIdx < freeSurpluses.length) {
+            const surplus = freeSurpluses[surplusIdx];
+            if (currentSurplusRem < SURPLUS_EPSILON) {
+                surplusIdx++;
+                currentSurplusRem =
+                    surplusIdx < freeSurpluses.length
+                        ? (0, core_debt_helper_1.round2)(Number(freeSurpluses[surplusIdx].remainingAmount || 0))
+                        : 0;
+                continue;
+            }
+            const take = (0, core_debt_helper_1.round2)(Math.min(obNeed, currentSurplusRem));
+            if (take <= 0)
+                break;
+            const rawNextRem = (0, core_debt_helper_1.round2)(currentSurplusRem - take);
+            const isExhausted = rawNextRem < SURPLUS_EPSILON;
+            const nextRem = isExhausted ? 0 : rawNextRem;
+            const prevState = surplusStateMap.get(surplus.surplusId);
+            const baseUsed = prevState ? prevState.usedAmount : Number(surplus.usedAmount || 0);
+            const nextUsed = isExhausted
+                ? (0, core_debt_helper_1.round2)(Number(surplus.initialAmount || 0))
+                : (0, core_debt_helper_1.round2)(baseUsed + take);
+            const removedDelta = (0, core_debt_helper_1.round2)(currentSurplusRem - nextRem);
+            surplusStateMap.set(surplus.surplusId, {
+                surplus,
+                usedAmount: nextUsed,
+                remainingAmount: nextRem,
+                status: isExhausted ? "exhausted" : "available",
+            });
+            allocationsToCreate.push({
+                outboundId: outbound.outboundId,
+                requestId: surplus.requestId ?? undefined,
+                surplusId: surplus.surplusId,
+                customerId,
+                amountAllocation: take,
+                paymentMethod: "surplus",
+                allocatedAt,
+            });
+            currentSurplusRem = nextRem;
+            obNeed = Math.max(0, (0, core_debt_helper_1.round2)(obNeed - take));
+            obPaidAdded = (0, core_debt_helper_1.round2)(obPaidAdded + take);
+            actualAllocated = (0, core_debt_helper_1.round2)(actualAllocated + take);
+            totalRemovedFromBalance = (0, core_debt_helper_1.round2)(totalRemovedFromBalance + removedDelta);
+            remainingToPay = Math.max(0, (0, core_debt_helper_1.round2)(remainingToPay - take));
+            if (isExhausted) {
+                surplusIdx++;
+                currentSurplusRem =
+                    surplusIdx < freeSurpluses.length
+                        ? (0, core_debt_helper_1.round2)(Number(freeSurpluses[surplusIdx].remainingAmount || 0))
+                        : 0;
+            }
+        }
+        if (obPaidAdded > 0) {
+            const newPaid = (0, core_debt_helper_1.round2)(Number(outbound.paidAmount || 0) + obPaidAdded);
+            const rawObNextRem = (0, core_debt_helper_1.round2)(obRemaining - obPaidAdded);
+            const newRemaining = rawObNextRem < SURPLUS_EPSILON ? 0 : rawObNextRem;
+            updatedOutboundData.push({
+                ...outbound,
+                paidAmount: newPaid,
+                remainingAmount: newRemaining,
+                status: newRemaining === 0 ? "paid" : "partial",
+            });
+        }
+    }
+    // 4. Bulk update CustomerSurplus & đồng bộ CustomerPayment.surplusBalance
+    if (surplusStateMap.size > 0) {
+        const surplusUpdates = Array.from(surplusStateMap.values()).map(({ surplus, usedAmount, remainingAmount, status }) => {
+            surplus.usedAmount = usedAmount;
+            surplus.remainingAmount = remainingAmount;
+            surplus.status = status;
+            return {
+                surplusId: surplus.surplusId,
+                customerId: surplus.customerId,
+                sourceType: surplus.sourceType,
+                paymentMethod: surplus.paymentMethod || "MANUAL",
+                initialAmount: Number(surplus.initialAmount || 0),
+                usedAmount,
+                remainingAmount,
+                status,
+            };
+        });
+        await customerSurplus_1.CustomerSurplus.bulkCreate(surplusUpdates, {
+            updateOnDuplicate: ["usedAmount", "remainingAmount", "status"],
+            transaction,
+        });
+    }
+    if (totalRemovedFromBalance > 0) {
+        await applySurplusBalanceDelta({
+            lockedPayment,
+            delta: -totalRemovedFromBalance,
+            transaction,
+        });
+    }
+    return {
+        allocatedTotal: actualAllocated,
+        remainingFreeSurplus: Math.max(0, (0, core_debt_helper_1.round2)(usableFreeSurplus - totalRemovedFromBalance)),
+        updatedOutboundData,
+        allocationsToCreate,
+    };
+};
+exports.payOutboundsFromFreeSurplus = payOutboundsFromFreeSurplus;
 //# sourceMappingURL=surplusHelper.js.map

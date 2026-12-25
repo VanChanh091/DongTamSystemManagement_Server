@@ -354,6 +354,19 @@ globals_1.jest.mock("../repository/helper/crud.helper.repository", () => ({
             .mocked(paymentAllocationRepository_1.paymentAllocationRepository.getOutboundAllocationHistory)
             .mockResolvedValueOnce(null);
         await (0, globals_1.expect)(paymentAllocationService_1.paymentAllocationService.getPaymentAlocationHistory({ outboundId: 99 })).rejects.toMatchObject({ errorCode: "OUTBOUND_NOT_FOUND" });
+        globals_1.jest.mocked(paymentAllocationRepository_1.paymentAllocationRepository.getOutboundAllocationHistory).mockResolvedValueOnce([
+            {
+                allocationId: 1,
+                surplusId: 1,
+                amountAllocation: 9764928,
+                paymentMethod: "bank_transfer",
+                createdAt: new Date("2026-12-18T06:12:00.000Z"),
+            },
+        ]);
+        const historyRes = await paymentAllocationService_1.paymentAllocationService.getPaymentAlocationHistory({
+            outboundId: 100,
+        });
+        (0, globals_1.expect)(historyRes.data[0].createdAt).toBe("2026-12-18T13:12:00");
     });
     (0, globals_1.it)("customerCreditService: hỗ trợ lưu nhiều ảnh khi tạo, cập nhật (thêm/xóa) và xóa request", async () => {
         globals_1.jest

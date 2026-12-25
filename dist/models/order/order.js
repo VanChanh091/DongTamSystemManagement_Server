@@ -15,6 +15,7 @@ function initOrderModel(sequelize) {
         planning: 4,
         stop: 5,
         completed: 6,
+        waiting_plan_confirm: 7,
     };
     Order.init({
         orderId: { type: sequelize_1.DataTypes.STRING(15), allowNull: false, primaryKey: true },
@@ -55,7 +56,7 @@ function initOrderModel(sequelize) {
         volume: { type: sequelize_1.DataTypes.DOUBLE, allowNull: false },
         instructSpecial: { type: sequelize_1.DataTypes.STRING },
         status: {
-            type: sequelize_1.DataTypes.ENUM("pending", "accept", "reject", "planning", "stop", "completed"), //1-2-3-4-5-6
+            type: sequelize_1.DataTypes.ENUM("pending", "accept", "reject", "planning", "stop", "completed", "waiting_plan_confirm"), //1-2-3-4-5-6-7
             allowNull: false,
             defaultValue: "pending",
         },

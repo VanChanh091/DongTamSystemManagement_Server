@@ -177,6 +177,7 @@ describe("reportPlanningService & reportHelper", () => {
       expect(searchMock).toHaveBeenCalledWith(
         "",
         expect.objectContaining({ filter: expect.stringContaining("dayReported >=") }),
+        expect.objectContaining({ signal: expect.anything() }),
       );
       expect(res.data.map((r: any) => r.reportPaperId)).toEqual([2, 1]);
       expect((res as any).summaryByDate["2026-12-10"].machineSpeed).toBe(75);

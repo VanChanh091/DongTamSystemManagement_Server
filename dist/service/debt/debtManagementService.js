@@ -276,11 +276,9 @@ exports.debtManagementService = {
         }
     },
     //================================PAYMENT DEBT=================================
-    paymentDebtByCustomerId: async ({ customerId, amount, paymentMethod, outboundSlipCodes, }) => {
+    paymentDebtByCustomerId: async ({ customerId, amount, paymentMethod = "MANUAL", outboundSlipCodes, }) => {
         try {
             return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
-                if (amount <= 0)
-                    throw appError_1.AppError.BadRequest("Số tiền phải lớn hơn 0");
                 // lấy danh sách PXK chưa thanh toán của khách hàng
                 const outbounds = await debtRepository_1.debtRepository.findOutboundUnpaid({
                     customerId,
@@ -288,6 +286,31 @@ exports.debtManagementService = {
                     lock: transaction.LOCK.UPDATE,
                     includeCustomer: false,
                 });
+                if (paymentMethod === "surplus") {
+                    const { allocatedTotal, remainingFreeSurplus, updatedOutboundData, allocationsToCreate, } = await (0, surplusHelper_1.payOutboundsFromFreeSurplus)({
+                        customerId,
+                        amount,
+                        outboundSlipCodes,
+                        outbounds,
+                        transaction,
+                    });
+                    if (updatedOutboundData.length > 0) {
+                        await debtRepository_1.debtRepository.bulkUpdateOutboundStatus(updatedOutboundData, transaction);
+                    }
+                    if (allocationsToCreate.length > 0) {
+                        await debtRepository_1.debtRepository.bulkCreatePaymentAllocation(allocationsToCreate, transaction);
+                    }
+                    return {
+                        message: `Thanh toán từ tiền dư tự do cho khách hàng: ${customerId} thành công`,
+                        totalPayment: allocatedTotal,
+                        allocatedTotal,
+                        excessAmount: 0,
+                        remainingFreeSurplus,
+                    };
+                }
+                if (!amount || amount <= 0) {
+                    throw appError_1.AppError.BadRequest("Số tiền phải lớn hơn 0", "INVALID_AMOUNT");
+                }
                 const updatedOutboundMap = new Map();
                 const allocationsToCreate = [];
                 // gọi core engine để xử lý cấn trừ công nợ

@@ -30,6 +30,9 @@ import { runInTransaction } from "../utils/helper/transactionHelper";
 import { CrudHelper } from "../repository/helper/crud.helper.repository";
 import { Customer } from "../models/customer/customer";
 import { Product } from "../models/product/product";
+import { PaperClassifications } from "../models/admin/paperClassifications/paperClassifications";
+import { SupplierPaperCodes } from "../models/admin/paperClassifications/supplierPaperCodes";
+import { Suppliers } from "../models/admin/paperClassifications/suppliers";
 import {
   escapeLike,
   isMeiliUnavailableError,
@@ -76,7 +79,7 @@ const notifyPlanningForDeliveryConfirm = async ({
   });
 
   const recipients = operationUsers.filter(
-    (u) => u.role === "manager" || (Array.isArray(u.permissions) && u.permissions.includes("plan")),
+    (u) => Array.isArray(u.permissions) && u.permissions.includes("plan"),
   );
   if (recipients.length === 0) return null;
 
@@ -108,7 +111,10 @@ const notifyPlanningForDeliveryConfirm = async ({
     { transaction },
   );
 
-  return notif;
+  return {
+    notif,
+    recipientIds: recipients.map((u) => u.userId),
+  };
 };
 
 export const orderService = {
@@ -598,7 +604,9 @@ export const orderService = {
       ]);
 
       if (planNotif) {
-        req.io?.to("department-operation").emit("new-notification", planNotif);
+        for (const recipientId of planNotif.recipientIds) {
+          req.io?.to(`user-${recipientId}`).emit("new-notification", planNotif.notif);
+        }
       }
 
       return createdResult;
@@ -890,7 +898,9 @@ export const orderService = {
       ]);
 
       if (planNotif) {
-        req.io?.to("department-operation").emit("new-notification", planNotif);
+        for (const recipientId of planNotif.recipientIds) {
+          req.io?.to(`user-${recipientId}`).emit("new-notification", planNotif.notif);
+        }
       }
 
       return updatedResult;
@@ -941,6 +951,22 @@ export const orderService = {
   //using for structure order
   getMasterDataForStructure: async () => {
     try {
+      const cacheKey = order.paperCodes;
+      const { isChanged } = await CacheManager.check(
+        [{ model: PaperClassifications }, { model: SupplierPaperCodes }, { model: Suppliers }],
+        "paperCodes",
+      );
+
+      if (isChanged) {
+        await CacheManager.clear("paperCodes");
+      } else {
+        const cachedData = await safeRedis.get(cacheKey);
+        if (cachedData) {
+          if (devEnvironment) console.log("✅ Data paperCodes from Redis");
+          return JSON.parse(cachedData);
+        }
+      }
+
       const records = await orderRepository.getAllPaperClassifications();
 
       const papers = records.map((item: any) => ({
@@ -950,7 +976,13 @@ export const orderService = {
         supplierName: item.supplierPaper?.Supplier?.supplierName,
       }));
 
-      return { message: "Successfully retrieved master data for structure", data: papers };
+      const responseData = {
+        message: "Successfully retrieved master data for structure",
+        data: papers,
+      };
+      await safeRedis.set(cacheKey, JSON.stringify(responseData), "EX", 3600);
+
+      return responseData;
     } catch (error) {
       console.error("get master data for structure failed:", error);
       throw AppError.ServerError(error);

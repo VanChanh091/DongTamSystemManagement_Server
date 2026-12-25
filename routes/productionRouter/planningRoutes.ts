@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, Request, Response, NextFunction } from "express";
 import authenticate from "../../middlewares/authMiddleware";
 import { authorizeAccess } from "../../middlewares/permissionMiddleware";
 import {
@@ -90,16 +90,47 @@ router.get(
 );
 
 // ========================= PLAN DELIVERY CONFIRM =========================
+export const authorizePlanConfirmAccess = (req: Request, res: Response, next: NextFunction) => {
+  if (!req.user) {
+    return res.status(401).json({ message: "Unauthorized: No user info" });
+  }
+  const role = (req.user.role ?? "").toLowerCase();
+  const dept = (req.user.department ?? "").toLowerCase();
+  const permissions = Array.isArray(req.user.permissions) ? req.user.permissions : [];
+
+  if (role === "admin") return next();
+  if (role === "auditor") {
+    if (req.method.toUpperCase() === "GET") return next();
+    return res.status(403).json({
+      message: "Access denied: Tài khoản kiểm tra chỉ có quyền xem dữ liệu",
+      errorCode: "READ_ONLY_ROLE",
+    });
+  }
+  if (dept !== "operation") {
+    return res.status(403).json({
+      message: "Access denied: Chức năng này chỉ dành cho nhân sự thuộc phòng ban quản lý",
+      errorCode: "DEPARTMENT_RESTRICTED",
+    });
+  }
+  if (!permissions.includes("plan")) {
+    return res.status(403).json({
+      message: "Access denied: Bạn không có quyền xác nhận ngày giao hàng",
+      errorCode: "ACCESS_DENIED",
+    });
+  }
+  return next();
+};
+
 router.get(
   "/delivery-confirmations",
   authenticate,
-  authorizePlanAccess(),
+  authorizePlanConfirmAccess,
   getOrdersWaitingPlanConfirm,
 );
 router.put(
   "/delivery-confirmations",
   authenticate,
-  authorizePlanAccess(),
+  authorizePlanConfirmAccess,
   handlePlanDeliveryConfirmation,
 );
 

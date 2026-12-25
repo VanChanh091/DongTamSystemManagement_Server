@@ -12,11 +12,12 @@ const paperBasisWeights_1 = require("../../models/admin/paperClassifications/pap
 const paperCodeHelper_1 = require("../../utils/helper/modelHelper/paperCodeHelper");
 const crud_helper_repository_1 = require("../../repository/helper/crud.helper.repository");
 const adminRepository_1 = require("../../repository/admin/adminRepository");
+const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 exports.adminPaperCodeService = {
     //=============================== SUPPLIERS =================================
     updateSupplier: async ({ supplierId, data, }) => {
         try {
-            return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
+            const result = await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
                 const existingSupplier = await suppliers_1.Suppliers.findByPk(supplierId, { transaction });
                 if (!existingSupplier) {
                     throw appError_1.AppError.NotFound("Supplier not found", "ITEM_NOT_FOUND");
@@ -71,6 +72,8 @@ exports.adminPaperCodeService = {
                     data: { supplierId, ...data },
                 };
             });
+            await cacheManager_1.CacheManager.clear("paperCodes");
+            return result;
         }
         catch (error) {
             console.error("Update supplier failed:", error);
@@ -81,7 +84,7 @@ exports.adminPaperCodeService = {
     },
     toggleActiveSupplier: async ({ supplierId }) => {
         try {
-            return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
+            const result = await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
                 const supplier = await suppliers_1.Suppliers.findByPk(supplierId, { transaction });
                 if (!supplier) {
                     throw appError_1.AppError.NotFound("Supplier not found", "ITEM_NOT_FOUND");
@@ -94,6 +97,8 @@ exports.adminPaperCodeService = {
                 });
                 return { message: `Successfully toggled supplier status ` };
             });
+            await cacheManager_1.CacheManager.clear("paperCodes");
+            return result;
         }
         catch (error) {
             console.error("Toggle active supplier failed:", error);
@@ -115,7 +120,7 @@ exports.adminPaperCodeService = {
     },
     createSupplierPaperCode: async (items) => {
         try {
-            return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
+            const result = await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
                 const { supplierMap, paperTypeMap } = await (0, paperCodeHelper_1.getSupplierAndPaperTypeMaps)({
                     supplierIds: items.map((i) => i.supplierId),
                     paperTypeIds: items.map((i) => i.paperTypeId),
@@ -139,6 +144,8 @@ exports.adminPaperCodeService = {
                     data: newSupplierPaperCodes,
                 };
             });
+            await cacheManager_1.CacheManager.clear("paperCodes");
+            return result;
         }
         catch (error) {
             console.error("create supplier paper codes failed:", error);
@@ -149,7 +156,7 @@ exports.adminPaperCodeService = {
     },
     updateSupplierPaperCode: async (items) => {
         try {
-            return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
+            const result = await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
                 const targetIds = items.map((i) => i.supplierPaperId);
                 const existingRecords = await supplierPaperCodes_1.SupplierPaperCodes.findAll({
                     where: { supplierPaperId: { [sequelize_1.Op.in]: targetIds } },
@@ -197,6 +204,8 @@ exports.adminPaperCodeService = {
                 await Promise.all(updatePromises);
                 return { message: `Successfully updated ${items.length} records` };
             });
+            await cacheManager_1.CacheManager.clear("paperCodes");
+            return result;
         }
         catch (error) {
             console.error("update supplier paper codes failed:", error);
@@ -225,7 +234,7 @@ exports.adminPaperCodeService = {
     },
     createPaperClassification: async (items) => {
         try {
-            return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
+            const result = await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
                 const { supplierPaperMap, basisWeightMap } = await (0, paperCodeHelper_1.getClassificationDependencyMaps)({
                     supplierPaperIds: items.map((i) => i.supplierPaperId),
                     basisWeightIds: items.map((i) => i.basisWeightId),
@@ -252,6 +261,8 @@ exports.adminPaperCodeService = {
                 const newClassifications = await paperClassifications_1.PaperClassifications.bulkCreate(payload, { transaction });
                 return { message: "Successfully created paper classifications", data: newClassifications };
             });
+            await cacheManager_1.CacheManager.clear("paperCodes");
+            return result;
         }
         catch (error) {
             console.error("create paper classification failed:", error);
@@ -262,7 +273,7 @@ exports.adminPaperCodeService = {
     },
     updatePaperClassification: async (items) => {
         try {
-            return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
+            const result = await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
                 const targetIds = items.map((i) => i.classificationId);
                 const existingRecords = await paperClassifications_1.PaperClassifications.findAll({
                     where: { classificationId: { [sequelize_1.Op.in]: targetIds } },
@@ -317,6 +328,8 @@ exports.adminPaperCodeService = {
                 await Promise.all(updatePromises);
                 return { message: `Successfully updated ${items.length} records` };
             });
+            await cacheManager_1.CacheManager.clear("paperCodes");
+            return result;
         }
         catch (error) {
             console.error("update paper classification failed:", error);

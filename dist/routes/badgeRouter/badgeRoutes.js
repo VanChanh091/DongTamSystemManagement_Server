@@ -24,6 +24,8 @@ const canAccessManagerSale = authorizePlanningAccess({
 router.get("/count-order-pending", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Sale"], roles: ["manager"], requireDept: true }), badgeController_1.countOrderPending);
 //order pending planning
 router.get("/count-pending-planning", authMiddleware_1.default, canAccessManagerSale, badgeController_1.countOrderPendingPlanning);
+//order waiting plan confirm delivery date
+router.get("/count-plan-delivery-confirm", authMiddleware_1.default, authorizePlanningAccess(), badgeController_1.countPlanDeliveryConfirm);
 //planning stop
 router.get("/count-planning-stop", authMiddleware_1.default, authorizePlanningAccess({ departments: ["QC", "Sale"], permissions: ["QC", "sale"] }), badgeController_1.countPlanningStop);
 //waiting check paper & box

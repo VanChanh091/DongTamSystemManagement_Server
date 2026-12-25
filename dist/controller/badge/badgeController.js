@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.countCreditRequest = exports.countDebtDeduction = exports.countRequestPrepareGoods = exports.countDeliveryRequest = exports.countWaitingCheck = exports.countPlanningStop = exports.countOrderPendingPlanning = exports.countOrderPending = void 0;
+exports.countCreditRequest = exports.countDebtDeduction = exports.countRequestPrepareGoods = exports.countDeliveryRequest = exports.countWaitingCheck = exports.countPlanningStop = exports.countOrderPendingPlanning = exports.countPlanDeliveryConfirm = exports.countOrderPending = void 0;
 const appError_1 = require("../../utils/appError");
 const order_1 = require("../../models/order/order");
 const scrapReport_1 = require("../../models/scrap/scrapReport");
@@ -21,6 +21,19 @@ const countOrderPending = async (req, res, next) => {
     }
 };
 exports.countOrderPending = countOrderPending;
+//order waiting plan confirm delivery date
+const countPlanDeliveryConfirm = async (req, res, next) => {
+    try {
+        const response = await order_1.Order.count({ where: { status: "waiting_plan_confirm" } });
+        return res
+            .status(200)
+            .json({ message: "Count plan delivery confirm successfully", data: response });
+    }
+    catch (error) {
+        next(error);
+    }
+};
+exports.countPlanDeliveryConfirm = countPlanDeliveryConfirm;
 //order pending planning
 const countOrderPendingPlanning = async (req, res, next) => {
     try {

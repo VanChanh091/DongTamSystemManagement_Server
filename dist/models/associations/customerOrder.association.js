@@ -2,7 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.default = customerOrderAssociations;
 function customerOrderAssociations(models) {
-    const { Customer, CustomerPayment, Order, OutboundHistory, Product, Box, OrderImage, OrderApproved, User, PaymentAllocation, DebtDeductionRequest, CustomerCreditRequest, CustomerCreditImage, CustomerSurplus, } = models;
+    const { Customer, CustomerPayment, Order, OutboundHistory, Product, Box, OrderImage, OrderApproved, OrderDeliveryConfirmation, User, PaymentAllocation, DebtDeductionRequest, CustomerCreditRequest, CustomerCreditImage, CustomerSurplus, } = models;
     // CUSTOMER & PAYMENT
     Customer.hasOne(CustomerPayment, {
         foreignKey: "customerId",
@@ -24,6 +24,12 @@ function customerOrderAssociations(models) {
     OrderImage.belongsTo(Order, { foreignKey: "orderId" });
     Order.hasMany(OrderApproved, { foreignKey: "orderId", onDelete: "CASCADE" });
     OrderApproved.belongsTo(Order, { foreignKey: "orderId" });
+    Order.hasMany(OrderDeliveryConfirmation, {
+        foreignKey: "orderId",
+        as: "deliveryConfirmations",
+        onDelete: "CASCADE",
+    });
+    OrderDeliveryConfirmation.belongsTo(Order, { foreignKey: "orderId" });
     // USER
     User.hasMany(Order, { foreignKey: "userId", onDelete: "RESTRICT" });
     Order.belongsTo(User, { foreignKey: "userId" });

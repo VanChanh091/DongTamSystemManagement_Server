@@ -159,7 +159,7 @@ globals_1.jest.mock("../repository/employeeRepository", () => ({
             page: 1,
             pageSize: 10,
         });
-        (0, globals_1.expect)(searchMock).toHaveBeenCalledWith("", globals_1.expect.objectContaining({ filter: globals_1.expect.any(String) }));
+        (0, globals_1.expect)(searchMock).toHaveBeenCalledWith("", globals_1.expect.objectContaining({ filter: globals_1.expect.any(String) }), globals_1.expect.objectContaining({ signal: globals_1.expect.anything() }));
     });
     (0, globals_1.it)("createCustomer chặn trùng prefix (409), MST (409), bỏ qua MST rỗng và sinh 0001", async () => {
         globals_1.jest

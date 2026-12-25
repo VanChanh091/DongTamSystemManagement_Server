@@ -151,7 +151,7 @@ globals_1.jest.mock("../repository/production/reportRepository", () => ({
                 startDate: "2026-12-01",
                 endDate: "2026-12-10",
             });
-            (0, globals_1.expect)(searchMock).toHaveBeenCalledWith("", globals_1.expect.objectContaining({ filter: globals_1.expect.stringContaining("dayReported >=") }));
+            (0, globals_1.expect)(searchMock).toHaveBeenCalledWith("", globals_1.expect.objectContaining({ filter: globals_1.expect.stringContaining("dayReported >=") }), globals_1.expect.objectContaining({ signal: globals_1.expect.anything() }));
             (0, globals_1.expect)(res.data.map((r) => r.reportPaperId)).toEqual([2, 1]);
             (0, globals_1.expect)(res.summaryByDate["2026-12-10"].machineSpeed).toBe(75);
         });
