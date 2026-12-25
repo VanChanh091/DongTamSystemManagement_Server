@@ -110,6 +110,19 @@ const LegacyQcCriteria = sequelize.define(
 );
 
 async function loadLegacyData() {
+  const rawTables = await sequelize.getQueryInterface().showAllTables();
+  const existingTables = new Set(
+    rawTables.map((t: any) => String(typeof t === "string" ? t : t.tableName).toLowerCase()),
+  );
+
+  const readIfExists = async <T>(tableName: string, loader: () => Promise<T[]>): Promise<T[]> => {
+    if (!existingTables.has(tableName.toLowerCase())) {
+      console.warn(`⚠️ Bỏ qua "${tableName}" (bảng không tồn tại trên DB này).`);
+      return [];
+    }
+    return await loader();
+  };
+
   const [
     leadTimes,
     fluteRatios,
@@ -120,22 +133,46 @@ async function loadLegacyData() {
     boxChecks,
     qcCriterias,
   ] = await Promise.all([
-    LegacyDeliveryLeadTime.findAll({
-      order: [
-        ["category", "ASC"],
-        ["layerCount", "ASC"],
-        ["leadTimeId", "ASC"],
-      ],
-      raw: true,
-    }),
-    LegacyFluteRatio.findAll({ order: [["fluteRatioId", "ASC"]], raw: true }),
-    LegacyWaveCrest.findAll({ order: [["waveCrestCoefficientId", "ASC"]], raw: true }),
-    LegacyWasteNormPaper.findAll({ order: [["wasteNormId", "ASC"]], raw: true }),
-    LegacyWasteNormBox.findAll({ order: [["wasteBoxId", "ASC"]], raw: true }),
-    LegacyCriteriaPaperCheck.findAll({ order: [["criteriaPaperId", "ASC"]], raw: true }),
-    LegacyCriteriaBoxCheck.findAll({ order: [["criteriaBoxId", "ASC"]], raw: true }),
-    LegacyQcCriteria.findAll({ order: [["qcCriteriaId", "ASC"]], raw: true }),
+    readIfExists("admin_delivery_lead_times", () =>
+      LegacyDeliveryLeadTime.findAll({
+        order: [
+          ["category", "ASC"],
+          ["layerCount", "ASC"],
+          ["leadTimeId", "ASC"],
+        ],
+        raw: true,
+      }),
+    ),
+    readIfExists("flute_ratio", () =>
+      LegacyFluteRatio.findAll({ order: [["fluteRatioId", "ASC"]], raw: true }),
+    ),
+    readIfExists("wave_crest_coefficients", () =>
+      LegacyWaveCrest.findAll({ order: [["waveCrestCoefficientId", "ASC"]], raw: true }),
+    ),
+    readIfExists("waste_norm_papers", () =>
+      LegacyWasteNormPaper.findAll({ order: [["wasteNormId", "ASC"]], raw: true }),
+    ),
+    readIfExists("waste_norm_boxes", () =>
+      LegacyWasteNormBox.findAll({ order: [["wasteBoxId", "ASC"]], raw: true }),
+    ),
+    readIfExists("criteria_paper_check", () =>
+      LegacyCriteriaPaperCheck.findAll({ order: [["criteriaPaperId", "ASC"]], raw: true }),
+    ),
+    readIfExists("criteria_box_check", () =>
+      LegacyCriteriaBoxCheck.findAll({ order: [["criteriaBoxId", "ASC"]], raw: true }),
+    ),
+    readIfExists("qc_criteria", () =>
+      LegacyQcCriteria.findAll({ order: [["qcCriteriaId", "ASC"]], raw: true }),
+    ),
   ]);
+
+  const configKeyTableMap: Record<string, string> = {
+    [SYSTEM_CONFIG_KEYS.ORDER_DELIVERY_LEAD_TIMES]: "admin_delivery_lead_times",
+    [SYSTEM_CONFIG_KEYS.PAPER_FLUTE_RATIOS]: "flute_ratio",
+    [SYSTEM_CONFIG_KEYS.PAPER_WAVE_CREST_COEFFICIENTS]: "wave_crest_coefficients",
+    [SYSTEM_CONFIG_KEYS.PAPER_WASTE_NORMS]: "waste_norm_papers",
+    [SYSTEM_CONFIG_KEYS.BOX_WASTE_NORMS]: "waste_norm_boxes",
+  };
 
   const configRows = [
     {
@@ -191,7 +228,9 @@ async function loadLegacyData() {
         totalLossOnTotalQty: Number(r.totalLossOnTotalQty),
       })),
     },
-  ].map((row) => {
+  ]
+    .filter((row) => existingTables.has(configKeyTableMap[row.configKey].toLowerCase()))
+    .map((row) => {
     const def = SYSTEM_CONFIG_REGISTRY[row.configKey];
     return {
       configKey: def.configKey,
@@ -319,10 +358,12 @@ async function main() {
 
   if (!isVerifyOnly) {
     await runInTransaction(async (transaction) => {
-      await models.SystemConfig.bulkCreate(configRows, {
-        updateOnDuplicate: ["groupCode", "valueType", "configValue", "description", "updatedAt"],
-        transaction,
-      });
+      if (configRows.length > 0) {
+        await models.SystemConfig.bulkCreate(configRows, {
+          updateOnDuplicate: ["groupCode", "valueType", "configValue", "description", "updatedAt"],
+          transaction,
+        });
+      }
 
       if (dictionaryRows.length > 0) {
         await models.MasterDictionary.bulkCreate(dictionaryRows, {
