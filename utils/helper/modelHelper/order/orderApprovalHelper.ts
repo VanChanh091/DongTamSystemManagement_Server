@@ -23,6 +23,10 @@ export interface OrderApprovalEvaluation {
     pendingOutboundDebt: number;
     debtToCheck: number;
     approvedDeposit: number;
+    usableDeposit: number;
+    appliedDeposit: number;
+    netOrderPrice: number;
+    isFullyDeposited: boolean;
     requiredDeposit: number;
     groupTotalPrice: number;
   };
@@ -53,6 +57,10 @@ export const evaluateOrderApprovalRules = async ({
     pendingOutboundDebt: 0,
     debtToCheck: orderPrice,
     approvedDeposit: 0,
+    usableDeposit: 0,
+    appliedDeposit: 0,
+    netOrderPrice: orderPrice,
+    isFullyDeposited: false,
     requiredDeposit: 0,
     groupTotalPrice: orderPrice,
   };
@@ -123,24 +131,71 @@ export const evaluateOrderApprovalRules = async ({
     };
   }
 
-  // Trần hạn mức: tính cả nợ PXK hiện tại + các đơn đã duyệt nhưng chưa xuất kho + đơn đang duyệt
+  // Trần hạn mức: tính nợ PXK hiện tại + đơn đã duyệt chưa xuất (đã trừ cọc theo nhóm) + phần nợ ròng của đơn đang duyệt
   if (debtLimit > 0) {
-    const [currentDebt, pendingOutboundDebt] = await Promise.all([
-      debtRepository.getCustomerCurrentDebt(order.customerId, transaction),
-      debtRepository.getCustomerPendingOutboundDebt(order.customerId, transaction),
-    ]);
-    const debtToCheck = Math.round(currentDebt + pendingOutboundDebt + orderPrice);
+    const groupPrefix = extractOrderGroupPrefix(order.orderId);
+    const groupKey = `${order.customerId}::${groupPrefix}`;
+
+    const [currentDebt, pendingBreakdown, groupInfo, approvedDeposit, availableDepositMap] =
+      await Promise.all([
+        debtRepository.getCustomerCurrentDebt(order.customerId, transaction),
+        debtRepository.getCustomersPendingOutboundBreakdown([order.customerId], transaction),
+        debtRepository.getGroupTotalByOrderGroup(groupPrefix, transaction),
+        debtRepository.getApprovedDepositByOrderGroup(groupPrefix, transaction),
+        debtRepository.getAvailableOrderDepositsByGroups(
+          [{ customerId: order.customerId, groupPrefix }],
+          transaction,
+        ),
+      ]);
+
+    const pendingOutboundDebt = pendingBreakdown.pendingDebtByCustomer.get(order.customerId) ?? 0;
+    const groupUnexportedApproved = pendingBreakdown.unexportedByGroup.get(groupKey) ?? 0;
+    const remainingGroupDeposit = availableDepositMap.get(groupKey) ?? 0;
+
+    const groupTotalPrice = groupInfo.totalPriceVAT > 0 ? groupInfo.totalPriceVAT : orderPrice;
+    const requiredDeposit = Math.round(groupTotalPrice * minDepositRate);
+    const hasEnoughMinDeposit = approvedDeposit > 0 && approvedDeposit >= requiredDeposit;
+
+    const usableDeposit = Math.max(0, Math.round(remainingGroupDeposit - groupUnexportedApproved));
+    const appliedDeposit = hasEnoughMinDeposit ? Math.min(orderPrice, usableDeposit) : 0;
+    const netOrderPrice = Math.max(0, Math.round(orderPrice - appliedDeposit));
+    const isFullyDeposited = hasEnoughMinDeposit && orderPrice > 0 && usableDeposit >= orderPrice;
+    const debtToCheck = Math.round(currentDebt + pendingOutboundDebt + netOrderPrice);
+
     metrics.currentDebt = currentDebt;
     metrics.pendingOutboundDebt = pendingOutboundDebt;
+    metrics.groupTotalPrice = groupTotalPrice;
+    metrics.requiredDeposit = requiredDeposit;
+    metrics.approvedDeposit = approvedDeposit;
+    metrics.usableDeposit = usableDeposit;
+    metrics.appliedDeposit = appliedDeposit;
+    metrics.netOrderPrice = netOrderPrice;
+    metrics.isFullyDeposited = isFullyDeposited;
     metrics.debtToCheck = debtToCheck;
 
+    // Đơn đã cọc đủ 100% (và đạt >= 30% tổng nhóm đơn) -> cho phép duyệt riêng đơn này kể cả khi đang vượt sẵn hạn mức
+    if (isFullyDeposited) {
+      return {
+        allowed: true,
+        otpReasonSummary: "Đơn hàng đã cọc đủ 100%",
+        metrics,
+      };
+    }
+
     if (debtToCheck > debtLimit) {
+      const depositHint =
+        appliedDeposit > 0
+          ? ` (đã trừ cọc ${appliedDeposit.toLocaleString()}đ)`
+          : approvedDeposit > 0 && !hasEnoughMinDeposit
+            ? ` (cọc ${approvedDeposit.toLocaleString()}đ chưa đạt tối thiểu ${depositPercent}%: ${requiredDeposit.toLocaleString()}đ)`
+            : "";
+
       return {
         allowed: false,
         code: "DEBT_LIMIT_EXCEEDED",
         httpStatus: 400,
         message: "Khách hàng vượt quá hạn mức công nợ cho phép!",
-        otpReasonSummary: `Vượt hạn mức công nợ (${debtToCheck.toLocaleString()}đ / ${debtLimit.toLocaleString()}đ)`,
+        otpReasonSummary: `Vượt hạn mức công nợ (${debtToCheck.toLocaleString()}đ / ${debtLimit.toLocaleString()}đ)${depositHint}`,
         metrics,
       };
     }

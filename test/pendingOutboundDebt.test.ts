@@ -1,9 +1,13 @@
 import { Order } from "../models/order/order";
+import { CustomerSurplus } from "../models/customer/customerSurplus";
 import { OutboundDetail } from "../models/warehouse/outbound/outboundDetail";
 import { debtRepository } from "../repository/debt/debtRepository";
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 
 jest.mock("../models/customer/customerPayment", () => ({ CustomerPayment: {} }));
+jest.mock("../models/customer/customerSurplus", () => ({
+  CustomerSurplus: { findAll: jest.fn() },
+}));
 jest.mock("../models/warehouse/outbound/outboundHistory", () => ({ OutboundHistory: {} }));
 jest.mock("../models/customer/customer", () => ({ Customer: {} }));
 jest.mock("../models/warehouse/payment/paymentAllocation", () => ({ PaymentAllocation: {} }));
@@ -17,6 +21,7 @@ jest.mock("../models/warehouse/outbound/outboundDetail", () => ({
 describe("debtRepository.getCustomersPendingOutboundDebt", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.mocked(CustomerSurplus.findAll).mockResolvedValue([] as any);
   });
 
   it("chưa xuất (0 / 15,000) giữ nguyên 15,000,000đ; xuất âm trước khi nhập kho 10,000 còn 5,000,000đ", async () => {
@@ -175,5 +180,56 @@ describe("debtRepository.getCustomersPendingOutboundDebt", () => {
 
     const map = await debtRepository.getCustomersPendingOutboundDebt(["KH01"]);
     expect(map.get("KH01")).toBe(5_000_000);
+  });
+
+  it("trừ tiền cọc ORDER_DEPOSIT còn khả dụng đúng theo từng nhóm đơn và không trừ lấn sang nhóm khác", async () => {
+    jest.mocked(Order.findAll).mockResolvedValueOnce([
+      {
+        orderId: "100/26/12/D001",
+        customerId: "KH01",
+        quantityCustomer: 1000,
+        vat: 0,
+        totalPriceVAT: 15_000_000,
+        Inventory: { totalQtyInbound: 0, totalQtyOutbound: 0, qtyInventory: 0, valueInventory: 0 },
+      },
+      {
+        orderId: "101/26/12/D001",
+        customerId: "KH01",
+        quantityCustomer: 1000,
+        vat: 0,
+        totalPriceVAT: 10_000_000,
+        Inventory: { totalQtyInbound: 0, totalQtyOutbound: 0, qtyInventory: 0, valueInventory: 0 },
+      },
+    ] as any);
+    jest.mocked(OutboundDetail.findAll).mockResolvedValueOnce([] as any);
+    // Nhóm 100/26/12/D cọc dư 20tr (> 15tr), nhóm 101/26/12/D chưa cọc -> chỉ nhóm 100 về 0, nhóm 101 vẫn giữ 10tr
+    jest.mocked(CustomerSurplus.findAll).mockResolvedValueOnce([
+      { customerId: "KH01", orderGroupCode: "100/26/12/D", totalRemaining: 20_000_000 },
+    ] as any);
+
+    const breakdown = await debtRepository.getCustomersPendingOutboundBreakdown(["KH01"]);
+    expect(breakdown.pendingDebtByCustomer.get("KH01")).toBe(10_000_000);
+    expect(breakdown.unexportedByGroup.get("KH01::100/26/12/D")).toBe(15_000_000);
+    expect(breakdown.unexportedByGroup.get("KH01::101/26/12/D")).toBe(10_000_000);
+  });
+
+  it("trừ cọc một phần đúng cho nhóm đơn đã duyệt chưa xuất", async () => {
+    jest.mocked(Order.findAll).mockResolvedValueOnce([
+      {
+        orderId: "100/26/12/D001",
+        customerId: "KH01",
+        quantityCustomer: 1000,
+        vat: 0,
+        totalPriceVAT: 15_000_000,
+        Inventory: { totalQtyInbound: 0, totalQtyOutbound: 0, qtyInventory: 0, valueInventory: 0 },
+      },
+    ] as any);
+    jest.mocked(OutboundDetail.findAll).mockResolvedValueOnce([] as any);
+    jest.mocked(CustomerSurplus.findAll).mockResolvedValueOnce([
+      { customerId: "KH01", orderGroupCode: "100/26/12/D", totalRemaining: 5_000_000 },
+    ] as any);
+
+    const map = await debtRepository.getCustomersPendingOutboundDebt(["KH01"]);
+    expect(map.get("KH01")).toBe(10_000_000);
   });
 });

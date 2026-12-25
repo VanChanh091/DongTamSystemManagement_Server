@@ -111,6 +111,7 @@ export const orderApprovalReasonOtpTemplate = ({
   debtLimit,
   paymentTermDays,
   approvedDeposit,
+  appliedDeposit = 0,
   requiredDeposit = 0,
   minDepositRate = 0.3,
   hasCredit,
@@ -126,6 +127,7 @@ export const orderApprovalReasonOtpTemplate = ({
   debtLimit: number;
   paymentTermDays: number;
   approvedDeposit: number;
+  appliedDeposit?: number;
   requiredDeposit?: number;
   minDepositRate?: number;
   hasCredit: boolean;
@@ -139,6 +141,13 @@ export const orderApprovalReasonOtpTemplate = ({
   const reasonDetails = hasCredit
     ? [
         `💰 <b>Đơn (VAT):</b> ${formatVnd(orderPrice)}`,
+        ...(approvedDeposit > 0
+          ? [
+              appliedDeposit > 0
+                ? `💵 <b>Cọc áp dụng:</b> ${formatVnd(appliedDeposit)} (tổng cọc nhóm: ${formatVnd(approvedDeposit)})`
+                : `💵 <b>Cọc đã duyệt:</b> ${formatVnd(approvedDeposit)} / tối thiểu ${formatVnd(requiredDeposit)} (${depositPercent}%)`,
+            ]
+          : []),
         `📊 <b>Nợ hiện tại:</b> ${formatVnd(currentDebt)}`,
         ...(pendingOutboundDebt > 0
           ? [`📦 <b>Đã duyệt chưa xuất:</b> ${formatVnd(pendingOutboundDebt)}`]

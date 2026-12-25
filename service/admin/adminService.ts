@@ -140,21 +140,31 @@ export const adminService = {
       const groupPrefixes = [
         ...new Set(orders.map((o) => extractOrderGroupPrefix(o.orderId)).filter(Boolean)),
       ];
+      const orderGroupPairs = orders
+        .map((o) => ({
+          customerId: o.customerId,
+          groupPrefix: extractOrderGroupPrefix(o.orderId),
+        }))
+        .filter((p) => Boolean(p.customerId && p.groupPrefix));
       const minDepositRate = getMinDepositRate();
 
       const [
         debtMap,
-        pendingOutboundDebtMap,
+        pendingBreakdown,
         overdueCustomerSet,
         groupTotalsMap,
         depositMap,
+        availableDepositMap,
       ] = await Promise.all([
         customerIds.length
           ? debtRepository.getCustomersCurrentDebt(customerIds)
           : new Map<string, number>(),
         customerIds.length
-          ? debtRepository.getCustomersPendingOutboundDebt(customerIds)
-          : new Map<string, number>(),
+          ? debtRepository.getCustomersPendingOutboundBreakdown(customerIds)
+          : {
+              pendingDebtByCustomer: new Map<string, number>(),
+              unexportedByGroup: new Map<string, number>(),
+            },
         customerIds.length ? debtRepository.getOverdueCustomerIds(customerIds) : new Set<string>(),
         groupPrefixes.length
           ? debtRepository.getGroupTotalsByOrderGroups(groupPrefixes)
@@ -162,7 +172,13 @@ export const adminService = {
         groupPrefixes.length
           ? debtRepository.getApprovedDepositsByOrderGroups(groupPrefixes)
           : new Map<string, number>(),
+        orderGroupPairs.length
+          ? debtRepository.getAvailableOrderDepositsByGroups(orderGroupPairs)
+          : new Map<string, number>(),
       ]);
+
+      const pendingOutboundDebtMap = pendingBreakdown.pendingDebtByCustomer;
+      const unexportedByGroup = pendingBreakdown.unexportedByGroup;
 
       const escalatedOrderIds = orders.filter((o) => o.isEscalated).map((o) => o.orderId);
       const otpTtlMap = new Map<string, number>();
@@ -178,6 +194,13 @@ export const adminService = {
       const data = orders.map((order) => {
         const prefix = extractOrderGroupPrefix(order.orderId);
         const groupInfo = groupTotalsMap.get(prefix);
+        const groupKey = `${order.customerId}::${prefix}`;
+        const groupUnexportedApproved = unexportedByGroup.get(groupKey) ?? 0;
+        const remainingGroupDeposit = availableDepositMap.get(groupKey) ?? 0;
+        const usableDeposit = Math.max(
+          0,
+          Math.round(remainingGroupDeposit - groupUnexportedApproved),
+        );
 
         return {
           ...order.toJSON(),
@@ -195,6 +218,7 @@ export const adminService = {
             : null,
           groupTotalPriceVAT: groupInfo?.totalPriceVAT ?? Number(order.totalPriceVAT || 0),
           approvedDeposit: depositMap.get(prefix) ?? 0,
+          usableDeposit,
           minDepositRate,
           hasOverdueDebt: overdueCustomerSet.has(order.customerId),
           otpRemainingSeconds: order.isEscalated ? (otpTtlMap.get(order.orderId) ?? 0) : 0,
@@ -484,6 +508,7 @@ export const adminService = {
         debtLimit: evaluation.metrics.debtLimit,
         paymentTermDays: evaluation.metrics.paymentTermDays,
         approvedDeposit: evaluation.metrics.approvedDeposit,
+        appliedDeposit: evaluation.metrics.appliedDeposit,
         requiredDeposit: evaluation.metrics.requiredDeposit,
         minDepositRate: getMinDepositRate(),
         hasCredit: evaluation.metrics.hasCredit,

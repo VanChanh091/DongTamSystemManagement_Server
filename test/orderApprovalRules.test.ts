@@ -44,6 +44,8 @@ jest.mock("../repository/debt/debtRepository", () => ({
     getCustomerPendingOutboundDebt: jest.fn(),
     getCustomersCurrentDebt: jest.fn(),
     getCustomersPendingOutboundDebt: jest.fn(),
+    getCustomersPendingOutboundBreakdown: jest.fn(),
+    getAvailableOrderDepositsByGroups: jest.fn(),
     getOverdueCustomerIds: jest.fn(),
     getGroupTotalsByOrderGroups: jest.fn(),
     getApprovedDepositsByOrderGroups: jest.fn(),
@@ -287,6 +289,11 @@ describe("evaluateOrderApprovalRules - 7 trạng thái, ưu tiên & giá trị b
     mockedDebtRepo.getApprovedDepositByOrderGroup.mockResolvedValue(0);
     mockedDebtRepo.getCustomerCurrentDebt.mockResolvedValue(0);
     mockedDebtRepo.getCustomerPendingOutboundDebt.mockResolvedValue(0);
+    mockedDebtRepo.getCustomersPendingOutboundBreakdown.mockResolvedValue({
+      pendingDebtByCustomer: new Map(),
+      unexportedByGroup: new Map(),
+    });
+    mockedDebtRepo.getAvailableOrderDepositsByGroups.mockResolvedValue(new Map());
   });
 
   afterAll(() => {
@@ -492,6 +499,10 @@ describe("evaluateOrderApprovalRules - 7 trạng thái, ưu tiên & giá trị b
 
       // Mã 2 (15tr): Mã 1 vừa duyệt chưa xuất kho -> pendingOutboundDebt = 20tr -> 80 + 20 + 15 = 115tr
       mockedDebtRepo.getCustomerPendingOutboundDebt.mockResolvedValue(20_000_000);
+      mockedDebtRepo.getCustomersPendingOutboundBreakdown.mockResolvedValue({
+        pendingDebtByCustomer: new Map([["KH00000001", 20_000_000]]),
+        unexportedByGroup: new Map([["KH00000001::200/26/12/D", 20_000_000]]),
+      });
       const item2 = await evaluateOrderApprovalRules({
         order: makeOrder({ orderId: "200/26/12/D002", totalPriceVAT: 15_000_000, payment }),
       });
@@ -520,6 +531,162 @@ describe("evaluateOrderApprovalRules - 7 trạng thái, ưu tiên & giá trị b
       expect(res.allowed).toBe(false);
       expect(res.code).toBe("DEBT_LIMIT_EXCEEDED");
       expect(res.metrics.debtToCheck).toBe(100_000_001);
+    });
+
+    it("khách sắp vượt HM (29,667,762 / 30,000,000) lên đơn 5,360,472đ và cọc 100% hoặc 95% (>= 30%) -> cho phép duyệt", async () => {
+      const payment = {
+        hasCredit: true,
+        paymentType: "daily",
+        paymentTermDays: 0,
+        debtLimit: 30_000_000,
+      };
+      mockedDebtRepo.getCustomerCurrentDebt.mockResolvedValue(0);
+      mockedDebtRepo.getCustomersPendingOutboundBreakdown.mockResolvedValue({
+        pendingDebtByCustomer: new Map([["KH00000001", 29_667_762]]),
+        unexportedByGroup: new Map(),
+      });
+      mockedDebtRepo.getGroupTotalByOrderGroup.mockResolvedValue({
+        totalPriceVAT: 5_360_472,
+        itemCount: 1,
+      });
+
+      // Cọc 100% (5,360,472đ)
+      mockedDebtRepo.getApprovedDepositByOrderGroup.mockResolvedValue(5_360_472);
+      mockedDebtRepo.getAvailableOrderDepositsByGroups.mockResolvedValue(
+        new Map([["KH00000001::648/12/26/D", 5_360_472]]),
+      );
+      const fullDepositRes = await evaluateOrderApprovalRules({
+        order: makeOrder({
+          orderId: "648/12/26/D001",
+          totalPriceVAT: 5_360_472,
+          payment,
+        }),
+      });
+      expect(fullDepositRes.allowed).toBe(true);
+      expect(fullDepositRes.metrics.isFullyDeposited).toBe(true);
+      expect(fullDepositRes.metrics.netOrderPrice).toBe(0);
+      expect(fullDepositRes.metrics.debtToCheck).toBe(29_667_762);
+
+      // Cọc 95% (5,100,000đ >= 30%) -> netOrderPrice = 260,472 -> tổng 29,928,234 <= 30,000,000
+      mockedDebtRepo.getApprovedDepositByOrderGroup.mockResolvedValue(5_100_000);
+      mockedDebtRepo.getAvailableOrderDepositsByGroups.mockResolvedValue(
+        new Map([["KH00000001::648/12/26/D", 5_100_000]]),
+      );
+      const partialDepositRes = await evaluateOrderApprovalRules({
+        order: makeOrder({
+          orderId: "648/12/26/D001",
+          totalPriceVAT: 5_360_472,
+          payment,
+        }),
+      });
+      expect(partialDepositRes.allowed).toBe(true);
+      expect(partialDepositRes.metrics.isFullyDeposited).toBe(false);
+      expect(partialDepositRes.metrics.appliedDeposit).toBe(5_100_000);
+      expect(partialDepositRes.metrics.netOrderPrice).toBe(260_472);
+      expect(partialDepositRes.metrics.debtToCheck).toBe(29_928_234);
+    });
+
+    it("không trừ cọc nếu cọc chưa đạt ngưỡng tối thiểu 30% của tổng nhóm đơn", async () => {
+      const payment = {
+        hasCredit: true,
+        paymentType: "daily",
+        paymentTermDays: 0,
+        debtLimit: 30_000_000,
+      };
+      mockedDebtRepo.getCustomerCurrentDebt.mockResolvedValue(26_000_000);
+      mockedDebtRepo.getGroupTotalByOrderGroup.mockResolvedValue({
+        totalPriceVAT: 5_000_000,
+        itemCount: 1,
+      });
+      // Cọc 1,200,000đ (24% < 30% = 1,500,000đ) -> không áp dụng giảm trừ -> 26tr + 5tr = 31tr > 30tr
+      mockedDebtRepo.getApprovedDepositByOrderGroup.mockResolvedValue(1_200_000);
+      mockedDebtRepo.getAvailableOrderDepositsByGroups.mockResolvedValue(
+        new Map([["KH00000001::648/12/26/D", 1_200_000]]),
+      );
+
+      const res = await evaluateOrderApprovalRules({
+        order: makeOrder({
+          orderId: "648/12/26/D001",
+          totalPriceVAT: 5_000_000,
+          payment,
+        }),
+      });
+      expect(res.allowed).toBe(false);
+      expect(res.code).toBe("DEBT_LIMIT_EXCEEDED");
+      expect(res.metrics.appliedDeposit).toBe(0);
+      expect(res.metrics.debtToCheck).toBe(31_000_000);
+    });
+
+    it("khách đang vượt sẵn HM (32tr/30tr): đơn mới cọc 100% được duyệt riêng đơn đó, đơn cọc 80% hoặc mã con thứ 2 hết cọc vẫn bị chặn", async () => {
+      const payment = {
+        hasCredit: true,
+        paymentType: "daily",
+        paymentTermDays: 0,
+        debtLimit: 30_000_000,
+      };
+      mockedDebtRepo.getCustomerCurrentDebt.mockResolvedValue(32_000_000);
+
+      // Nhóm 2 mã: D001 (5tr) + D002 (5tr) = 10tr, khách cọc 5tr (50% >= 30%)
+      mockedDebtRepo.getGroupTotalByOrderGroup.mockResolvedValue({
+        totalPriceVAT: 10_000_000,
+        itemCount: 2,
+      });
+      mockedDebtRepo.getApprovedDepositByOrderGroup.mockResolvedValue(5_000_000);
+      mockedDebtRepo.getAvailableOrderDepositsByGroups.mockResolvedValue(
+        new Map([["KH00000001::700/12/26/D", 5_000_000]]),
+      );
+
+      // Duyệt D001 (5tr): usableDeposit = 5tr >= 5tr -> isFullyDeposited = true -> cho phép duyệt
+      const d1 = await evaluateOrderApprovalRules({
+        order: makeOrder({
+          orderId: "700/12/26/D001",
+          totalPriceVAT: 5_000_000,
+          payment,
+        }),
+      });
+      expect(d1.allowed).toBe(true);
+      expect(d1.metrics.isFullyDeposited).toBe(true);
+
+      // Sau khi D001 duyệt: groupUnexportedApproved = 5tr -> D002 còn usableDeposit = 0 -> chặn!
+      mockedDebtRepo.getCustomersPendingOutboundBreakdown.mockResolvedValue({
+        pendingDebtByCustomer: new Map([["KH00000001", 0]]),
+        unexportedByGroup: new Map([["KH00000001::700/12/26/D", 5_000_000]]),
+      });
+      const d2 = await evaluateOrderApprovalRules({
+        order: makeOrder({
+          orderId: "700/12/26/D002",
+          totalPriceVAT: 5_000_000,
+          payment,
+        }),
+      });
+      expect(d2.allowed).toBe(false);
+      expect(d2.code).toBe("DEBT_LIMIT_EXCEEDED");
+      expect(d2.metrics.usableDeposit).toBe(0);
+      expect(d2.metrics.appliedDeposit).toBe(0);
+
+      // Đơn mới lẻ 5tr nhưng chỉ cọc 80% (4tr) khi đang 32tr/30tr -> vẫn chặn (32tr + 1tr = 33tr)
+      mockedDebtRepo.getCustomersPendingOutboundBreakdown.mockResolvedValue({
+        pendingDebtByCustomer: new Map(),
+        unexportedByGroup: new Map(),
+      });
+      mockedDebtRepo.getGroupTotalByOrderGroup.mockResolvedValue({
+        totalPriceVAT: 5_000_000,
+        itemCount: 1,
+      });
+      mockedDebtRepo.getApprovedDepositByOrderGroup.mockResolvedValue(4_000_000);
+      mockedDebtRepo.getAvailableOrderDepositsByGroups.mockResolvedValue(
+        new Map([["KH00000001::701/12/26/D", 4_000_000]]),
+      );
+      const partialOver = await evaluateOrderApprovalRules({
+        order: makeOrder({
+          orderId: "701/12/26/D001",
+          totalPriceVAT: 5_000_000,
+          payment,
+        }),
+      });
+      expect(partialOver.allowed).toBe(false);
+      expect(partialOver.code).toBe("DEBT_LIMIT_EXCEEDED");
+      expect(partialOver.metrics.debtToCheck).toBe(33_000_000);
     });
   });
 

@@ -3,6 +3,7 @@ import { Customer } from "../../models/customer/customer";
 import { round2 } from "../../utils/helper/core_debt_helper";
 import { Inventory } from "../../models/warehouse/inventory/inventory";
 import { CustomerPayment } from "../../models/customer/customerPayment";
+import { CustomerSurplus } from "../../models/customer/customerSurplus";
 import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
 import { DebtDeductionRequest } from "../../models/debt/debtDeductionRequest";
 import { OutboundDetail } from "../../models/warehouse/outbound/outboundDetail";
@@ -329,12 +330,62 @@ export const debtRepository = {
     return new Set((rows as any[]).map((r) => r.customerId));
   },
 
-  getCustomersPendingOutboundDebt: async (
-    customerIds: string[],
+  getAvailableOrderDepositsByGroups: async (
+    items: { customerId: string; groupPrefix: string }[],
     transaction?: Transaction,
   ): Promise<Map<string, number>> => {
     const map = new Map<string, number>();
-    if (customerIds.length === 0) return map;
+    const normalizedPairs = items
+      .map((item) => ({
+        customerId: item.customerId,
+        groupPrefix: extractOrderGroupPrefix(item.groupPrefix),
+      }))
+      .filter((item) => Boolean(item.customerId && item.groupPrefix));
+
+    if (normalizedPairs.length === 0) return map;
+
+    const customerIds = [...new Set(normalizedPairs.map((p) => p.customerId))];
+    const groupCodes = [...new Set(normalizedPairs.map((p) => p.groupPrefix))];
+    const allowedKeys = new Set(normalizedPairs.map((p) => `${p.customerId}::${p.groupPrefix}`));
+
+    const rows = await CustomerSurplus.findAll({
+      attributes: [
+        "customerId",
+        "orderGroupCode",
+        [Sequelize.fn("SUM", Sequelize.col("remainingAmount")), "totalRemaining"],
+      ],
+      where: {
+        customerId: { [Op.in]: customerIds },
+        orderGroupCode: { [Op.in]: groupCodes },
+        sourceType: "ORDER_DEPOSIT",
+        status: "available",
+        remainingAmount: { [Op.gte]: 1 },
+      },
+      group: ["customerId", "orderGroupCode"],
+      raw: true,
+      transaction,
+    });
+
+    for (const r of rows as any[]) {
+      if (!r.customerId || !r.orderGroupCode) continue;
+      const key = `${r.customerId}::${extractOrderGroupPrefix(r.orderGroupCode)}`;
+      if (!allowedKeys.has(key)) continue;
+      map.set(key, Math.round(Number(r.totalRemaining || 0)));
+    }
+
+    return map;
+  },
+
+  getCustomersPendingOutboundBreakdown: async (
+    customerIds: string[],
+    transaction?: Transaction,
+  ): Promise<{
+    pendingDebtByCustomer: Map<string, number>;
+    unexportedByGroup: Map<string, number>;
+  }> => {
+    const pendingDebtByCustomer = new Map<string, number>();
+    const unexportedByGroup = new Map<string, number>();
+    if (customerIds.length === 0) return { pendingDebtByCustomer, unexportedByGroup };
 
     const approvedOrders = await Order.findAll({
       where: {
@@ -369,6 +420,7 @@ export const debtRepository = {
       (outboundDetailSums as any[]).map((r) => [r.orderId, Number(r.totalOutbound || 0)]),
     );
 
+    const groupPairs: { customerId: string; groupPrefix: string }[] = [];
     for (const order of approvedOrders as any[]) {
       const qtyCustomer = Number(order.quantityCustomer || 0);
       const totalPriceVAT = Number(order.totalPriceVAT || 0);
@@ -394,14 +446,51 @@ export const debtRepository = {
       }
 
       if (unexportedValue > 0) {
-        map.set(order.customerId, (map.get(order.customerId) || 0) + unexportedValue);
+        const groupPrefix = extractOrderGroupPrefix(order.orderId);
+        const groupKey = `${order.customerId}::${groupPrefix}`;
+        if (!unexportedByGroup.has(groupKey)) {
+          groupPairs.push({ customerId: order.customerId, groupPrefix });
+        }
+        unexportedByGroup.set(groupKey, (unexportedByGroup.get(groupKey) || 0) + unexportedValue);
       }
     }
 
-    for (const [custId, val] of map.entries()) {
-      map.set(custId, Math.round(val));
+    const remainingDepositByGroup =
+      groupPairs.length > 0
+        ? await debtRepository.getAvailableOrderDepositsByGroups(groupPairs, transaction)
+        : new Map<string, number>();
+
+    for (const [groupKey, groupUnexported] of unexportedByGroup.entries()) {
+      const customerId = groupKey.split("::")[0];
+      const remainingDeposit = remainingDepositByGroup.get(groupKey) || 0;
+      const netGroupPending = Math.max(0, groupUnexported - remainingDeposit);
+      if (netGroupPending > 0) {
+        pendingDebtByCustomer.set(
+          customerId,
+          (pendingDebtByCustomer.get(customerId) || 0) + netGroupPending,
+        );
+      }
     }
-    return map;
+
+    for (const [custId, val] of pendingDebtByCustomer.entries()) {
+      pendingDebtByCustomer.set(custId, Math.round(val));
+    }
+    for (const [groupKey, val] of unexportedByGroup.entries()) {
+      unexportedByGroup.set(groupKey, Math.round(val));
+    }
+
+    return { pendingDebtByCustomer, unexportedByGroup };
+  },
+
+  getCustomersPendingOutboundDebt: async (
+    customerIds: string[],
+    transaction?: Transaction,
+  ): Promise<Map<string, number>> => {
+    const { pendingDebtByCustomer } = await debtRepository.getCustomersPendingOutboundBreakdown(
+      customerIds,
+      transaction,
+    );
+    return pendingDebtByCustomer;
   },
 
   getCustomerPendingOutboundDebt: async (
