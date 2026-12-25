@@ -42,12 +42,13 @@ exports.notificationService = {
                 if (!notification) {
                     throw appError_1.AppError.NotFound("Notification not found", "NOTIFICATION_NOT_FOUND");
                 }
-                // Nếu là thông báo kiểm tra QC: chỉ xác nhận đã đọc thông báo
-                const isInspectionNotif = notification.type === requestType_1.RequestType.INSPECTION_REQUEST ||
-                    notification.type === requestType_1.RequestType.INSPECTION_REMIND;
-                if (isInspectionNotif) {
+                // Thông báo chỉ đánh dấu đã đọc cho riêng user (không ghi đè payload dùng chung)
+                const isMarkReadOnlyNotif = notification.type === requestType_1.RequestType.INSPECTION_REQUEST ||
+                    notification.type === requestType_1.RequestType.INSPECTION_REMIND ||
+                    notification.type === requestType_1.RequestType.ORDER_DELIVERY_CONFIRM_REQUEST;
+                if (isMarkReadOnlyNotif) {
                     await userNotifications_1.UserNotifications.update({ isRead: true }, { where: { notificationId, receiverId: userId }, transaction });
-                    return { message: "Đã xác nhận thông báo kiểm tra" };
+                    return { message: "Đã đánh dấu đã đọc thông báo" };
                 }
                 const typeConfirm = requestType_1.RequestType.ORDER_CONFIRM;
                 const config = requestType_1.REQUEST_CONFIG[typeConfirm];

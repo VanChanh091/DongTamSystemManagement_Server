@@ -156,14 +156,23 @@ exports.adminService = {
             const groupPrefixes = [
                 ...new Set(orders.map((o) => (0, orderHelpers_1.extractOrderGroupPrefix)(o.orderId)).filter(Boolean)),
             ];
+            const orderGroupPairs = orders
+                .map((o) => ({
+                customerId: o.customerId,
+                groupPrefix: (0, orderHelpers_1.extractOrderGroupPrefix)(o.orderId),
+            }))
+                .filter((p) => Boolean(p.customerId && p.groupPrefix));
             const minDepositRate = (0, paymentConfigValidator_1.getMinDepositRate)();
-            const [debtMap, pendingOutboundDebtMap, overdueCustomerSet, groupTotalsMap, depositMap,] = await Promise.all([
+            const [debtMap, pendingBreakdown, overdueCustomerSet, groupTotalsMap, depositMap, availableDepositMap,] = await Promise.all([
                 customerIds.length
                     ? debtRepository_1.debtRepository.getCustomersCurrentDebt(customerIds)
                     : new Map(),
                 customerIds.length
-                    ? debtRepository_1.debtRepository.getCustomersPendingOutboundDebt(customerIds)
-                    : new Map(),
+                    ? debtRepository_1.debtRepository.getCustomersPendingOutboundBreakdown(customerIds)
+                    : {
+                        pendingDebtByCustomer: new Map(),
+                        unexportedByGroup: new Map(),
+                    },
                 customerIds.length ? debtRepository_1.debtRepository.getOverdueCustomerIds(customerIds) : new Set(),
                 groupPrefixes.length
                     ? debtRepository_1.debtRepository.getGroupTotalsByOrderGroups(groupPrefixes)
@@ -171,7 +180,12 @@ exports.adminService = {
                 groupPrefixes.length
                     ? debtRepository_1.debtRepository.getApprovedDepositsByOrderGroups(groupPrefixes)
                     : new Map(),
+                orderGroupPairs.length
+                    ? debtRepository_1.debtRepository.getAvailableOrderDepositsByGroups(orderGroupPairs)
+                    : new Map(),
             ]);
+            const pendingOutboundDebtMap = pendingBreakdown.pendingDebtByCustomer;
+            const unexportedByGroup = pendingBreakdown.unexportedByGroup;
             const escalatedOrderIds = orders.filter((o) => o.isEscalated).map((o) => o.orderId);
             const otpTtlMap = new Map();
             if (escalatedOrderIds.length && typeof redis_connect_1.safeRedis.ttl === "function") {
@@ -183,6 +197,10 @@ exports.adminService = {
             const data = orders.map((order) => {
                 const prefix = (0, orderHelpers_1.extractOrderGroupPrefix)(order.orderId);
                 const groupInfo = groupTotalsMap.get(prefix);
+                const groupKey = `${order.customerId}::${prefix}`;
+                const groupUnexportedApproved = unexportedByGroup.get(groupKey) ?? 0;
+                const remainingGroupDeposit = availableDepositMap.get(groupKey) ?? 0;
+                const usableDeposit = Math.max(0, Math.round(remainingGroupDeposit - groupUnexportedApproved));
                 return {
                     ...order.toJSON(),
                     Customer: order.Customer
@@ -199,6 +217,7 @@ exports.adminService = {
                         : null,
                     groupTotalPriceVAT: groupInfo?.totalPriceVAT ?? Number(order.totalPriceVAT || 0),
                     approvedDeposit: depositMap.get(prefix) ?? 0,
+                    usableDeposit,
                     minDepositRate,
                     hasOverdueDebt: overdueCustomerSet.has(order.customerId),
                     otpRemainingSeconds: order.isEscalated ? (otpTtlMap.get(order.orderId) ?? 0) : 0,
@@ -427,6 +446,7 @@ exports.adminService = {
                 debtLimit: evaluation.metrics.debtLimit,
                 paymentTermDays: evaluation.metrics.paymentTermDays,
                 approvedDeposit: evaluation.metrics.approvedDeposit,
+                appliedDeposit: evaluation.metrics.appliedDeposit,
                 requiredDeposit: evaluation.metrics.requiredDeposit,
                 minDepositRate: (0, paymentConfigValidator_1.getMinDepositRate)(),
                 hasCredit: evaluation.metrics.hasCredit,

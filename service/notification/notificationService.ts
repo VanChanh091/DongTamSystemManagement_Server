@@ -50,17 +50,18 @@ export const notificationService = {
           throw AppError.NotFound("Notification not found", "NOTIFICATION_NOT_FOUND");
         }
 
-        // Nếu là thông báo kiểm tra QC: chỉ xác nhận đã đọc thông báo
-        const isInspectionNotif =
+        // Thông báo chỉ đánh dấu đã đọc cho riêng user (không ghi đè payload dùng chung)
+        const isMarkReadOnlyNotif =
           notification.type === RequestType.INSPECTION_REQUEST ||
-          notification.type === RequestType.INSPECTION_REMIND;
+          notification.type === RequestType.INSPECTION_REMIND ||
+          notification.type === RequestType.ORDER_DELIVERY_CONFIRM_REQUEST;
 
-        if (isInspectionNotif) {
+        if (isMarkReadOnlyNotif) {
           await UserNotifications.update(
             { isRead: true },
             { where: { notificationId, receiverId: userId }, transaction },
           );
-          return { message: "Đã xác nhận thông báo kiểm tra" };
+          return { message: "Đã đánh dấu đã đọc thông báo" };
         }
 
         const typeConfirm = RequestType.ORDER_CONFIRM;
