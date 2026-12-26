@@ -48,8 +48,22 @@ export interface DailyOutboundAggRow {
   totalPayment: number | string;
 }
 
+const buildCustomerUserInclude = (userId?: number) =>
+  userId
+    ? {
+        include: [
+          {
+            model: Customer,
+            attributes: [],
+            required: true,
+            where: { userId },
+          },
+        ],
+      }
+    : {};
+
 export const syntheticReportRepository = {
-  //====================================REVENUE DAY========================================
+  //==================================== REVENUE DAY ========================================
   getRawOutboundByCustomer: async ({
     startDate,
     endDate,
@@ -81,7 +95,7 @@ export const syntheticReportRepository = {
     });
   },
 
-  //====================================REVENUE MONTH======================================
+  //==================================== REVENUE MONTH ======================================
   // gom nhóm theo ngày duyệt đơn hàng
   getDailyApprovedOrders: async ({
     startDate,
@@ -103,17 +117,17 @@ export const syntheticReportRepository = {
       where: {
         dayApproved: { [Op.between]: [startDate, endDate] },
         status: { [Op.in]: [...PRODUCTION_ACTIVE_ORDER_STATUSES] },
-        ...(userId ? { userId } : {}),
         ...(excludeCustomerIds?.length
           ? { customerId: { [Op.notIn]: [...excludeCustomerIds] } }
           : {}),
       },
+      ...buildCustomerUserInclude(userId),
       group: [dateExpr],
       raw: true,
     })) as unknown as DailyAmountAggRow[];
   },
 
-  // lấy doanh số sản xuất giấy tấm theo ca 6h (gồm cả đơn thuần giấy tấm và đơn làm thùng)
+  // lấy doanh số sản xuất giấy tấm theo ca 6h
   getDailyPaperProduction: async ({
     startDate,
     endDate,
@@ -138,8 +152,8 @@ export const syntheticReportRepository = {
               attributes: ["isBox", "totalPrice"],
               where: {
                 status: { [Op.in]: [...PRODUCTION_ACTIVE_ORDER_STATUSES] },
-                ...(userId ? { userId } : {}),
               },
+              ...buildCustomerUserInclude(userId),
             },
           ],
         },
@@ -170,8 +184,8 @@ export const syntheticReportRepository = {
           where: {
             isBox: true,
             status: { [Op.in]: [...PRODUCTION_ACTIVE_ORDER_STATUSES] },
-            ...(userId ? { userId } : {}),
           },
+          ...buildCustomerUserInclude(userId),
         },
       ],
       raw: true,
@@ -198,20 +212,13 @@ export const syntheticReportRepository = {
         [fn("COALESCE", fn("SUM", col("OutboundHistory.totalPricePayment")), 0), "totalPayment"],
       ],
       where: { dateOutbound: { [Op.between]: [startDate, endDate] } },
-      include: [
-        {
-          model: Customer,
-          required: true,
-          attributes: [],
-          where: userId ? { userId } : undefined,
-        },
-      ],
+      ...buildCustomerUserInclude(userId),
       group: [dateExpr],
       raw: true,
     })) as unknown as DailyOutboundAggRow[];
   },
 
-  //====================================REVENUE YEAR=======================================
+  //==================================== REVENUE YEAR =======================================
   getRawOutboundMultiYear: async ({
     startDate,
     endDate,
@@ -283,7 +290,7 @@ export const syntheticReportRepository = {
     })) as any;
   },
 
-  //====================================ERROR PRODUCTION=======================================
+  //==================================== ERROR PRODUCTION =======================================
   getEmployeeErrorProduction: async (employeeId: number) => {
     return await EmployeeBasicInfo.findByPk(Number(employeeId), {
       attributes: ["fullName"],

@@ -131,7 +131,7 @@ export const CacheKey = {
       revenue_daily: (year: number, month: number, key: number | string | null) =>
         `report:revenue_daily:${year}-${month}:${key}`,
       revenue_monthly: (year: number, month: number, key: number | string | null) =>
-        `report:v2:revenue_monthly:${year}-${month}:${key}`,
+        `report:v3:revenue_monthly:${year}-${month}:${key}`,
       revenue_yearly: (fromYear: number, toYear: number, key: number | string | null) =>
         `report:revenue_yearly:${fromYear}-${toYear}:${key}`,
 

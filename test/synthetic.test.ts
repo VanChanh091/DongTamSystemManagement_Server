@@ -1,7 +1,11 @@
 import { safeRedis } from "../assets/configs/connect/redis.connect";
 import { CacheManager } from "../utils/helper/cache/cacheManager";
 import { Order } from "../models/order/order";
+import { Customer } from "../models/customer/customer";
 import { PlanningPaper } from "../models/planning/planningPaper";
+import { ReportPlanningPaper } from "../models/report/reportPlanningPaper";
+import { InboundHistory } from "../models/warehouse/inboundHistory";
+import { OutboundHistory } from "../models/warehouse/outbound/outboundHistory";
 import { Inventory } from "../models/warehouse/inventory/inventory";
 import { InventoryTransfers } from "../models/warehouse/inventory/inventoryTransfers";
 import { MasterDictionary } from "../models/admin/masterDictionary";
@@ -26,7 +30,11 @@ import {
   calculateMetric,
   statisticErrProductionService,
 } from "../service/synthetic/statistic/errProductionService";
-import { jest, describe, it, expect, beforeEach } from "@jest/globals";
+import { jest, describe, it, expect, beforeEach, afterEach } from "@jest/globals";
+
+const { syntheticReportRepository: actualSyntheticReportRepository } = jest.requireActual<
+  typeof import("../repository/synthetic/synthetic.reportRepository")
+>("../repository/synthetic/synthetic.reportRepository");
 
 jest.mock("../assets/configs/connect/redis.connect", () => ({
   __esModule: true,
@@ -371,6 +379,47 @@ describe("statisticRevenueService, productionReportService & statisticErrProduct
         excludeCustomerIds: ["TONQUANCUO0682", "DONGTAMXXX0776"],
       }),
     );
+    expect(safeRedis.get).toHaveBeenCalledWith("report:v3:revenue_monthly:2026-12:all");
+    expect(safeRedis.set).toHaveBeenCalledWith(
+      "report:v3:revenue_monthly:2026-12:all",
+      expect.any(String),
+      "EX",
+      expect.any(Number),
+    );
+  });
+
+  it("getMonthlyRevenueReport truyền đúng effectiveUserId cho cả 4 hàm repository và dùng cache key v3", async () => {
+    jest.mocked(syntheticReportRepository.getDailyApprovedOrders).mockResolvedValueOnce([]);
+    jest.mocked(syntheticReportRepository.getDailyPaperProduction).mockResolvedValueOnce([]);
+    jest.mocked(syntheticReportRepository.getDailyBoxProductionInbound).mockResolvedValueOnce([]);
+    jest.mocked(syntheticReportRepository.getDailyProductionOutbound).mockResolvedValueOnce([]);
+
+    await statisticRevenueService.getMonthlyRevenueReport({
+      year: 2026,
+      month: 12,
+      targetUserId: 42,
+      currentUser: { userId: 1, role: "admin" },
+    } as any);
+
+    expect(syntheticReportRepository.getDailyApprovedOrders).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 42 }),
+    );
+    expect(syntheticReportRepository.getDailyPaperProduction).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 42 }),
+    );
+    expect(syntheticReportRepository.getDailyBoxProductionInbound).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 42 }),
+    );
+    expect(syntheticReportRepository.getDailyProductionOutbound).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 42 }),
+    );
+    expect(safeRedis.get).toHaveBeenCalledWith("report:v3:revenue_monthly:2026-12:42");
+    expect(safeRedis.set).toHaveBeenCalledWith(
+      "report:v3:revenue_monthly:2026-12:42",
+      expect.any(String),
+      "EX",
+      expect.any(Number),
+    );
   });
 
   it("productionReportHelper, productionReportService & statisticErrProductionService (Ca 1/Ca 2 & bẫy chia 0)", async () => {
@@ -399,5 +448,97 @@ describe("statisticRevenueService, productionReportService & statisticErrProduct
     expect(notFoundEmp.data).toEqual([]);
 
     jest.mocked(MasterDictionary.findAll).mockResolvedValueOnce([]);
+  });
+});
+
+describe("syntheticReportRepository (lọc doanh số tháng theo Customer.userId)", () => {
+  const range = {
+    startDate: "2026-12-01 00:00:00",
+    endDate: "2026-12-31 23:59:59",
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("lọc theo Customer.userId (không lọc Order.userId) khi truyền userId", async () => {
+    jest.mocked(Order.findAll).mockResolvedValueOnce([] as any);
+    const paperSpy = jest
+      .spyOn(ReportPlanningPaper, "findAll")
+      .mockResolvedValueOnce([] as any);
+    const inboundSpy = jest
+      .spyOn(InboundHistory, "findAll")
+      .mockResolvedValueOnce([] as any);
+    const outboundSpy = jest
+      .spyOn(OutboundHistory, "findAll")
+      .mockResolvedValueOnce([] as any);
+
+    const expectedCustomerInclude = [
+      {
+        model: Customer,
+        attributes: [],
+        required: true,
+        where: { userId: 7 },
+      },
+    ];
+
+    await actualSyntheticReportRepository.getDailyApprovedOrders({ ...range, userId: 7 });
+    const approvedOpts = jest.mocked(Order.findAll).mock.calls[0][0] as any;
+    expect(approvedOpts.where).not.toHaveProperty("userId");
+    expect(approvedOpts.include).toEqual(expectedCustomerInclude);
+
+    await actualSyntheticReportRepository.getDailyPaperProduction({ ...range, userId: 7 });
+    const paperOpts = paperSpy.mock.calls[0][0] as any;
+    const paperOrderInclude = paperOpts.include[0].include[0];
+    expect(paperOrderInclude.where).not.toHaveProperty("userId");
+    expect(paperOrderInclude.include).toEqual(expectedCustomerInclude);
+
+    await actualSyntheticReportRepository.getDailyBoxProductionInbound({ ...range, userId: 7 });
+    const inboundOpts = inboundSpy.mock.calls[0][0] as any;
+    const inboundOrderInclude = inboundOpts.include[0];
+    expect(inboundOrderInclude.where).not.toHaveProperty("userId");
+    expect(inboundOrderInclude.include).toEqual(expectedCustomerInclude);
+
+    await actualSyntheticReportRepository.getDailyProductionOutbound({ ...range, userId: 7 });
+    const outboundOpts = outboundSpy.mock.calls[0][0] as any;
+    expect(outboundOpts.include).toEqual(expectedCustomerInclude);
+  });
+
+  it("không join bảng Customer khi không truyền userId (chế độ Tất cả)", async () => {
+    jest.mocked(Order.findAll).mockResolvedValueOnce([] as any);
+    const paperSpy = jest
+      .spyOn(ReportPlanningPaper, "findAll")
+      .mockResolvedValueOnce([] as any);
+    const inboundSpy = jest
+      .spyOn(InboundHistory, "findAll")
+      .mockResolvedValueOnce([] as any);
+    const outboundSpy = jest
+      .spyOn(OutboundHistory, "findAll")
+      .mockResolvedValueOnce([] as any);
+
+    await actualSyntheticReportRepository.getDailyApprovedOrders(range);
+    const approvedOpts = jest.mocked(Order.findAll).mock.calls[0][0] as any;
+    expect(approvedOpts.where).not.toHaveProperty("userId");
+    expect(approvedOpts.include).toBeUndefined();
+
+    await actualSyntheticReportRepository.getDailyPaperProduction(range);
+    const paperOpts = paperSpy.mock.calls[0][0] as any;
+    const paperOrderInclude = paperOpts.include[0].include[0];
+    expect(paperOrderInclude.where).not.toHaveProperty("userId");
+    expect(paperOrderInclude.include).toBeUndefined();
+
+    await actualSyntheticReportRepository.getDailyBoxProductionInbound(range);
+    const inboundOpts = inboundSpy.mock.calls[0][0] as any;
+    const inboundOrderInclude = inboundOpts.include[0];
+    expect(inboundOrderInclude.where).not.toHaveProperty("userId");
+    expect(inboundOrderInclude.include).toBeUndefined();
+
+    await actualSyntheticReportRepository.getDailyProductionOutbound(range);
+    const outboundOpts = outboundSpy.mock.calls[0][0] as any;
+    expect(outboundOpts.include).toBeUndefined();
   });
 });

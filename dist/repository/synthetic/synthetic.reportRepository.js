@@ -15,8 +15,20 @@ const paperRequirements_1 = require("../../models/planning/requirement/paperRequ
 const qcInspectionBox_1 = require("../../models/qualityControl/inspection/qcInspectionBox");
 const qcInspectionPaper_1 = require("../../models/qualityControl/inspection/qcInspectionPaper");
 const productionRevenueRule_1 = require("../../utils/helper/modelHelper/synthetic/productionRevenueRule");
+const buildCustomerUserInclude = (userId) => userId
+    ? {
+        include: [
+            {
+                model: customer_1.Customer,
+                attributes: [],
+                required: true,
+                where: { userId },
+            },
+        ],
+    }
+    : {};
 exports.syntheticReportRepository = {
-    //====================================REVENUE DAY========================================
+    //==================================== REVENUE DAY ========================================
     getRawOutboundByCustomer: async ({ startDate, endDate, userId, }) => {
         return outboundHistory_1.OutboundHistory.findAll({
             attributes: [
@@ -39,7 +51,7 @@ exports.syntheticReportRepository = {
             nest: true,
         });
     },
-    //====================================REVENUE MONTH======================================
+    //==================================== REVENUE MONTH ======================================
     // gom nhóm theo ngày duyệt đơn hàng
     getDailyApprovedOrders: async ({ startDate, endDate, userId, excludeCustomerIds, }) => {
         const dateExpr = (0, sequelize_1.fn)("DATE", (0, sequelize_1.col)("Order.dayApproved"));
@@ -51,16 +63,16 @@ exports.syntheticReportRepository = {
             where: {
                 dayApproved: { [sequelize_1.Op.between]: [startDate, endDate] },
                 status: { [sequelize_1.Op.in]: [...productionRevenueRule_1.PRODUCTION_ACTIVE_ORDER_STATUSES] },
-                ...(userId ? { userId } : {}),
                 ...(excludeCustomerIds?.length
                     ? { customerId: { [sequelize_1.Op.notIn]: [...excludeCustomerIds] } }
                     : {}),
             },
+            ...buildCustomerUserInclude(userId),
             group: [dateExpr],
             raw: true,
         }));
     },
-    // lấy doanh số sản xuất giấy tấm theo ca 6h (gồm cả đơn thuần giấy tấm và đơn làm thùng)
+    // lấy doanh số sản xuất giấy tấm theo ca 6h
     getDailyPaperProduction: async ({ startDate, endDate, userId, }) => {
         return (await reportPlanningPaper_1.ReportPlanningPaper.findAll({
             attributes: ["dayReport", "qtyProduced", "totalPrice"],
@@ -77,8 +89,8 @@ exports.syntheticReportRepository = {
                             attributes: ["isBox", "totalPrice"],
                             where: {
                                 status: { [sequelize_1.Op.in]: [...productionRevenueRule_1.PRODUCTION_ACTIVE_ORDER_STATUSES] },
-                                ...(userId ? { userId } : {}),
                             },
+                            ...buildCustomerUserInclude(userId),
                         },
                     ],
                 },
@@ -100,8 +112,8 @@ exports.syntheticReportRepository = {
                     where: {
                         isBox: true,
                         status: { [sequelize_1.Op.in]: [...productionRevenueRule_1.PRODUCTION_ACTIVE_ORDER_STATUSES] },
-                        ...(userId ? { userId } : {}),
                     },
+                    ...buildCustomerUserInclude(userId),
                 },
             ],
             raw: true,
@@ -118,19 +130,12 @@ exports.syntheticReportRepository = {
                 [(0, sequelize_1.fn)("COALESCE", (0, sequelize_1.fn)("SUM", (0, sequelize_1.col)("OutboundHistory.totalPricePayment")), 0), "totalPayment"],
             ],
             where: { dateOutbound: { [sequelize_1.Op.between]: [startDate, endDate] } },
-            include: [
-                {
-                    model: customer_1.Customer,
-                    required: true,
-                    attributes: [],
-                    where: userId ? { userId } : undefined,
-                },
-            ],
+            ...buildCustomerUserInclude(userId),
             group: [dateExpr],
             raw: true,
         }));
     },
-    //====================================REVENUE YEAR=======================================
+    //==================================== REVENUE YEAR =======================================
     getRawOutboundMultiYear: async ({ startDate, endDate, userId, }) => {
         return outboundHistory_1.OutboundHistory.findAll({
             attributes: ["customerId", "dateOutbound", "totalPriceOrder", "totalPricePayment"],
@@ -175,7 +180,7 @@ exports.syntheticReportRepository = {
             raw: true,
         }));
     },
-    //====================================ERROR PRODUCTION=======================================
+    //==================================== ERROR PRODUCTION =======================================
     getEmployeeErrorProduction: async (employeeId) => {
         return await employeeBasicInfo_1.EmployeeBasicInfo.findByPk(Number(employeeId), {
             attributes: ["fullName"],

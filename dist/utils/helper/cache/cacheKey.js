@@ -119,7 +119,7 @@ exports.CacheKey = {
         reports: {
             //revenue
             revenue_daily: (year, month, key) => `report:revenue_daily:${year}-${month}:${key}`,
-            revenue_monthly: (year, month, key) => `report:v2:revenue_monthly:${year}-${month}:${key}`,
+            revenue_monthly: (year, month, key) => `report:v3:revenue_monthly:${year}-${month}:${key}`,
             revenue_yearly: (fromYear, toYear, key) => `report:revenue_yearly:${fromYear}-${toYear}:${key}`,
             //error production
             error_monthly: (year, month, type) => `report:error_monthly:${year}-${month}_type:${type}`,
