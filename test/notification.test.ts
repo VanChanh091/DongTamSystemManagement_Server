@@ -7,7 +7,7 @@ import { notificationRepository } from "../repository/notificationRepository";
 import { CacheManager } from "../utils/helper/cache/cacheManager";
 import { getIO } from "../utils/socket/socket";
 import { notificationService } from "../service/notification/notificationService";
-import { OrderServiceNotification } from "../service/notification/orderService.notification";
+import { orderNotificationService } from "../service/notification/orderService.notification";
 import { planningServiceNotification } from "../service/notification/planningService.notification";
 import { normalizeDeliveryDate, RequestType } from "../service/notification/requestType";
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
@@ -22,8 +22,10 @@ jest.mock("../utils/socket/socket", () => ({
   getIO: jest.fn(() => ({ to: jest.fn(() => ({ emit: jest.fn() })) })),
 }));
 jest.mock("../models/user/user", () => ({ User: { findOne: jest.fn(), findAll: jest.fn() } }));
-jest.mock("../models/planning/planningPaper", () => ({ PlanningPaper: { findByPk: jest.fn() } }));
-jest.mock("../models/order/order", () => ({ Order: { update: jest.fn() } }));
+jest.mock("../models/planning/planningPaper", () => ({
+  PlanningPaper: { findByPk: jest.fn(), findOne: jest.fn() },
+}));
+jest.mock("../models/order/order", () => ({ Order: { update: jest.fn(), findByPk: jest.fn() } }));
 jest.mock("../models/notification/notification", () => ({
   NotificationModel: { findOne: jest.fn(), findByPk: jest.fn(), create: jest.fn() },
 }));
@@ -225,14 +227,14 @@ describe("notificationService", () => {
   });
 });
 
-describe("OrderServiceNotification & planningServiceNotification", () => {
+describe("orderNotificationService & planningServiceNotification", () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
   it("requestChangeInfoOrder kiểm tra lỗi đầu vào 400, thiếu receiver 404 và gửi thông báo thành công", async () => {
     await expect(
-      OrderServiceNotification.requestChangeInfoOrder({
+      orderNotificationService.requestChangeInfoOrder({
         req: { body: { requestType: "BAD", orderId: "DH1" } } as any,
         senderId: 1,
         receiverId: 2,
@@ -240,7 +242,7 @@ describe("OrderServiceNotification & planningServiceNotification", () => {
     ).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_REQUEST_TYPE" });
 
     await expect(
-      OrderServiceNotification.requestChangeInfoOrder({
+      orderNotificationService.requestChangeInfoOrder({
         req: { body: { requestType: RequestType.ORDER_CHANGE_DATE, orderId: "" } } as any,
         senderId: 1,
         receiverId: 2,
@@ -248,7 +250,7 @@ describe("OrderServiceNotification & planningServiceNotification", () => {
     ).rejects.toMatchObject({ statusCode: 400, errorCode: "ORDER_ID_REQUIRED" });
 
     await expect(
-      OrderServiceNotification.requestChangeInfoOrder({
+      orderNotificationService.requestChangeInfoOrder({
         req: {
           body: { requestType: RequestType.ORDER_CHANGE_DATE, orderId: "DH1", newDeliveryDate: "" },
         } as any,
@@ -258,7 +260,7 @@ describe("OrderServiceNotification & planningServiceNotification", () => {
     ).rejects.toMatchObject({ statusCode: 400, errorCode: "NEW_DELIVERY_DATE_REQUIRED" });
 
     await expect(
-      OrderServiceNotification.requestChangeInfoOrder({
+      orderNotificationService.requestChangeInfoOrder({
         req: {
           body: {
             requestType: RequestType.ORDER_CHANGE_DATE,
@@ -272,8 +274,10 @@ describe("OrderServiceNotification & planningServiceNotification", () => {
     ).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_NEW_DELIVERY_DATE" });
 
     jest.mocked(User.findOne).mockResolvedValueOnce(null);
+    jest.mocked(Order.findByPk).mockResolvedValueOnce({ orderId: "DH1", status: "planning" } as any);
+    jest.mocked(PlanningPaper.findOne).mockResolvedValueOnce(null);
     await expect(
-      OrderServiceNotification.requestChangeInfoOrder({
+      orderNotificationService.requestChangeInfoOrder({
         req: {
           body: {
             requestType: RequestType.ORDER_CHANGE_DATE,
@@ -287,9 +291,68 @@ describe("OrderServiceNotification & planningServiceNotification", () => {
     ).rejects.toMatchObject({ statusCode: 404, errorCode: "USER_NOT_FOUND" });
 
     jest.mocked(User.findOne).mockResolvedValueOnce({ userId: 2, department: "Plan" } as any);
+    jest.mocked(Order.findByPk).mockResolvedValueOnce(null);
+    jest.mocked(PlanningPaper.findOne).mockResolvedValueOnce(null);
+    await expect(
+      orderNotificationService.requestChangeInfoOrder({
+        req: {
+          body: {
+            requestType: RequestType.ORDER_CHANGE_DATE,
+            orderId: "DH1",
+            newDeliveryDate: "2026-12-20",
+          },
+        } as any,
+        senderId: 1,
+        receiverId: 2,
+      }),
+    ).rejects.toMatchObject({ statusCode: 404, errorCode: "ORDER_NOT_FOUND" });
+
+    jest.mocked(User.findOne).mockResolvedValueOnce({ userId: 2, department: "Plan" } as any);
+    jest
+      .mocked(Order.findByPk)
+      .mockResolvedValueOnce({ orderId: "DH1", status: "completed" } as any);
+    jest.mocked(PlanningPaper.findOne).mockResolvedValueOnce(null);
+    await expect(
+      orderNotificationService.requestChangeInfoOrder({
+        req: {
+          body: {
+            requestType: RequestType.ORDER_CHANGE_DATE,
+            orderId: "DH1",
+            newDeliveryDate: "2026-12-20",
+          },
+        } as any,
+        senderId: 1,
+        receiverId: 2,
+      }),
+    ).rejects.toMatchObject({ statusCode: 400, errorCode: "ORDER_ALREADY_COMPLETED" });
+
+    jest.mocked(User.findOne).mockResolvedValueOnce({ userId: 2, department: "Plan" } as any);
+    jest
+      .mocked(Order.findByPk)
+      .mockResolvedValueOnce({ orderId: "DH1", status: "planning" } as any);
+    jest.mocked(PlanningPaper.findOne).mockResolvedValueOnce({ planningId: 1 } as any);
+    await expect(
+      orderNotificationService.requestChangeInfoOrder({
+        req: {
+          body: {
+            requestType: RequestType.ORDER_CHANGE_DATE,
+            orderId: "DH1",
+            newDeliveryDate: "2026-12-20",
+          },
+        } as any,
+        senderId: 1,
+        receiverId: 2,
+      }),
+    ).rejects.toMatchObject({ statusCode: 400, errorCode: "ORDER_ALREADY_PRODUCED" });
+
+    jest.mocked(User.findOne).mockResolvedValueOnce({ userId: 2, department: "Plan" } as any);
+    jest
+      .mocked(Order.findByPk)
+      .mockResolvedValueOnce({ orderId: "DH1", status: "planning" } as any);
+    jest.mocked(PlanningPaper.findOne).mockResolvedValueOnce(null);
     jest.mocked(NotificationModel.create).mockResolvedValueOnce({ notificationId: 100 } as any);
     const emitMock = jest.fn();
-    const res = await OrderServiceNotification.requestChangeInfoOrder({
+    const res = await orderNotificationService.requestChangeInfoOrder({
       req: {
         user: { fullName: "Sale", department: "Sale" },
         body: {

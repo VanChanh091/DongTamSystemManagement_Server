@@ -40,46 +40,6 @@ const meiliTransformer_1 = require("../assets/configs/meilisearch/meiliTransform
 const labelFields_1 = require("../assets/labelFields");
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { order } = cacheKey_1.CacheKey;
-/**
- * Tạo thông báo gửi phòng Kế hoạch (Operation: manager hoặc có quyền plan) khi có đơn giao gấp.
- */
-const notifyPlanningForDeliveryConfirm = async ({ req, orderId, requestedShippingDate, minRequiredDays, transaction, }) => {
-    const operationUsers = await user_1.User.findAll({
-        where: { department: "Operation" },
-        attributes: ["userId", "department", "role", "permissions"],
-        transaction,
-    });
-    const recipients = operationUsers.filter((u) => Array.isArray(u.permissions) && u.permissions.includes("plan"));
-    if (recipients.length === 0)
-        return null;
-    const type = requestType_1.RequestType.ORDER_DELIVERY_CONFIRM_REQUEST;
-    const config = requestType_1.REQUEST_CONFIG[type];
-    const notif = await notificationRepository_1.notificationRepository.createNotification({
-        title: config.titleCreate(orderId),
-        type,
-        targetType: "department",
-        senderId: req.user.userId,
-        senderName: req.user.fullName,
-        senderDept: req.user.department,
-        status: "pending",
-        payload: {
-            orderId,
-            requestedShippingDate: requestedShippingDate.toISOString(),
-            minRequiredDays,
-            action: requestType_1.RequestAction.REQUEST,
-        },
-        transaction,
-    });
-    await userNotifications_1.UserNotifications.bulkCreate(recipients.map((u) => ({
-        notificationId: notif.notificationId,
-        receiverId: u.userId,
-        receiverDept: u.department,
-    })), { transaction });
-    return {
-        notif,
-        recipientIds: recipients.map((u) => u.userId),
-    };
-};
 exports.orderService = {
     getOrderAcceptted: async (ownOnly, user) => {
         const { userId, role } = user;
@@ -548,7 +508,11 @@ exports.orderService = {
                 const newShippingDate = restOrderData.dateRequestShipping
                     ? (0, deliveryLeadTimeHelper_1.parseOrderShippingDate)(restOrderData.dateRequestShipping, now)
                     : order.dateRequestShipping;
-                const mergedData = { ...order.toJSON(), ...restOrderData, dateRequestShipping: newShippingDate };
+                const mergedData = {
+                    ...order.toJSON(),
+                    ...restOrderData,
+                    dateRequestShipping: newShippingDate,
+                };
                 const metrics = await (0, orderHelpers_1.calculateOrderMetrics)(mergedData, transaction);
                 // Kiểm tra định mức ngày giao & luồng xác nhận Kế hoạch
                 const latestConfirmation = await orderDeliveryConfirmation_1.OrderDeliveryConfirmation.findOne({
@@ -824,5 +788,43 @@ exports.orderService = {
             throw appError_1.AppError.ServerError(error);
         }
     },
+};
+// Tạo thông báo gửi phòng Kế hoạch khi có đơn giao gấp.
+const notifyPlanningForDeliveryConfirm = async ({ req, orderId, requestedShippingDate, minRequiredDays, transaction, }) => {
+    const operationUsers = await user_1.User.findAll({
+        where: { department: "Operation" },
+        attributes: ["userId", "department", "role", "permissions"],
+        transaction,
+    });
+    const recipients = operationUsers.filter((u) => Array.isArray(u.permissions) && u.permissions.includes("plan"));
+    if (recipients.length === 0)
+        return null;
+    const type = requestType_1.RequestType.ORDER_DELIVERY_CONFIRM_REQUEST;
+    const config = requestType_1.REQUEST_CONFIG[type];
+    const notif = await notificationRepository_1.notificationRepository.createNotification({
+        title: config.titleCreate(orderId),
+        type,
+        targetType: "department",
+        senderId: req.user.userId,
+        senderName: req.user.fullName,
+        senderDept: req.user.department,
+        status: "pending",
+        payload: {
+            orderId,
+            requestedShippingDate: requestedShippingDate.toISOString(),
+            minRequiredDays,
+            action: requestType_1.RequestAction.REQUEST,
+        },
+        transaction,
+    });
+    await userNotifications_1.UserNotifications.bulkCreate(recipients.map((u) => ({
+        notificationId: notif.notificationId,
+        receiverId: u.userId,
+        receiverDept: u.department,
+    })), { transaction });
+    return {
+        notif,
+        recipientIds: recipients.map((u) => u.userId),
+    };
 };
 //# sourceMappingURL=orderService.js.map

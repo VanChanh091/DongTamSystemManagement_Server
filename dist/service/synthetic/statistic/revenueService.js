@@ -10,6 +10,7 @@ const normalizeVN_1 = require("../../../utils/helper/normalizeVN");
 const revenueHelper_1 = require("../../../utils/helper/modelHelper/synthetic/revenueHelper");
 const productionRevenueRule_1 = require("../../../utils/helper/modelHelper/synthetic/productionRevenueRule");
 const dayjs_config_1 = require("../../../assets/configs/dayjs/dayjs.config");
+// format ngày tháng theo timezone VN
 const normalizeAggDateKey = (value) => value instanceof Date
     ? (0, dayjs_config_1.dayjsUtc)(value).tz(dayjs_config_1.VN_TZ).format("YYYY-MM-DD")
     : String(value).slice(0, 10);

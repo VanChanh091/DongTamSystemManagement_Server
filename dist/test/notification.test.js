@@ -23,8 +23,10 @@ globals_1.jest.mock("../utils/socket/socket", () => ({
     getIO: globals_1.jest.fn(() => ({ to: globals_1.jest.fn(() => ({ emit: globals_1.jest.fn() })) })),
 }));
 globals_1.jest.mock("../models/user/user", () => ({ User: { findOne: globals_1.jest.fn(), findAll: globals_1.jest.fn() } }));
-globals_1.jest.mock("../models/planning/planningPaper", () => ({ PlanningPaper: { findByPk: globals_1.jest.fn() } }));
-globals_1.jest.mock("../models/order/order", () => ({ Order: { update: globals_1.jest.fn() } }));
+globals_1.jest.mock("../models/planning/planningPaper", () => ({
+    PlanningPaper: { findByPk: globals_1.jest.fn(), findOne: globals_1.jest.fn() },
+}));
+globals_1.jest.mock("../models/order/order", () => ({ Order: { update: globals_1.jest.fn(), findByPk: globals_1.jest.fn() } }));
 globals_1.jest.mock("../models/notification/notification", () => ({
     NotificationModel: { findOne: globals_1.jest.fn(), findByPk: globals_1.jest.fn(), create: globals_1.jest.fn() },
 }));
@@ -188,29 +190,29 @@ globals_1.jest.mock("../repository/notificationRepository", () => ({
         (0, globals_1.expect)(created).toMatchObject({ notificationId: 50 });
     });
 });
-(0, globals_1.describe)("OrderServiceNotification & planningServiceNotification", () => {
+(0, globals_1.describe)("orderNotificationService & planningServiceNotification", () => {
     (0, globals_1.beforeEach)(() => {
         globals_1.jest.clearAllMocks();
     });
     (0, globals_1.it)("requestChangeInfoOrder kiểm tra lỗi đầu vào 400, thiếu receiver 404 và gửi thông báo thành công", async () => {
-        await (0, globals_1.expect)(orderService_notification_1.OrderServiceNotification.requestChangeInfoOrder({
+        await (0, globals_1.expect)(orderService_notification_1.orderNotificationService.requestChangeInfoOrder({
             req: { body: { requestType: "BAD", orderId: "DH1" } },
             senderId: 1,
             receiverId: 2,
         })).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_REQUEST_TYPE" });
-        await (0, globals_1.expect)(orderService_notification_1.OrderServiceNotification.requestChangeInfoOrder({
+        await (0, globals_1.expect)(orderService_notification_1.orderNotificationService.requestChangeInfoOrder({
             req: { body: { requestType: requestType_1.RequestType.ORDER_CHANGE_DATE, orderId: "" } },
             senderId: 1,
             receiverId: 2,
         })).rejects.toMatchObject({ statusCode: 400, errorCode: "ORDER_ID_REQUIRED" });
-        await (0, globals_1.expect)(orderService_notification_1.OrderServiceNotification.requestChangeInfoOrder({
+        await (0, globals_1.expect)(orderService_notification_1.orderNotificationService.requestChangeInfoOrder({
             req: {
                 body: { requestType: requestType_1.RequestType.ORDER_CHANGE_DATE, orderId: "DH1", newDeliveryDate: "" },
             },
             senderId: 1,
             receiverId: 2,
         })).rejects.toMatchObject({ statusCode: 400, errorCode: "NEW_DELIVERY_DATE_REQUIRED" });
-        await (0, globals_1.expect)(orderService_notification_1.OrderServiceNotification.requestChangeInfoOrder({
+        await (0, globals_1.expect)(orderService_notification_1.orderNotificationService.requestChangeInfoOrder({
             req: {
                 body: {
                     requestType: requestType_1.RequestType.ORDER_CHANGE_DATE,
@@ -222,7 +224,9 @@ globals_1.jest.mock("../repository/notificationRepository", () => ({
             receiverId: 2,
         })).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_NEW_DELIVERY_DATE" });
         globals_1.jest.mocked(user_1.User.findOne).mockResolvedValueOnce(null);
-        await (0, globals_1.expect)(orderService_notification_1.OrderServiceNotification.requestChangeInfoOrder({
+        globals_1.jest.mocked(order_1.Order.findByPk).mockResolvedValueOnce({ orderId: "DH1", status: "planning" });
+        globals_1.jest.mocked(planningPaper_1.PlanningPaper.findOne).mockResolvedValueOnce(null);
+        await (0, globals_1.expect)(orderService_notification_1.orderNotificationService.requestChangeInfoOrder({
             req: {
                 body: {
                     requestType: requestType_1.RequestType.ORDER_CHANGE_DATE,
@@ -234,9 +238,59 @@ globals_1.jest.mock("../repository/notificationRepository", () => ({
             receiverId: 99,
         })).rejects.toMatchObject({ statusCode: 404, errorCode: "USER_NOT_FOUND" });
         globals_1.jest.mocked(user_1.User.findOne).mockResolvedValueOnce({ userId: 2, department: "Plan" });
+        globals_1.jest.mocked(order_1.Order.findByPk).mockResolvedValueOnce(null);
+        globals_1.jest.mocked(planningPaper_1.PlanningPaper.findOne).mockResolvedValueOnce(null);
+        await (0, globals_1.expect)(orderService_notification_1.orderNotificationService.requestChangeInfoOrder({
+            req: {
+                body: {
+                    requestType: requestType_1.RequestType.ORDER_CHANGE_DATE,
+                    orderId: "DH1",
+                    newDeliveryDate: "2026-12-20",
+                },
+            },
+            senderId: 1,
+            receiverId: 2,
+        })).rejects.toMatchObject({ statusCode: 404, errorCode: "ORDER_NOT_FOUND" });
+        globals_1.jest.mocked(user_1.User.findOne).mockResolvedValueOnce({ userId: 2, department: "Plan" });
+        globals_1.jest
+            .mocked(order_1.Order.findByPk)
+            .mockResolvedValueOnce({ orderId: "DH1", status: "completed" });
+        globals_1.jest.mocked(planningPaper_1.PlanningPaper.findOne).mockResolvedValueOnce(null);
+        await (0, globals_1.expect)(orderService_notification_1.orderNotificationService.requestChangeInfoOrder({
+            req: {
+                body: {
+                    requestType: requestType_1.RequestType.ORDER_CHANGE_DATE,
+                    orderId: "DH1",
+                    newDeliveryDate: "2026-12-20",
+                },
+            },
+            senderId: 1,
+            receiverId: 2,
+        })).rejects.toMatchObject({ statusCode: 400, errorCode: "ORDER_ALREADY_COMPLETED" });
+        globals_1.jest.mocked(user_1.User.findOne).mockResolvedValueOnce({ userId: 2, department: "Plan" });
+        globals_1.jest
+            .mocked(order_1.Order.findByPk)
+            .mockResolvedValueOnce({ orderId: "DH1", status: "planning" });
+        globals_1.jest.mocked(planningPaper_1.PlanningPaper.findOne).mockResolvedValueOnce({ planningId: 1 });
+        await (0, globals_1.expect)(orderService_notification_1.orderNotificationService.requestChangeInfoOrder({
+            req: {
+                body: {
+                    requestType: requestType_1.RequestType.ORDER_CHANGE_DATE,
+                    orderId: "DH1",
+                    newDeliveryDate: "2026-12-20",
+                },
+            },
+            senderId: 1,
+            receiverId: 2,
+        })).rejects.toMatchObject({ statusCode: 400, errorCode: "ORDER_ALREADY_PRODUCED" });
+        globals_1.jest.mocked(user_1.User.findOne).mockResolvedValueOnce({ userId: 2, department: "Plan" });
+        globals_1.jest
+            .mocked(order_1.Order.findByPk)
+            .mockResolvedValueOnce({ orderId: "DH1", status: "planning" });
+        globals_1.jest.mocked(planningPaper_1.PlanningPaper.findOne).mockResolvedValueOnce(null);
         globals_1.jest.mocked(notification_1.NotificationModel.create).mockResolvedValueOnce({ notificationId: 100 });
         const emitMock = globals_1.jest.fn();
-        const res = await orderService_notification_1.OrderServiceNotification.requestChangeInfoOrder({
+        const res = await orderService_notification_1.orderNotificationService.requestChangeInfoOrder({
             req: {
                 user: { fullName: "Sale", department: "Sale" },
                 body: {

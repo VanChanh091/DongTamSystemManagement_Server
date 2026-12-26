@@ -42,7 +42,7 @@ exports.notificationService = {
                 if (!notification) {
                     throw appError_1.AppError.NotFound("Notification not found", "NOTIFICATION_NOT_FOUND");
                 }
-                // Thông báo chỉ đánh dấu đã đọc cho riêng user (không ghi đè payload dùng chung)
+                // Thông báo chỉ đánh dấu đã đọc cho riêng user
                 const isMarkReadOnlyNotif = notification.type === requestType_1.RequestType.INSPECTION_REQUEST ||
                     notification.type === requestType_1.RequestType.INSPECTION_REMIND ||
                     notification.type === requestType_1.RequestType.ORDER_DELIVERY_CONFIRM_REQUEST;
@@ -74,9 +74,7 @@ exports.notificationService = {
     },
     // Xác nhận nhanh hàng loạt thông báo cho user hiện tại
     confirmAllNotifications: async ({ notificationIds, userId, }) => {
-        const normalizedIds = Array.from(new Set(notificationIds
-            .map((id) => Number(id))
-            .filter((id) => Number.isInteger(id) && id > 0)));
+        const normalizedIds = Array.from(new Set(notificationIds.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)));
         if (normalizedIds.length === 0) {
             throw appError_1.AppError.BadRequest("Danh sách thông báo cần xác nhận không hợp lệ", "NOTIFICATION_IDS_REQUIRED");
         }
@@ -128,8 +126,7 @@ exports.notificationService = {
                     },
                     transaction,
                 });
-                const nonInspectionNotifs = validNotifications.filter((n) => n.type !== requestType_1.RequestType.INSPECTION_REQUEST &&
-                    n.type !== requestType_1.RequestType.INSPECTION_REMIND);
+                const nonInspectionNotifs = validNotifications.filter((n) => n.type !== requestType_1.RequestType.INSPECTION_REQUEST && n.type !== requestType_1.RequestType.INSPECTION_REMIND);
                 if (nonInspectionNotifs.length > 0) {
                     const typeConfirm = requestType_1.RequestType.ORDER_CONFIRM;
                     await Promise.all(nonInspectionNotifs.map((notif) => notif.update({

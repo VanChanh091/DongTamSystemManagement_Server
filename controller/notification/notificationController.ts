@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from "express";
 import { notificationService } from "../../service/notification/notificationService";
-import { OrderServiceNotification } from "../../service/notification/orderService.notification";
+import { orderNotificationService } from "../../service/notification/orderService.notification";
 import { planningServiceNotification } from "../../service/notification/planningService.notification";
 
 //=======================NOTIFICATION=======================
@@ -46,7 +46,7 @@ export const requestChangeInfoOrder = async (req: Request, res: Response, next: 
   const { receiverId } = req.query as { receiverId: string };
 
   try {
-    const response = await OrderServiceNotification.requestChangeInfoOrder({
+    const response = await orderNotificationService.requestChangeInfoOrder({
       req,
       senderId: req.user.userId,
       receiverId: Number(receiverId),

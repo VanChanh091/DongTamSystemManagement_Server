@@ -54,6 +54,7 @@ export const manufactureRepo = {
             "dateRequestShipping",
             "instructSpecial",
             "isBox",
+            "isFSC",
             "chongTham",
           ],
           include: [{ model: Customer, attributes: ["customerName"] }],

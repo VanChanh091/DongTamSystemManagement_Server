@@ -47,7 +47,7 @@ exports.confirmAllNotifications = confirmAllNotifications;
 const requestChangeInfoOrder = async (req, res, next) => {
     const { receiverId } = req.query;
     try {
-        const response = await orderService_notification_1.OrderServiceNotification.requestChangeInfoOrder({
+        const response = await orderService_notification_1.orderNotificationService.requestChangeInfoOrder({
             req,
             senderId: req.user.userId,
             receiverId: Number(receiverId),

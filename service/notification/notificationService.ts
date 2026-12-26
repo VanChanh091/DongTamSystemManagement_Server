@@ -50,7 +50,7 @@ export const notificationService = {
           throw AppError.NotFound("Notification not found", "NOTIFICATION_NOT_FOUND");
         }
 
-        // Thông báo chỉ đánh dấu đã đọc cho riêng user (không ghi đè payload dùng chung)
+        // Thông báo chỉ đánh dấu đã đọc cho riêng user
         const isMarkReadOnlyNotif =
           notification.type === RequestType.INSPECTION_REQUEST ||
           notification.type === RequestType.INSPECTION_REMIND ||
@@ -101,9 +101,7 @@ export const notificationService = {
   }) => {
     const normalizedIds = Array.from(
       new Set(
-        notificationIds
-          .map((id) => Number(id))
-          .filter((id) => Number.isInteger(id) && id > 0),
+        notificationIds.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0),
       ),
     );
 
@@ -139,7 +137,8 @@ export const notificationService = {
             if (!notif) return false;
             const payload = (notif.payload || {}) as Record<string, any>;
             const status = String(payload.status || "").toLowerCase();
-            const isResponse = String(payload.action || "").toUpperCase() === RequestAction.RESPONSE;
+            const isResponse =
+              String(payload.action || "").toUpperCase() === RequestAction.RESPONSE;
             const isPendingPlanningApproval =
               (notif.type === RequestType.ORDER_CHANGE_DATE ||
                 notif.type === RequestType.ORDER_CANCEL) &&
@@ -172,8 +171,7 @@ export const notificationService = {
 
         const nonInspectionNotifs = validNotifications.filter(
           (n) =>
-            n.type !== RequestType.INSPECTION_REQUEST &&
-            n.type !== RequestType.INSPECTION_REMIND,
+            n.type !== RequestType.INSPECTION_REQUEST && n.type !== RequestType.INSPECTION_REMIND,
         );
 
         if (nonInspectionNotifs.length > 0) {

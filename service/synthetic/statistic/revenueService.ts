@@ -16,12 +16,10 @@ import { safeRedis } from "../../../assets/configs/connect/redis.connect";
 import { debtRepository } from "../../../repository/debt/debtRepository";
 import { normalizeVN } from "../../../utils/helper/normalizeVN";
 import {
-  aggregateDailyAmounts,
   createEmptyYear,
   getPaperShiftDate,
   reportEffectiveUserId,
   roundInt,
-  toVNDate,
 } from "../../../utils/helper/modelHelper/synthetic/revenueHelper";
 import {
   calcBoxInboundStageRevenue,
@@ -30,6 +28,7 @@ import {
 } from "../../../utils/helper/modelHelper/synthetic/productionRevenueRule";
 import { dayjsUtc, VN_TZ } from "../../../assets/configs/dayjs/dayjs.config";
 
+// format ngày tháng theo timezone VN
 const normalizeAggDateKey = (value: string | Date): string =>
   value instanceof Date
     ? dayjsUtc(value).tz(VN_TZ).format("YYYY-MM-DD")

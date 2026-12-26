@@ -1,11 +1,14 @@
 import { Request } from "express";
+import { Op } from "sequelize";
 import { User } from "../../models/user/user";
-import { REQUEST_CONFIG, RequestAction, normalizeDeliveryDate } from "./requestType";
+import { Order } from "../../models/order/order";
+import { PlanningPaper } from "../../models/planning/planningPaper";
+import { REQUEST_CONFIG, RequestAction, RequestType, normalizeDeliveryDate } from "./requestType";
 import { AppError } from "../../utils/appError";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { notificationRepository } from "../../repository/notificationRepository";
 
-export const OrderServiceNotification = {
+export const orderNotificationService = {
   //notification
   requestChangeInfoOrder: async ({
     req,
@@ -49,13 +52,54 @@ export const OrderServiceNotification = {
     }
 
     let createdNotifData: any = null;
+    const isRestrictedRequest =
+      requestType === RequestType.ORDER_CHANGE_DATE || requestType === RequestType.ORDER_CANCEL;
 
     try {
       await runInTransaction(async (transaction) => {
-        // lấy thông tin người nhận
-        const receiver = await User.findOne({ where: { userId: receiverId }, transaction });
+        // lấy thông tin người nhận, đơn hàng & kiểm tra SL sản xuất song song
+        const [receiver, order, producedPaper] = await Promise.all([
+          User.findOne({ where: { userId: receiverId }, transaction }),
+          isRestrictedRequest
+            ? Order.findByPk(orderId, {
+                attributes: ["orderId", "status"],
+                transaction,
+              })
+            : Promise.resolve(null),
+          isRestrictedRequest
+            ? PlanningPaper.findOne({
+                attributes: ["planningId"],
+                where: { orderId, qtyProduced: { [Op.gt]: 0 } },
+                transaction,
+              })
+            : Promise.resolve(null),
+        ]);
+
         if (!receiver) {
           throw AppError.NotFound("Không tìm thấy thông tin người nhận", "USER_NOT_FOUND");
+        }
+
+        if (isRestrictedRequest) {
+          if (!order) {
+            throw AppError.NotFound("Không tìm thấy đơn hàng", "ORDER_NOT_FOUND");
+          }
+
+          const actionLabel =
+            requestType === RequestType.ORDER_CANCEL ? "hủy đơn hàng" : "thay đổi ngày giao hàng";
+
+          if (order.status === "completed") {
+            throw AppError.BadRequest(
+              `Không thể yêu cầu ${actionLabel} vì đơn hàng đã hoàn thành`,
+              "ORDER_ALREADY_COMPLETED",
+            );
+          }
+
+          if (producedPaper) {
+            throw AppError.BadRequest(
+              `Không thể yêu cầu ${actionLabel} vì đơn hàng đã có số lượng sản xuất`,
+              "ORDER_ALREADY_PRODUCED",
+            );
+          }
         }
 
         const newNotif = await notificationRepository.createNotification({

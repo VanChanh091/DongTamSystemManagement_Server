@@ -55,6 +55,7 @@ exports.manufactureRepo = {
                         "dateRequestShipping",
                         "instructSpecial",
                         "isBox",
+                        "isFSC",
                         "chongTham",
                     ],
                     include: [{ model: customer_1.Customer, attributes: ["customerName"] }],
