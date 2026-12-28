@@ -151,7 +151,7 @@ export const adminService = {
       const [
         debtMap,
         pendingBreakdown,
-        overdueCustomerSet,
+        overdueSummaryMap,
         groupTotalsMap,
         depositMap,
         availableDepositMap,
@@ -165,7 +165,9 @@ export const adminService = {
               pendingDebtByCustomer: new Map<string, number>(),
               unexportedByGroup: new Map<string, number>(),
             },
-        customerIds.length ? debtRepository.getOverdueCustomerIds(customerIds) : new Set<string>(),
+        customerIds.length
+          ? debtRepository.getCustomersOverdueSummary(customerIds)
+          : new Map(),
         groupPrefixes.length
           ? debtRepository.getGroupTotalsByOrderGroups(groupPrefixes)
           : new Map<string, { totalPriceVAT: number; itemCount: number }>(),
@@ -201,6 +203,7 @@ export const adminService = {
           0,
           Math.round(remainingGroupDeposit - groupUnexportedApproved),
         );
+        const overdueInfo = overdueSummaryMap.get(order.customerId);
 
         return {
           ...order.toJSON(),
@@ -220,7 +223,9 @@ export const adminService = {
           approvedDeposit: depositMap.get(prefix) ?? 0,
           usableDeposit,
           minDepositRate,
-          hasOverdueDebt: overdueCustomerSet.has(order.customerId),
+          hasOverdueDebt: overdueInfo?.hasOverdueDebt ?? false,
+          maxOverdueDays: overdueInfo?.maxOverdueDays ?? 0,
+          totalOverdueAmount: overdueInfo?.totalOverdueAmount ?? 0,
           otpRemainingSeconds: order.isEscalated ? (otpTtlMap.get(order.orderId) ?? 0) : 0,
         };
       });

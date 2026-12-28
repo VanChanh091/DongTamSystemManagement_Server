@@ -17,6 +17,10 @@ import { Inventory } from "../../models/warehouse/inventory/inventory";
 import { PlanningPaper } from "../../models/planning/planningPaper";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { inventoryRepository } from "../../repository/warehouse/inventoryRepository";
+import { orderRepository } from "../../repository/orderRepository";
+import { productRepository } from "../../repository/productRepository";
+import { warehouseRepository } from "../../repository/warehouse/warehouseRepository";
+import { CrudHelper } from "../../repository/helper/crud.helper.repository";
 import { Customer } from "../../models/customer/customer";
 import {
   escapeLike,
@@ -647,6 +651,98 @@ export const inventoryService = {
       });
     } catch (error) {
       console.log("err to transfer qty to liquidation inventory: ", error);
+      if (error instanceof AppError) throw error;
+      throw AppError.ServerError(error);
+    }
+  },
+
+  deleteFeeOrder: async (orderId: string) => {
+    try {
+      return await runInTransaction(async (transaction) => {
+        const normalizedOrderId = orderId?.trim();
+        if (!normalizedOrderId) {
+          throw AppError.BadRequest("Thiếu mã đơn hàng phí", "ORDER_ID_REQUIRED");
+        }
+
+        const [order] = await orderRepository.getOrdersByIds({
+          orderIds: [normalizedOrderId],
+          transaction,
+          options: { attributes: ["orderId", "orderSortValue", "productId", "status"] },
+        });
+
+        if (!order) {
+          throw AppError.NotFound(
+            `Đơn hàng ${normalizedOrderId} không tồn tại`,
+            "ORDER_NOT_FOUND",
+          );
+        }
+
+        const [product, inventory, outboundDetails] = await Promise.all([
+          productRepository.findProductByPk(order.productId, transaction),
+          inventoryRepository.findInvByOrderId({
+            orderId: normalizedOrderId,
+            transaction,
+            options: { attributes: ["inventoryId", "totalQtyOutbound"] },
+          }),
+          warehouseRepository.findOutboundDetailsByOrderId(normalizedOrderId, transaction),
+        ]);
+
+        if (product?.typeProduct !== "Phí Khác") {
+          throw AppError.BadRequest(
+            "Chỉ được phép huỷ các đơn hàng thuộc loại Phí Khác",
+            "NOT_FEE_ORDER",
+          );
+        }
+
+        if (outboundDetails.length > 0 || (inventory?.totalQtyOutbound ?? 0) > 0) {
+          const slipCodes = [
+            ...new Set(
+              outboundDetails
+                .map((detail) => detail.OutboundHistory?.outboundSlipCode)
+                .filter(Boolean),
+            ),
+          ];
+          const slipInfo = slipCodes.length > 0 ? ` (${slipCodes.join(", ")})` : "";
+          throw AppError.BadRequest(
+            `Đơn phí ${normalizedOrderId} đã được xuất kèm vào PXK${slipInfo}. Vui lòng gỡ đơn phí này ra khỏi PXK trước khi huỷ.`,
+            "FEE_ORDER_HAS_OUTBOUND",
+          );
+        }
+
+        const orderSortValue = order.orderSortValue;
+        const inventoryId = inventory?.inventoryId;
+
+        await CrudHelper.deleteData({
+          model: Order,
+          where: { orderId: normalizedOrderId },
+          transaction,
+        });
+
+        //--------------------MEILISEARCH-----------------------
+        const meiliTasks: Promise<any>[] = [
+          meiliService.deleteMeiliData({
+            indexKey: MEILI_INDEX.ORDERS,
+            idOrIds: orderSortValue,
+            transaction,
+          }),
+        ];
+
+        if (inventoryId !== undefined) {
+          meiliTasks.push(
+            meiliService.deleteMeiliData({
+              indexKey: MEILI_INDEX.INVENTORIES,
+              idOrIds: inventoryId,
+              transaction,
+            }),
+          );
+        }
+
+        await Promise.all(meiliTasks);
+
+        return { message: `Đã huỷ đơn phí ${normalizedOrderId} thành công` };
+      });
+    } catch (error) {
+      console.error("Failed to delete fee order:", error);
       if (error instanceof AppError) throw error;
       throw AppError.ServerError(error);
     }

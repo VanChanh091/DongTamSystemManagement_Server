@@ -12,6 +12,25 @@ import { PaymentAllocation } from "../../models/warehouse/payment/paymentAllocat
 import { col, FindOptions, fn, Op, Sequelize, Transaction, WhereOptions } from "sequelize";
 import { extractOrderGroupPrefix } from "../../utils/helper/modelHelper/order/orderHelpers";
 
+export interface CustomerOverdueSummary {
+  hasOverdueDebt: boolean;
+  maxOverdueDays: number;
+  totalOverdueAmount: number;
+  overdueOutboundCount: number;
+}
+
+export const EMPTY_OVERDUE_SUMMARY: CustomerOverdueSummary = {
+  hasOverdueDebt: false,
+  maxOverdueDays: 0,
+  totalOverdueAmount: 0,
+  overdueOutboundCount: 0,
+};
+
+const parseVnDayjs = (val: Date | string) =>
+  val instanceof Date || (typeof val === "string" && /(?:Z|[+-]\d{2}:?\d{2})$/i.test(val))
+    ? dayjsUtc(val).tz(VN_TZ)
+    : dayjsUtc.tz(val, VN_TZ);
+
 export const debtRepository = {
   findOneCustomerPayment: async (customerId: string, transaction: Transaction) => {
     return await CustomerPayment.findOne({
@@ -293,6 +312,62 @@ export const debtRepository = {
       map.set(record.customerId, Number(record.totalDebt || 0));
     }
     return map;
+  },
+
+  getCustomersOverdueSummary: async (
+    customerIds: string[],
+    transaction?: Transaction,
+  ): Promise<Map<string, CustomerOverdueSummary>> => {
+    const map = new Map<string, CustomerOverdueSummary>();
+    if (customerIds.length === 0) return map;
+
+    const todayStartDayjs = dayjsUtc.tz(new Date(), VN_TZ).startOf("day");
+    const startOfToday = todayStartDayjs.toDate();
+
+    const rows = await OutboundHistory.findAll({
+      attributes: [
+        "customerId",
+        [Sequelize.fn("MIN", Sequelize.col("dueDate")), "oldestDueDate"],
+        [Sequelize.fn("SUM", Sequelize.col("remainingAmount")), "totalOverdueAmount"],
+        [Sequelize.fn("COUNT", Sequelize.col("outboundId")), "overdueOutboundCount"],
+      ],
+      where: {
+        customerId: { [Op.in]: customerIds },
+        status: { [Op.in]: ["unpaid", "partial"] },
+        remainingAmount: { [Op.gt]: 0 },
+        dueDate: { [Op.ne]: null, [Op.lt]: startOfToday },
+      },
+      group: ["customerId"],
+      raw: true,
+      transaction,
+    });
+
+    for (const row of rows as any[]) {
+      const totalOverdueAmount = round2(Number(row.totalOverdueAmount || 0));
+      const overdueOutboundCount = Number(row.overdueOutboundCount || 0);
+      if (totalOverdueAmount <= 0 || !row.oldestDueDate) continue;
+
+      const oldestDueStart = parseVnDayjs(row.oldestDueDate).startOf("day");
+      const maxOverdueDays = Math.max(1, todayStartDayjs.diff(oldestDueStart, "day"));
+
+      map.set(row.customerId, {
+        hasOverdueDebt: true,
+        maxOverdueDays,
+        totalOverdueAmount,
+        overdueOutboundCount,
+      });
+    }
+
+    return map;
+  },
+
+  getCustomerOverdueSummary: async (
+    customerId: string,
+    transaction?: Transaction,
+  ): Promise<CustomerOverdueSummary> => {
+    if (!customerId) return { ...EMPTY_OVERDUE_SUMMARY };
+    const map = await debtRepository.getCustomersOverdueSummary([customerId], transaction);
+    return map.get(customerId) ?? { ...EMPTY_OVERDUE_SUMMARY };
   },
 
   hasOverdueOutbound: async (customerId: string, transaction?: Transaction): Promise<boolean> => {

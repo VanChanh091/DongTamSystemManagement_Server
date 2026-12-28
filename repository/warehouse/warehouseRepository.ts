@@ -499,6 +499,15 @@ export const warehouseRepository = {
     });
   },
 
+  findOutboundDetailsByOrderId: async (orderId: string, transaction: Transaction) => {
+    return await OutboundDetail.findAll({
+      where: { orderId },
+      attributes: ["outboundDetailId", "outboundId"],
+      include: [{ model: OutboundHistory, attributes: ["outboundSlipCode"] }],
+      transaction,
+    });
+  },
+
   findOneForExportPDF: async (outboundId: number) => {
     return await OutboundHistory.findByPk(outboundId, {
       attributes: { exclude: ["createdAt", "updatedAt", "totalOutboundQty"] },

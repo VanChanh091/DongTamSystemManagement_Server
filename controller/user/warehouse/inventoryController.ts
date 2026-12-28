@@ -96,6 +96,17 @@ export const createNewInventory = async (req: Request, res: Response, next: Next
   }
 };
 
+export const deleteFeeOrder = async (req: Request, res: Response, next: NextFunction) => {
+  const { orderId } = req.query as { orderId?: string };
+
+  try {
+    const response = await inventoryService.deleteFeeOrder(orderId ?? "");
+    return res.status(200).json(response);
+  } catch (error) {
+    next(error);
+  }
+};
+
 //================================INVENTORY LOGS=======================================
 //migrate inventory log
 export const migrateInitialInventoryLogs = async (

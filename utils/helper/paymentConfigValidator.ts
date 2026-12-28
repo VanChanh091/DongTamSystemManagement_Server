@@ -12,6 +12,20 @@ export const getMinDepositRate = (): number => {
   return Number.isFinite(rate) && rate > 0 && rate <= 1 ? rate : 0.3;
 };
 
+export const getManagerMaxOverdueDays = (): number => {
+  const raw = process.env.MANAGER_MAX_OVERDUE_DAYS;
+  if (raw === undefined || raw.trim() === "") return 5;
+  const days = Number(raw);
+  return Number.isInteger(days) && days >= 0 ? days : 5;
+};
+
+export const getOverdueDebtToleranceAmount = (): number => {
+  const raw = process.env.OVERDUE_DEBT_TOLERANCE_AMOUNT;
+  if (raw === undefined || raw.trim() === "") return 50_000;
+  const amount = Number(raw);
+  return Number.isFinite(amount) && amount >= 0 ? amount : 50_000;
+};
+
 export interface NormalizedPaymentConfig {
   debtLimit: number;
   paymentType: PaymentType;

@@ -201,25 +201,30 @@ exports.customerService = {
             // Gắn nợ động từ debtRepository (giống luồng duyệt đơn)
             const validCustomerIds = finalData.map((c) => c.customerId).filter(Boolean);
             const minDepositRate = (0, paymentConfigValidator_1.getMinDepositRate)();
-            const [debtMap, pendingOutboundDebtMap, overdueCustomerSet] = validCustomerIds.length > 0
+            const [debtMap, pendingOutboundDebtMap, overdueSummaryMap] = validCustomerIds.length > 0
                 ? await Promise.all([
                     debtRepository_1.debtRepository.getCustomersCurrentDebt(validCustomerIds),
                     debtRepository_1.debtRepository.getCustomersPendingOutboundDebt(validCustomerIds),
-                    debtRepository_1.debtRepository.getOverdueCustomerIds(validCustomerIds),
+                    debtRepository_1.debtRepository.getCustomersOverdueSummary(validCustomerIds),
                 ])
-                : [new Map(), new Map(), new Set()];
-            const enrichedData = finalData.map((cust) => ({
-                ...cust.toJSON(),
-                payment: cust.payment
-                    ? {
-                        ...cust.payment.toJSON(),
-                        debtCurrent: Math.round(debtMap.get(cust.customerId) ?? 0),
-                        pendingOutboundDebt: pendingOutboundDebtMap.get(cust.customerId) ?? 0,
-                    }
-                    : null,
-                hasOverdueDebt: overdueCustomerSet.has(cust.customerId),
-                minDepositRate,
-            }));
+                : [new Map(), new Map(), new Map()];
+            const enrichedData = finalData.map((cust) => {
+                const overdueInfo = overdueSummaryMap.get(cust.customerId);
+                return {
+                    ...cust.toJSON(),
+                    payment: cust.payment
+                        ? {
+                            ...cust.payment.toJSON(),
+                            debtCurrent: Math.round(debtMap.get(cust.customerId) ?? 0),
+                            pendingOutboundDebt: pendingOutboundDebtMap.get(cust.customerId) ?? 0,
+                        }
+                        : null,
+                    hasOverdueDebt: overdueInfo?.hasOverdueDebt ?? false,
+                    maxOverdueDays: overdueInfo?.maxOverdueDays ?? 0,
+                    totalOverdueAmount: overdueInfo?.totalOverdueAmount ?? 0,
+                    minDepositRate,
+                };
+            });
             return {
                 message: isDegraded
                     ? "Get customers from MySQL fallback successfully"

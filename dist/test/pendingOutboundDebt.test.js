@@ -3,13 +3,17 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const order_1 = require("../models/order/order");
 const customerSurplus_1 = require("../models/customer/customerSurplus");
 const outboundDetail_1 = require("../models/warehouse/outbound/outboundDetail");
+const outboundHistory_1 = require("../models/warehouse/outbound/outboundHistory");
+const dayjs_config_1 = require("../assets/configs/dayjs/dayjs.config");
 const debtRepository_1 = require("../repository/debt/debtRepository");
 const globals_1 = require("@jest/globals");
 globals_1.jest.mock("../models/customer/customerPayment", () => ({ CustomerPayment: {} }));
 globals_1.jest.mock("../models/customer/customerSurplus", () => ({
     CustomerSurplus: { findAll: globals_1.jest.fn() },
 }));
-globals_1.jest.mock("../models/warehouse/outbound/outboundHistory", () => ({ OutboundHistory: {} }));
+globals_1.jest.mock("../models/warehouse/outbound/outboundHistory", () => ({
+    OutboundHistory: { findAll: globals_1.jest.fn() },
+}));
 globals_1.jest.mock("../models/customer/customer", () => ({ Customer: {} }));
 globals_1.jest.mock("../models/warehouse/payment/paymentAllocation", () => ({ PaymentAllocation: {} }));
 globals_1.jest.mock("../models/debt/debtDeductionRequest", () => ({ DebtDeductionRequest: {} }));
@@ -213,6 +217,63 @@ globals_1.jest.mock("../models/warehouse/outbound/outboundDetail", () => ({
         ]);
         const map = await debtRepository_1.debtRepository.getCustomersPendingOutboundDebt(["KH01"]);
         (0, globals_1.expect)(map.get("KH01")).toBe(10_000_000);
+    });
+});
+(0, globals_1.describe)("debtRepository.getCustomersOverdueSummary & getCustomerOverdueSummary", () => {
+    (0, globals_1.beforeEach)(() => {
+        globals_1.jest.clearAllMocks();
+    });
+    (0, globals_1.it)("trả map rỗng / EMPTY_OVERDUE_SUMMARY khi mảng rỗng hoặc không có PXK quá hạn", async () => {
+        (0, globals_1.expect)((await debtRepository_1.debtRepository.getCustomersOverdueSummary([])).size).toBe(0);
+        (0, globals_1.expect)(await debtRepository_1.debtRepository.getCustomerOverdueSummary("")).toEqual({
+            hasOverdueDebt: false,
+            maxOverdueDays: 0,
+            totalOverdueAmount: 0,
+            overdueOutboundCount: 0,
+        });
+        (0, globals_1.expect)(outboundHistory_1.OutboundHistory.findAll).not.toHaveBeenCalled();
+        globals_1.jest.mocked(outboundHistory_1.OutboundHistory.findAll).mockResolvedValueOnce([]);
+        (0, globals_1.expect)(await debtRepository_1.debtRepository.getCustomerOverdueSummary("KH_CLEAN")).toEqual({
+            hasOverdueDebt: false,
+            maxOverdueDays: 0,
+            totalOverdueAmount: 0,
+            overdueOutboundCount: 0,
+        });
+    });
+    (0, globals_1.it)("tính đúng maxOverdueDays từ MIN(dueDate) cho cả Date lẫn chuỗi MySQL và giữ chính xác 0.2đ", async () => {
+        const todayStart = dayjs_config_1.dayjsUtc.tz(new Date(), dayjs_config_1.VN_TZ).startOf("day");
+        const threeDaysAgoDate = todayStart.subtract(3, "day").endOf("day").toDate();
+        const twelveDaysAgoMySqlStr = todayStart
+            .subtract(12, "day")
+            .endOf("day")
+            .format("YYYY-MM-DD HH:mm:ss");
+        globals_1.jest.mocked(outboundHistory_1.OutboundHistory.findAll).mockResolvedValueOnce([
+            {
+                customerId: "KH_3DAYS",
+                oldestDueDate: threeDaysAgoDate,
+                totalOverdueAmount: 15000.5,
+                overdueOutboundCount: 2,
+            },
+            {
+                customerId: "KH_12DAYS_TINY",
+                oldestDueDate: twelveDaysAgoMySqlStr,
+                totalOverdueAmount: 0.1 + 0.1, // kiểm tra round2 giữ 0.2
+                overdueOutboundCount: 1,
+            },
+        ]);
+        const map = await debtRepository_1.debtRepository.getCustomersOverdueSummary(["KH_3DAYS", "KH_12DAYS_TINY"]);
+        (0, globals_1.expect)(map.get("KH_3DAYS")).toEqual({
+            hasOverdueDebt: true,
+            maxOverdueDays: 3,
+            totalOverdueAmount: 15000.5,
+            overdueOutboundCount: 2,
+        });
+        (0, globals_1.expect)(map.get("KH_12DAYS_TINY")).toEqual({
+            hasOverdueDebt: true,
+            maxOverdueDays: 12,
+            totalOverdueAmount: 0.2,
+            overdueOutboundCount: 1,
+        });
     });
 });
 //# sourceMappingURL=pendingOutboundDebt.test.js.map

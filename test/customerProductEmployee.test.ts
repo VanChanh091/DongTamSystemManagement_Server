@@ -88,7 +88,11 @@ jest.mock("../repository/customerRepository", () => ({
   },
 }));
 jest.mock("../repository/debt/debtRepository", () => ({
-  debtRepository: { getCustomersCurrentDebt: jest.fn() },
+  debtRepository: {
+    getCustomersCurrentDebt: jest.fn(),
+    getCustomersPendingOutboundDebt: jest.fn(async () => new Map()),
+    getCustomersOverdueSummary: jest.fn(async () => new Map()),
+  },
 }));
 jest.mock("../repository/productRepository", () => ({
   productRepository: {

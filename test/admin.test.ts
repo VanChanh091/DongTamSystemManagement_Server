@@ -115,6 +115,13 @@ jest.mock("../repository/notificationRepository", () => ({
 jest.mock("../repository/debt/debtRepository", () => ({
   debtRepository: {
     hasOverdueOutbound: jest.fn(),
+    getCustomerOverdueSummary: jest.fn(async () => ({
+      hasOverdueDebt: false,
+      maxOverdueDays: 0,
+      totalOverdueAmount: 0,
+      overdueOutboundCount: 0,
+    })),
+    getCustomersOverdueSummary: jest.fn(async () => new Map()),
     getGroupTotalByOrderGroup: jest.fn(),
     getApprovedDepositByOrderGroup: jest.fn(),
     getCustomerCurrentDebt: jest.fn(),
@@ -278,7 +285,12 @@ describe("adminService - Generic CRUD, Reject, Escalate, OTP & User Management",
       totalPriceVAT: 10000,
       Customer: { customerName: "KH A", payment: { hasCredit: false } },
     } as any);
-    jest.mocked(debtRepository.hasOverdueOutbound).mockResolvedValue(false);
+    jest.mocked(debtRepository.getCustomerOverdueSummary).mockResolvedValue({
+      hasOverdueDebt: false,
+      maxOverdueDays: 0,
+      totalOverdueAmount: 0,
+      overdueOutboundCount: 0,
+    });
     jest
       .mocked(debtRepository.getGroupTotalByOrderGroup)
       .mockResolvedValue({ totalPriceVAT: 10000, itemCount: 1 });

@@ -163,7 +163,7 @@ exports.adminService = {
             }))
                 .filter((p) => Boolean(p.customerId && p.groupPrefix));
             const minDepositRate = (0, paymentConfigValidator_1.getMinDepositRate)();
-            const [debtMap, pendingBreakdown, overdueCustomerSet, groupTotalsMap, depositMap, availableDepositMap,] = await Promise.all([
+            const [debtMap, pendingBreakdown, overdueSummaryMap, groupTotalsMap, depositMap, availableDepositMap,] = await Promise.all([
                 customerIds.length
                     ? debtRepository_1.debtRepository.getCustomersCurrentDebt(customerIds)
                     : new Map(),
@@ -173,7 +173,9 @@ exports.adminService = {
                         pendingDebtByCustomer: new Map(),
                         unexportedByGroup: new Map(),
                     },
-                customerIds.length ? debtRepository_1.debtRepository.getOverdueCustomerIds(customerIds) : new Set(),
+                customerIds.length
+                    ? debtRepository_1.debtRepository.getCustomersOverdueSummary(customerIds)
+                    : new Map(),
                 groupPrefixes.length
                     ? debtRepository_1.debtRepository.getGroupTotalsByOrderGroups(groupPrefixes)
                     : new Map(),
@@ -201,6 +203,7 @@ exports.adminService = {
                 const groupUnexportedApproved = unexportedByGroup.get(groupKey) ?? 0;
                 const remainingGroupDeposit = availableDepositMap.get(groupKey) ?? 0;
                 const usableDeposit = Math.max(0, Math.round(remainingGroupDeposit - groupUnexportedApproved));
+                const overdueInfo = overdueSummaryMap.get(order.customerId);
                 return {
                     ...order.toJSON(),
                     Customer: order.Customer
@@ -219,7 +222,9 @@ exports.adminService = {
                     approvedDeposit: depositMap.get(prefix) ?? 0,
                     usableDeposit,
                     minDepositRate,
-                    hasOverdueDebt: overdueCustomerSet.has(order.customerId),
+                    hasOverdueDebt: overdueInfo?.hasOverdueDebt ?? false,
+                    maxOverdueDays: overdueInfo?.maxOverdueDays ?? 0,
+                    totalOverdueAmount: overdueInfo?.totalOverdueAmount ?? 0,
                     otpRemainingSeconds: order.isEscalated ? (otpTtlMap.get(order.orderId) ?? 0) : 0,
                 };
             });

@@ -1,6 +1,11 @@
 import { Transaction } from "sequelize";
 import { debtRepository } from "../../../../repository/debt/debtRepository";
-import { getMinDepositRate, isCustomerPaymentConfigValid } from "../../paymentConfigValidator";
+import {
+  getManagerMaxOverdueDays,
+  getMinDepositRate,
+  getOverdueDebtToleranceAmount,
+  isCustomerPaymentConfigValid,
+} from "../../paymentConfigValidator";
 import { extractOrderGroupPrefix } from "./orderHelpers";
 
 export interface OrderApprovalEvaluation {
@@ -29,6 +34,8 @@ export interface OrderApprovalEvaluation {
     isFullyDeposited: boolean;
     requiredDeposit: number;
     groupTotalPrice: number;
+    maxOverdueDays: number;
+    totalOverdueAmount: number;
   };
 }
 
@@ -47,6 +54,8 @@ export const evaluateOrderApprovalRules = async ({
   const orderPrice = Number(order.totalPriceVAT || 0);
   const minDepositRate = getMinDepositRate();
   const depositPercent = Math.round(minDepositRate * 100);
+  const maxAllowedOverdueDays = getManagerMaxOverdueDays();
+  const overdueToleranceAmount = getOverdueDebtToleranceAmount();
 
   const metrics = {
     orderPrice,
@@ -63,19 +72,51 @@ export const evaluateOrderApprovalRules = async ({
     isFullyDeposited: false,
     requiredDeposit: 0,
     groupTotalPrice: orderPrice,
+    maxOverdueDays: 0,
+    totalOverdueAmount: 0,
   };
 
   // Quá hạn thanh toán (áp dụng chung cho cả khách mới và khách cũ)
-  const isOverdue = await debtRepository.hasOverdueOutbound(order.customerId, transaction);
-  if (isOverdue) {
-    return {
-      allowed: false,
-      code: "CUSTOMER_PAYMENT_OVERDUE",
-      httpStatus: 400,
-      message: "Khách hàng đang có công nợ quá hạn thanh toán, không thể duyệt đơn!",
-      otpReasonSummary: "Khách hàng có công nợ quá hạn thanh toán",
-      metrics,
-    };
+  const overdueSummary = await debtRepository.getCustomerOverdueSummary(
+    order.customerId,
+    transaction,
+  );
+  metrics.maxOverdueDays = overdueSummary.maxOverdueDays;
+  metrics.totalOverdueAmount = overdueSummary.totalOverdueAmount;
+
+  if (overdueSummary.hasOverdueDebt) {
+    const formattedOverdueAmount = overdueSummary.totalOverdueAmount.toLocaleString("vi-VN", {
+      maximumFractionDigits: 2,
+    });
+
+    // Ưu tiên 1: Số ngày quá hạn > ngưỡng cho phép -> Chặn QLKD duyệt đơn
+    if (overdueSummary.maxOverdueDays > maxAllowedOverdueDays) {
+      const amountHint =
+        overdueSummary.totalOverdueAmount <= overdueToleranceAmount
+          ? ` (còn nợ ${formattedOverdueAmount}đ)`
+          : ` (tổng quá hạn ${formattedOverdueAmount}đ)`;
+
+      return {
+        allowed: false,
+        code: "CUSTOMER_PAYMENT_OVERDUE",
+        httpStatus: 400,
+        message: `Khách hàng đang có PXK quá hạn thanh toán ${overdueSummary.maxOverdueDays} ngày (> ${maxAllowedOverdueDays} ngày)${amountHint}!`,
+        otpReasonSummary: `PXK quá hạn ${overdueSummary.maxOverdueDays} ngày (> ${maxAllowedOverdueDays} ngày, còn nợ ${formattedOverdueAmount}đ)`,
+        metrics,
+      };
+    }
+
+    // Ưu tiên 2: Quá hạn <= ngưỡng ngày nhưng tổng tiền nợ quá hạn > ngưỡng sai số -> Chặn QLKD
+    if (overdueSummary.totalOverdueAmount > overdueToleranceAmount) {
+      return {
+        allowed: false,
+        code: "CUSTOMER_PAYMENT_OVERDUE",
+        httpStatus: 400,
+        message: `Khách hàng đang có công nợ quá hạn ${formattedOverdueAmount}đ (> ${overdueToleranceAmount.toLocaleString("vi-VN")}đ, quá hạn xa nhất ${overdueSummary.maxOverdueDays} ngày), không thể duyệt đơn!`,
+        otpReasonSummary: `Công nợ quá hạn ${formattedOverdueAmount}đ (> ${overdueToleranceAmount.toLocaleString("vi-VN")}đ, trễ ${overdueSummary.maxOverdueDays} ngày)`,
+        metrics,
+      };
+    }
   }
 
   // Đơn giá 0đ -> Bắt buộc OTP

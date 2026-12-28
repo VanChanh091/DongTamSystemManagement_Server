@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.isCustomerPaymentConfigValid = exports.hasCreditPaymentConfig = exports.validateAndNormalizePaymentConfig = exports.getMinDepositRate = exports.getManagerMaxPaymentTermDays = exports.getManagerCreditLimitThreshold = void 0;
+exports.isCustomerPaymentConfigValid = exports.hasCreditPaymentConfig = exports.validateAndNormalizePaymentConfig = exports.getOverdueDebtToleranceAmount = exports.getManagerMaxOverdueDays = exports.getMinDepositRate = exports.getManagerMaxPaymentTermDays = exports.getManagerCreditLimitThreshold = void 0;
 const appError_1 = require("../appError");
 const getManagerCreditLimitThreshold = () => Number(process.env.MANAGER_CREDIT_LIMIT_THRESHOLD) || 50_000_000;
 exports.getManagerCreditLimitThreshold = getManagerCreditLimitThreshold;
@@ -11,6 +11,22 @@ const getMinDepositRate = () => {
     return Number.isFinite(rate) && rate > 0 && rate <= 1 ? rate : 0.3;
 };
 exports.getMinDepositRate = getMinDepositRate;
+const getManagerMaxOverdueDays = () => {
+    const raw = process.env.MANAGER_MAX_OVERDUE_DAYS;
+    if (raw === undefined || raw.trim() === "")
+        return 5;
+    const days = Number(raw);
+    return Number.isInteger(days) && days >= 0 ? days : 5;
+};
+exports.getManagerMaxOverdueDays = getManagerMaxOverdueDays;
+const getOverdueDebtToleranceAmount = () => {
+    const raw = process.env.OVERDUE_DEBT_TOLERANCE_AMOUNT;
+    if (raw === undefined || raw.trim() === "")
+        return 50_000;
+    const amount = Number(raw);
+    return Number.isFinite(amount) && amount >= 0 ? amount : 50_000;
+};
+exports.getOverdueDebtToleranceAmount = getOverdueDebtToleranceAmount;
 const VALID_PAYMENT_TYPES = ["daily", "weekly", "monthly", "custom_days"];
 /**
  * Chuẩn hóa và validate cấu hình 4 kiểu thanh toán (daily, weekly, monthly, custom_days).

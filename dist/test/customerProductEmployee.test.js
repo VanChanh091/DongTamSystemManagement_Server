@@ -86,7 +86,11 @@ globals_1.jest.mock("../repository/customerRepository", () => ({
     },
 }));
 globals_1.jest.mock("../repository/debt/debtRepository", () => ({
-    debtRepository: { getCustomersCurrentDebt: globals_1.jest.fn() },
+    debtRepository: {
+        getCustomersCurrentDebt: globals_1.jest.fn(),
+        getCustomersPendingOutboundDebt: globals_1.jest.fn(async () => new Map()),
+        getCustomersOverdueSummary: globals_1.jest.fn(async () => new Map()),
+    },
 }));
 globals_1.jest.mock("../repository/productRepository", () => ({
     productRepository: {

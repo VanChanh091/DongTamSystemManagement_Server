@@ -3,18 +3,15 @@
     <channel>
         <title>DongTam Updates</title>
         <item>
-            <title>Version 5.0.4</title>
-            <sparkle:version>5.0.4</sparkle:version>
+            <title>Version 5.0.5</title>
+            <sparkle:version>5.0.5</sparkle:version>
             <description>
-                Thêm chức năng Kế hoạch xác nhận ngày giao hàng và cấu hình thời gian giao hàng tối thiểu
-                Thêm chức năng xuất file PDF thông tin khách hàng và bổ sung trường email
-                Hỗ trợ thanh toán công nợ bằng tiền dư khách hàng
-                Thêm tìm kiếm và lọc theo ngày cho yêu cầu cấn trừ công nợ
-                Thêm lọc đơn hàng đã duyệt nhưng chưa lên kế hoạch hoặc lên kế hoạch một phần
-                Bổ sung thông tin sản phẩm ở Kế hoạch thùng và Sản xuất thùng
-                Thêm vai trò Kiểm soát viên
+                Thêm nút Gửi yêu cầu hủy hoặc đổi ngày giao hàng tại màn hình tổng hợp đơn
+                Kiểm tra trạng thái hoàn thành và số lượng sản xuất trước khi gửi yêu cầu thay đổi đơn hàng, hiển thị thông báo lỗi rõ ràng
+                Cập nhật báo cáo doanh số tháng lọc theo nhân viên phụ trách khách hàng
+                Sửa lỗi đánh dấu đã đọc thông báo xác nhận ngày giao hàng theo từng người dùng
             </description>
-            <pubDate>Fri, 25 December 2026</pubDate>
+            <pubDate>Sat, 26 December 2026</pubDate>
             <enclosure url="dongtam.exe"
                     sparkle:os="windows"
                     length="12345678"

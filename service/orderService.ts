@@ -358,13 +358,22 @@ export const orderService = {
       }
 
       const customerId = data.customerId;
-      const [currentDebt, pendingOutboundDebt, hasOverdueDebt] = customerId
+      const [currentDebt, pendingOutboundDebt, overdueSummary] = customerId
         ? await Promise.all([
             debtRepository.getCustomerCurrentDebt(customerId),
             debtRepository.getCustomerPendingOutboundDebt(customerId),
-            debtRepository.hasOverdueOutbound(customerId),
+            debtRepository.getCustomerOverdueSummary(customerId),
           ])
-        : [0, 0, false];
+        : [
+            0,
+            0,
+            {
+              hasOverdueDebt: false,
+              maxOverdueDays: 0,
+              totalOverdueAmount: 0,
+              overdueOutboundCount: 0,
+            },
+          ];
 
       const plainData = {
         ...data.toJSON(),
@@ -380,7 +389,9 @@ export const orderService = {
                 : null,
             }
           : null,
-        hasOverdueDebt,
+        hasOverdueDebt: overdueSummary.hasOverdueDebt,
+        maxOverdueDays: overdueSummary.maxOverdueDays,
+        totalOverdueAmount: overdueSummary.totalOverdueAmount,
         minDepositRate: getMinDepositRate(),
       };
 

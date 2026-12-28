@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getAllLiquidationInventory = exports.exportInvWipSheets = exports.getInventoryWipSheets = exports.exportInventoryByDate = exports.migrateInitialInventoryLogs = exports.createNewInventory = exports.getAllInventory = void 0;
+exports.getAllLiquidationInventory = exports.exportInvWipSheets = exports.getInventoryWipSheets = exports.exportInventoryByDate = exports.migrateInitialInventoryLogs = exports.deleteFeeOrder = exports.createNewInventory = exports.getAllInventory = void 0;
 const inventoryService_1 = require("../../../service/inventory/inventoryService");
 const appError_1 = require("../../../utils/appError");
 const meiliSearchHelper_1 = require("../../../utils/helper/meiliSearchHelper");
@@ -81,6 +81,17 @@ const createNewInventory = async (req, res, next) => {
     }
 };
 exports.createNewInventory = createNewInventory;
+const deleteFeeOrder = async (req, res, next) => {
+    const { orderId } = req.query;
+    try {
+        const response = await inventoryService_1.inventoryService.deleteFeeOrder(orderId ?? "");
+        return res.status(200).json(response);
+    }
+    catch (error) {
+        next(error);
+    }
+};
+exports.deleteFeeOrder = deleteFeeOrder;
 //================================INVENTORY LOGS=======================================
 //migrate inventory log
 const migrateInitialInventoryLogs = async (req, res, next) => {

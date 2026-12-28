@@ -16,6 +16,7 @@ import {
 } from "../../controller/user/warehouse/outboundHistoryController";
 import {
   createNewInventory,
+  deleteFeeOrder,
   exportInventoryByDate,
   exportInvWipSheets,
   getAllInventory,
@@ -78,6 +79,7 @@ router.post("/outbound/export-detail", authenticate, authorizeWarehouse(), expor
 //=====================INVENTORY & LOGS=========================
 router.get("/inventory", authenticate, getAllInventory);
 router.post("/inventory", authenticate, createNewInventory);
+router.delete("/inventory/fee-order", authenticate, authorizeWarehouse(), deleteFeeOrder);
 
 //inventory logs
 router.post("/inventory-logs/migrate", authenticate, migrateInitialInventoryLogs);

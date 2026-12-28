@@ -34,6 +34,8 @@ globals_1.jest.mock("../assets/configs/connect/redis.connect", () => {
 globals_1.jest.mock("../repository/debt/debtRepository", () => ({
     debtRepository: {
         hasOverdueOutbound: globals_1.jest.fn(),
+        getCustomerOverdueSummary: globals_1.jest.fn(),
+        getCustomersOverdueSummary: globals_1.jest.fn(),
         getGroupTotalByOrderGroup: globals_1.jest.fn(),
         getApprovedDepositByOrderGroup: globals_1.jest.fn(),
         getCustomerCurrentDebt: globals_1.jest.fn(),
@@ -149,19 +151,31 @@ const makeOrder = ({ orderId = "100/26/12/D001", customerId = "KH00000001", tota
         delete process.env.MANAGER_CREDIT_LIMIT_THRESHOLD;
         delete process.env.MANAGER_MAX_PAYMENT_TERM_DAYS;
         delete process.env.MIN_DEPOSIT_RATE;
+        delete process.env.MANAGER_MAX_OVERDUE_DAYS;
+        delete process.env.OVERDUE_DEBT_TOLERANCE_AMOUNT;
         (0, globals_1.expect)((0, paymentConfigValidator_1.getManagerCreditLimitThreshold)()).toBe(50_000_000);
         (0, globals_1.expect)((0, paymentConfigValidator_1.getManagerMaxPaymentTermDays)()).toBe(3);
         (0, globals_1.expect)((0, paymentConfigValidator_1.getMinDepositRate)()).toBe(0.3);
+        (0, globals_1.expect)((0, paymentConfigValidator_1.getManagerMaxOverdueDays)()).toBe(5);
+        (0, globals_1.expect)((0, paymentConfigValidator_1.getOverdueDebtToleranceAmount)()).toBe(50_000);
         process.env.MANAGER_CREDIT_LIMIT_THRESHOLD = "75000000";
         process.env.MANAGER_MAX_PAYMENT_TERM_DAYS = "5";
         process.env.MIN_DEPOSIT_RATE = "0.4";
+        process.env.MANAGER_MAX_OVERDUE_DAYS = "7";
+        process.env.OVERDUE_DEBT_TOLERANCE_AMOUNT = "100000";
         (0, globals_1.expect)((0, paymentConfigValidator_1.getManagerCreditLimitThreshold)()).toBe(75_000_000);
         (0, globals_1.expect)((0, paymentConfigValidator_1.getManagerMaxPaymentTermDays)()).toBe(5);
         (0, globals_1.expect)((0, paymentConfigValidator_1.getMinDepositRate)()).toBe(0.4);
+        (0, globals_1.expect)((0, paymentConfigValidator_1.getManagerMaxOverdueDays)()).toBe(7);
+        (0, globals_1.expect)((0, paymentConfigValidator_1.getOverdueDebtToleranceAmount)()).toBe(100_000);
         process.env.MIN_DEPOSIT_RATE = "1.5";
         (0, globals_1.expect)((0, paymentConfigValidator_1.getMinDepositRate)()).toBe(0.3);
         process.env.MIN_DEPOSIT_RATE = "0";
         (0, globals_1.expect)((0, paymentConfigValidator_1.getMinDepositRate)()).toBe(0.3);
+        process.env.MANAGER_MAX_OVERDUE_DAYS = "-2";
+        (0, globals_1.expect)((0, paymentConfigValidator_1.getManagerMaxOverdueDays)()).toBe(5);
+        process.env.OVERDUE_DEBT_TOLERANCE_AMOUNT = "-100";
+        (0, globals_1.expect)((0, paymentConfigValidator_1.getOverdueDebtToleranceAmount)()).toBe(50_000);
     });
     (0, globals_1.it)("validate đúng cấu hình thanh toán cho daily, weekly, monthly, custom_days", () => {
         (0, globals_1.expect)((0, paymentConfigValidator_1.isCustomerPaymentConfigValid)(undefined)).toBe(false);
@@ -215,8 +229,16 @@ const makeOrder = ({ orderId = "100/26/12/D001", customerId = "KH00000001", tota
             MANAGER_CREDIT_LIMIT_THRESHOLD: "50000000",
             MANAGER_MAX_PAYMENT_TERM_DAYS: "3",
             MIN_DEPOSIT_RATE: "0.3",
+            MANAGER_MAX_OVERDUE_DAYS: "5",
+            OVERDUE_DEBT_TOLERANCE_AMOUNT: "50000",
         };
         mockedDebtRepo.hasOverdueOutbound.mockResolvedValue(false);
+        mockedDebtRepo.getCustomerOverdueSummary.mockResolvedValue({
+            hasOverdueDebt: false,
+            maxOverdueDays: 0,
+            totalOverdueAmount: 0,
+            overdueOutboundCount: 0,
+        });
         mockedDebtRepo.getGroupTotalByOrderGroup.mockResolvedValue({
             totalPriceVAT: 100_000_000,
             itemCount: 3,
@@ -233,21 +255,48 @@ const makeOrder = ({ orderId = "100/26/12/D001", customerId = "KH00000001", tota
     (0, globals_1.afterAll)(() => {
         process.env = originalEnv;
     });
-    (0, globals_1.describe)("Ưu tiên 1: Quá hạn thanh toán (CUSTOMER_PAYMENT_OVERDUE)", () => {
-        (0, globals_1.it)("chặn khách MỚI nếu đang quá hạn thanh toán dù đã cọc đủ >= 30%", async () => {
-            mockedDebtRepo.hasOverdueOutbound.mockResolvedValue(true);
-            mockedDebtRepo.getApprovedDepositByOrderGroup.mockResolvedValue(50_000_000);
+    (0, globals_1.describe)("Ưu tiên 1: Quá hạn thanh toán (CUSTOMER_PAYMENT_OVERDUE - ngày quá hạn > tổng tiền)", () => {
+        (0, globals_1.it)("chặn khi quá hạn > 5 ngày (biên 6 ngày) DÙ tổng nợ quá hạn chỉ còn 0.2đ (ưu tiên ngày cao hơn tiền)", async () => {
+            mockedDebtRepo.getCustomerOverdueSummary.mockResolvedValue({
+                hasOverdueDebt: true,
+                maxOverdueDays: 6,
+                totalOverdueAmount: 0.2,
+                overdueOutboundCount: 1,
+            });
             const res = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
-                order: makeOrder({ payment: { hasCredit: false } }),
+                order: makeOrder({
+                    payment: {
+                        hasCredit: true,
+                        paymentType: "daily",
+                        paymentTermDays: 0,
+                        debtLimit: 50_000_000,
+                    },
+                }),
             });
             (0, globals_1.expect)(res.allowed).toBe(false);
             (0, globals_1.expect)(res.code).toBe("CUSTOMER_PAYMENT_OVERDUE");
             (0, globals_1.expect)(res.httpStatus).toBe(400);
+            (0, globals_1.expect)(res.message).toContain("6 ngày");
+            (0, globals_1.expect)(res.message).toContain("(còn nợ 0,2đ)");
+            (0, globals_1.expect)(res.metrics.maxOverdueDays).toBe(6);
+            (0, globals_1.expect)(res.metrics.totalOverdueAmount).toBe(0.2);
         });
-        (0, globals_1.it)("chặn khách CŨ nếu quá hạn và ưu tiên cao hơn cả đơn 0đ lẫn vượt hạn mức", async () => {
-            mockedDebtRepo.hasOverdueOutbound.mockResolvedValue(true);
-            mockedDebtRepo.getCustomerCurrentDebt.mockResolvedValue(200_000_000);
-            const res = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+        (0, globals_1.it)("chặn khách MỚI và khách CŨ khi quá hạn <= 5 ngày nhưng tổng nợ các PXK quá hạn > 50,000đ (biên 50,001đ)", async () => {
+            mockedDebtRepo.getCustomerOverdueSummary.mockResolvedValue({
+                hasOverdueDebt: true,
+                maxOverdueDays: 3,
+                totalOverdueAmount: 50_001,
+                overdueOutboundCount: 2,
+            });
+            mockedDebtRepo.getApprovedDepositByOrderGroup.mockResolvedValue(50_000_000);
+            const newCustRes = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({ payment: { hasCredit: false } }),
+            });
+            (0, globals_1.expect)(newCustRes.allowed).toBe(false);
+            (0, globals_1.expect)(newCustRes.code).toBe("CUSTOMER_PAYMENT_OVERDUE");
+            (0, globals_1.expect)(newCustRes.httpStatus).toBe(400);
+            (0, globals_1.expect)(newCustRes.message).toContain("3 ngày");
+            const oldCustZeroPriceRes = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
                 order: makeOrder({
                     totalPrice: 0,
                     totalPriceVAT: 0,
@@ -259,8 +308,51 @@ const makeOrder = ({ orderId = "100/26/12/D001", customerId = "KH00000001", tota
                     },
                 }),
             });
-            (0, globals_1.expect)(res.allowed).toBe(false);
-            (0, globals_1.expect)(res.code).toBe("CUSTOMER_PAYMENT_OVERDUE");
+            (0, globals_1.expect)(oldCustZeroPriceRes.allowed).toBe(false);
+            (0, globals_1.expect)(oldCustZeroPriceRes.code).toBe("CUSTOMER_PAYMENT_OVERDUE");
+        });
+        (0, globals_1.it)("cho phép QLKD duyệt khi quá hạn <= 5 ngày (biên 5 ngày) VÀ tổng nợ quá hạn <= 50,000đ (0.2đ hoặc 50,000đ)", async () => {
+            mockedDebtRepo.getCustomerOverdueSummary.mockResolvedValue({
+                hasOverdueDebt: true,
+                maxOverdueDays: 5,
+                totalOverdueAmount: 50_000,
+                overdueOutboundCount: 2,
+            });
+            const okOldCust = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({
+                    totalPriceVAT: 10_000_000,
+                    payment: {
+                        hasCredit: true,
+                        paymentType: "daily",
+                        paymentTermDays: 0,
+                        debtLimit: 50_000_000,
+                    },
+                }),
+            });
+            (0, globals_1.expect)(okOldCust.allowed).toBe(true);
+            (0, globals_1.expect)(okOldCust.metrics.maxOverdueDays).toBe(5);
+            (0, globals_1.expect)(okOldCust.metrics.totalOverdueAmount).toBe(50_000);
+            // Nếu vượt qua bước quá hạn (<= 5 ngày & <= 50k) nhưng đơn vượt hạn mức -> vẫn bị chặn DEBT_LIMIT_EXCEEDED
+            mockedDebtRepo.getCustomerOverdueSummary.mockResolvedValue({
+                hasOverdueDebt: true,
+                maxOverdueDays: 2,
+                totalOverdueAmount: 0.2,
+                overdueOutboundCount: 1,
+            });
+            mockedDebtRepo.getCustomerCurrentDebt.mockResolvedValue(45_000_000);
+            const overLimitRes = await (0, orderApprovalHelper_1.evaluateOrderApprovalRules)({
+                order: makeOrder({
+                    totalPriceVAT: 10_000_000,
+                    payment: {
+                        hasCredit: true,
+                        paymentType: "daily",
+                        paymentTermDays: 0,
+                        debtLimit: 50_000_000,
+                    },
+                }),
+            });
+            (0, globals_1.expect)(overLimitRes.allowed).toBe(false);
+            (0, globals_1.expect)(overLimitRes.code).toBe("DEBT_LIMIT_EXCEEDED");
         });
     });
     (0, globals_1.describe)("Ưu tiên 2: Đơn giá 0đ (REQUIRE_OTP_CONFIRMATION)", () => {
@@ -616,7 +708,12 @@ const makeOrder = ({ orderId = "100/26/12/D001", customerId = "KH00000001", tota
     (0, globals_1.it)("Admin duyệt thẳng dù khách mới thiếu cọc và đang có công nợ quá hạn", async () => {
         const order = makeOrder({ payment: { hasCredit: false } });
         mockedAdminRepo.findByOrderId.mockResolvedValue(order);
-        mockedDebtRepo.hasOverdueOutbound.mockResolvedValue(true);
+        mockedDebtRepo.getCustomerOverdueSummary.mockResolvedValue({
+            hasOverdueDebt: true,
+            maxOverdueDays: 20,
+            totalOverdueAmount: 15_000_000,
+            overdueOutboundCount: 1,
+        });
         const res = await adminService_1.adminService.updateStatusOrder({
             req: { user: { role: "admin", department: "Admin", fullName: "Boss" } },
             orderId: order.orderId,
@@ -625,7 +722,7 @@ const makeOrder = ({ orderId = "100/26/12/D001", customerId = "KH00000001", tota
             senderId: 1,
         });
         (0, globals_1.expect)(res.message).toBe("Order status updated successfully");
-        (0, globals_1.expect)(mockedDebtRepo.hasOverdueOutbound).not.toHaveBeenCalled();
+        (0, globals_1.expect)(mockedDebtRepo.getCustomerOverdueSummary).not.toHaveBeenCalled();
         (0, globals_1.expect)(order.set).toHaveBeenCalledWith(globals_1.expect.objectContaining({ status: "accept" }));
     });
     (0, globals_1.it)("User thường (không phải admin / manager Sale) bị chặn FORBIDDEN_ACTION", async () => {

@@ -5,6 +5,8 @@ const order_1 = require("../models/order/order");
 const customer_1 = require("../models/customer/customer");
 const meilisearch_connect_1 = require("../assets/configs/connect/meilisearch.connect");
 const warehouseRepository_1 = require("../repository/warehouse/warehouseRepository");
+const orderRepository_1 = require("../repository/orderRepository");
+const productRepository_1 = require("../repository/productRepository");
 const warehouseHelper_1 = require("../utils/helper/modelHelper/warehouseHelper");
 const unicodeHelper_1 = require("../utils/helper/unicodeHelper");
 const planningPaper_1 = require("../models/planning/planningPaper");
@@ -112,9 +114,20 @@ globals_1.jest.mock("../repository/warehouse/warehouseRepository", () => ({
         getOutboundDetailById: globals_1.jest.fn(),
         getOrderInboundQty: globals_1.jest.fn(),
         sumOutboundQty: globals_1.jest.fn(async () => 0),
+        findOutboundDetailsByOrderId: globals_1.jest.fn(async () => []),
         syncOutboundForMeili: globals_1.jest.fn(),
         getTotalPriceByDateRanges: globals_1.jest.fn(async () => []),
         getTotalPriceGrandTotal: globals_1.jest.fn(async () => ({})),
+    },
+}));
+globals_1.jest.mock("../repository/orderRepository", () => ({
+    orderRepository: {
+        getOrdersByIds: globals_1.jest.fn(async () => []),
+    },
+}));
+globals_1.jest.mock("../repository/productRepository", () => ({
+    productRepository: {
+        findProductByPk: globals_1.jest.fn(),
     },
 }));
 globals_1.jest.mock("../utils/helper/export/excelExporter", () => ({ exportExcelStreamResponse: globals_1.jest.fn() }));
@@ -146,7 +159,12 @@ globals_1.jest.mock("../repository/debt/paymentAllocationRepository", () => ({
     },
 }));
 globals_1.jest.mock("../repository/helper/crud.helper.repository", () => ({
-    CrudHelper: { findOne: globals_1.jest.fn(), createData: globals_1.jest.fn(), updateData: globals_1.jest.fn() },
+    CrudHelper: {
+        findOne: globals_1.jest.fn(),
+        createData: globals_1.jest.fn(),
+        updateData: globals_1.jest.fn(),
+        deleteData: globals_1.jest.fn(),
+    },
 }));
 globals_1.jest.mock("../utils/helper/modelHelper/surplusHelper", () => ({
     applyCustomerSurplusToOutbound: globals_1.jest.fn(async () => 0),
@@ -677,6 +695,100 @@ globals_1.jest.mock("../utils/helper/modelHelper/surplusHelper", () => ({
                 ],
             },
         }));
+    });
+});
+(0, globals_1.describe)("inventoryService.deleteFeeOrder", () => {
+    (0, globals_1.beforeEach)(() => {
+        globals_1.jest.clearAllMocks();
+    });
+    (0, globals_1.it)("chặn khi orderId rỗng", async () => {
+        await (0, globals_1.expect)(inventoryService_1.inventoryService.deleteFeeOrder("   ")).rejects.toMatchObject({
+            statusCode: 400,
+            errorCode: "ORDER_ID_REQUIRED",
+        });
+        (0, globals_1.expect)(orderRepository_1.orderRepository.getOrdersByIds).not.toHaveBeenCalled();
+    });
+    (0, globals_1.it)("trả lỗi 404 khi không tìm thấy đơn hàng", async () => {
+        globals_1.jest.mocked(orderRepository_1.orderRepository.getOrdersByIds).mockResolvedValueOnce([]);
+        await (0, globals_1.expect)(inventoryService_1.inventoryService.deleteFeeOrder("100/26/12/D002")).rejects.toMatchObject({
+            statusCode: 404,
+            errorCode: "ORDER_NOT_FOUND",
+        });
+        (0, globals_1.expect)(crud_helper_repository_1.CrudHelper.deleteData).not.toHaveBeenCalled();
+    });
+    (0, globals_1.it)("chặn khi đơn không phải loại Phí Khác", async () => {
+        globals_1.jest.mocked(orderRepository_1.orderRepository.getOrdersByIds).mockResolvedValueOnce([
+            { orderId: "100/26/12/D001", orderSortValue: 1, productId: "SP01", status: "planning" },
+        ]);
+        globals_1.jest.mocked(productRepository_1.productRepository.findProductByPk).mockResolvedValueOnce({
+            typeProduct: "Thùng/hộp",
+        });
+        globals_1.jest.mocked(inventoryRepository_1.inventoryRepository.findInvByOrderId).mockResolvedValueOnce({
+            inventoryId: 10,
+            totalQtyOutbound: 0,
+        });
+        globals_1.jest.mocked(warehouseRepository_1.warehouseRepository.findOutboundDetailsByOrderId).mockResolvedValueOnce([]);
+        await (0, globals_1.expect)(inventoryService_1.inventoryService.deleteFeeOrder("100/26/12/D001")).rejects.toMatchObject({
+            statusCode: 400,
+            errorCode: "NOT_FEE_ORDER",
+        });
+        (0, globals_1.expect)(crud_helper_repository_1.CrudHelper.deleteData).not.toHaveBeenCalled();
+    });
+    (0, globals_1.it)("chặn khi đơn phí đã được xuất kèm vào PXK", async () => {
+        globals_1.jest.mocked(orderRepository_1.orderRepository.getOrdersByIds).mockResolvedValueOnce([
+            { orderId: "100/26/12/D002", orderSortValue: 2, productId: "PHI01", status: "planning" },
+        ]);
+        globals_1.jest.mocked(productRepository_1.productRepository.findProductByPk).mockResolvedValueOnce({
+            typeProduct: "Phí Khác",
+        });
+        globals_1.jest.mocked(inventoryRepository_1.inventoryRepository.findInvByOrderId).mockResolvedValueOnce({
+            inventoryId: 11,
+            totalQtyOutbound: 1,
+        });
+        globals_1.jest.mocked(warehouseRepository_1.warehouseRepository.findOutboundDetailsByOrderId).mockResolvedValueOnce([
+            {
+                outboundDetailId: 99,
+                outboundId: 50,
+                OutboundHistory: { outboundSlipCode: "XKBH2612001" },
+            },
+        ]);
+        await (0, globals_1.expect)(inventoryService_1.inventoryService.deleteFeeOrder("100/26/12/D002")).rejects.toMatchObject({
+            statusCode: 400,
+            errorCode: "FEE_ORDER_HAS_OUTBOUND",
+            message: globals_1.expect.stringContaining("XKBH2612001"),
+        });
+        (0, globals_1.expect)(crud_helper_repository_1.CrudHelper.deleteData).not.toHaveBeenCalled();
+    });
+    (0, globals_1.it)("xoá đơn phí hợp lệ qua CrudHelper và xoá index Meilisearch ORDERS & INVENTORIES", async () => {
+        globals_1.jest.mocked(orderRepository_1.orderRepository.getOrdersByIds).mockResolvedValueOnce([
+            { orderId: "100/26/12/D002", orderSortValue: 222, productId: "PHI01", status: "planning" },
+        ]);
+        globals_1.jest.mocked(productRepository_1.productRepository.findProductByPk).mockResolvedValueOnce({
+            typeProduct: "Phí Khác",
+        });
+        globals_1.jest.mocked(inventoryRepository_1.inventoryRepository.findInvByOrderId).mockResolvedValueOnce({
+            inventoryId: 12,
+            totalQtyOutbound: 0,
+        });
+        globals_1.jest.mocked(warehouseRepository_1.warehouseRepository.findOutboundDetailsByOrderId).mockResolvedValueOnce([]);
+        globals_1.jest.mocked(crud_helper_repository_1.CrudHelper.deleteData).mockResolvedValueOnce(1);
+        const res = await inventoryService_1.inventoryService.deleteFeeOrder("100/26/12/D002");
+        (0, globals_1.expect)(res).toEqual({ message: "Đã huỷ đơn phí 100/26/12/D002 thành công" });
+        (0, globals_1.expect)(crud_helper_repository_1.CrudHelper.deleteData).toHaveBeenCalledWith({
+            model: order_1.Order,
+            where: { orderId: "100/26/12/D002" },
+            transaction: globals_1.expect.any(Object),
+        });
+        (0, globals_1.expect)(meiliService_1.meiliService.deleteMeiliData).toHaveBeenCalledWith({
+            indexKey: "orders",
+            idOrIds: 222,
+            transaction: globals_1.expect.any(Object),
+        });
+        (0, globals_1.expect)(meiliService_1.meiliService.deleteMeiliData).toHaveBeenCalledWith({
+            indexKey: "inventories",
+            idOrIds: 12,
+            transaction: globals_1.expect.any(Object),
+        });
     });
 });
 //# sourceMappingURL=warehouseAndInventory.test.js.map

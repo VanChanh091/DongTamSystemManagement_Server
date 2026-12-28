@@ -1,6 +1,8 @@
 import { Order } from "../models/order/order";
 import { CustomerSurplus } from "../models/customer/customerSurplus";
 import { OutboundDetail } from "../models/warehouse/outbound/outboundDetail";
+import { OutboundHistory } from "../models/warehouse/outbound/outboundHistory";
+import { dayjsUtc, VN_TZ } from "../assets/configs/dayjs/dayjs.config";
 import { debtRepository } from "../repository/debt/debtRepository";
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 
@@ -8,7 +10,9 @@ jest.mock("../models/customer/customerPayment", () => ({ CustomerPayment: {} }))
 jest.mock("../models/customer/customerSurplus", () => ({
   CustomerSurplus: { findAll: jest.fn() },
 }));
-jest.mock("../models/warehouse/outbound/outboundHistory", () => ({ OutboundHistory: {} }));
+jest.mock("../models/warehouse/outbound/outboundHistory", () => ({
+  OutboundHistory: { findAll: jest.fn() },
+}));
 jest.mock("../models/customer/customer", () => ({ Customer: {} }));
 jest.mock("../models/warehouse/payment/paymentAllocation", () => ({ PaymentAllocation: {} }));
 jest.mock("../models/debt/debtDeductionRequest", () => ({ DebtDeductionRequest: {} }));
@@ -231,5 +235,69 @@ describe("debtRepository.getCustomersPendingOutboundDebt", () => {
 
     const map = await debtRepository.getCustomersPendingOutboundDebt(["KH01"]);
     expect(map.get("KH01")).toBe(10_000_000);
+  });
+});
+
+describe("debtRepository.getCustomersOverdueSummary & getCustomerOverdueSummary", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("trả map rỗng / EMPTY_OVERDUE_SUMMARY khi mảng rỗng hoặc không có PXK quá hạn", async () => {
+    expect((await debtRepository.getCustomersOverdueSummary([])).size).toBe(0);
+    expect(await debtRepository.getCustomerOverdueSummary("")).toEqual({
+      hasOverdueDebt: false,
+      maxOverdueDays: 0,
+      totalOverdueAmount: 0,
+      overdueOutboundCount: 0,
+    });
+    expect(OutboundHistory.findAll).not.toHaveBeenCalled();
+
+    jest.mocked(OutboundHistory.findAll).mockResolvedValueOnce([] as any);
+    expect(await debtRepository.getCustomerOverdueSummary("KH_CLEAN")).toEqual({
+      hasOverdueDebt: false,
+      maxOverdueDays: 0,
+      totalOverdueAmount: 0,
+      overdueOutboundCount: 0,
+    });
+  });
+
+  it("tính đúng maxOverdueDays từ MIN(dueDate) cho cả Date lẫn chuỗi MySQL và giữ chính xác 0.2đ", async () => {
+    const todayStart = dayjsUtc.tz(new Date(), VN_TZ).startOf("day");
+    const threeDaysAgoDate = todayStart.subtract(3, "day").endOf("day").toDate();
+    const twelveDaysAgoMySqlStr = todayStart
+      .subtract(12, "day")
+      .endOf("day")
+      .format("YYYY-MM-DD HH:mm:ss");
+
+    jest.mocked(OutboundHistory.findAll).mockResolvedValueOnce([
+      {
+        customerId: "KH_3DAYS",
+        oldestDueDate: threeDaysAgoDate,
+        totalOverdueAmount: 15000.5,
+        overdueOutboundCount: 2,
+      },
+      {
+        customerId: "KH_12DAYS_TINY",
+        oldestDueDate: twelveDaysAgoMySqlStr,
+        totalOverdueAmount: 0.1 + 0.1, // kiểm tra round2 giữ 0.2
+        overdueOutboundCount: 1,
+      },
+    ] as any);
+
+    const map = await debtRepository.getCustomersOverdueSummary(["KH_3DAYS", "KH_12DAYS_TINY"]);
+
+    expect(map.get("KH_3DAYS")).toEqual({
+      hasOverdueDebt: true,
+      maxOverdueDays: 3,
+      totalOverdueAmount: 15000.5,
+      overdueOutboundCount: 2,
+    });
+    expect(map.get("KH_12DAYS_TINY")).toEqual({
+      hasOverdueDebt: true,
+      maxOverdueDays: 12,
+      totalOverdueAmount: 0.2,
+      overdueOutboundCount: 1,
+    });
   });
 });

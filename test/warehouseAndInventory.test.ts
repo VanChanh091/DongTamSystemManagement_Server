@@ -3,6 +3,8 @@ import { Order } from "../models/order/order";
 import { Customer } from "../models/customer/customer";
 import { meiliClient } from "../assets/configs/connect/meilisearch.connect";
 import { warehouseRepository } from "../repository/warehouse/warehouseRepository";
+import { orderRepository } from "../repository/orderRepository";
+import { productRepository } from "../repository/productRepository";
 import { buildSearchWhereCondition } from "../utils/helper/modelHelper/warehouseHelper";
 import {
   matchesVietnameseKeyword,
@@ -117,9 +119,20 @@ jest.mock("../repository/warehouse/warehouseRepository", () => ({
     getOutboundDetailById: jest.fn(),
     getOrderInboundQty: jest.fn(),
     sumOutboundQty: jest.fn(async () => 0),
+    findOutboundDetailsByOrderId: jest.fn(async () => []),
     syncOutboundForMeili: jest.fn(),
     getTotalPriceByDateRanges: jest.fn(async () => []),
     getTotalPriceGrandTotal: jest.fn(async () => ({})),
+  },
+}));
+jest.mock("../repository/orderRepository", () => ({
+  orderRepository: {
+    getOrdersByIds: jest.fn(async () => []),
+  },
+}));
+jest.mock("../repository/productRepository", () => ({
+  productRepository: {
+    findProductByPk: jest.fn(),
   },
 }));
 jest.mock("../utils/helper/export/excelExporter", () => ({ exportExcelStreamResponse: jest.fn() }));
@@ -151,7 +164,12 @@ jest.mock("../repository/debt/paymentAllocationRepository", () => ({
   },
 }));
 jest.mock("../repository/helper/crud.helper.repository", () => ({
-  CrudHelper: { findOne: jest.fn(), createData: jest.fn(), updateData: jest.fn() },
+  CrudHelper: {
+    findOne: jest.fn(),
+    createData: jest.fn(),
+    updateData: jest.fn(),
+    deleteData: jest.fn(),
+  },
 }));
 jest.mock("../utils/helper/modelHelper/surplusHelper", () => ({
   applyCustomerSurplusToOutbound: jest.fn(async () => 0),
@@ -771,5 +789,110 @@ describe("invWipSheetService.exportInventoryWipSheets", () => {
         },
       }),
     );
+  });
+});
+
+describe("inventoryService.deleteFeeOrder", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("chặn khi orderId rỗng", async () => {
+    await expect(inventoryService.deleteFeeOrder("   ")).rejects.toMatchObject({
+      statusCode: 400,
+      errorCode: "ORDER_ID_REQUIRED",
+    });
+    expect(orderRepository.getOrdersByIds).not.toHaveBeenCalled();
+  });
+
+  it("trả lỗi 404 khi không tìm thấy đơn hàng", async () => {
+    jest.mocked(orderRepository.getOrdersByIds).mockResolvedValueOnce([]);
+
+    await expect(inventoryService.deleteFeeOrder("100/26/12/D002")).rejects.toMatchObject({
+      statusCode: 404,
+      errorCode: "ORDER_NOT_FOUND",
+    });
+    expect(CrudHelper.deleteData).not.toHaveBeenCalled();
+  });
+
+  it("chặn khi đơn không phải loại Phí Khác", async () => {
+    jest.mocked(orderRepository.getOrdersByIds).mockResolvedValueOnce([
+      { orderId: "100/26/12/D001", orderSortValue: 1, productId: "SP01", status: "planning" },
+    ] as any);
+    jest.mocked(productRepository.findProductByPk).mockResolvedValueOnce({
+      typeProduct: "Thùng/hộp",
+    } as any);
+    jest.mocked(inventoryRepository.findInvByOrderId).mockResolvedValueOnce({
+      inventoryId: 10,
+      totalQtyOutbound: 0,
+    } as any);
+    jest.mocked(warehouseRepository.findOutboundDetailsByOrderId).mockResolvedValueOnce([]);
+
+    await expect(inventoryService.deleteFeeOrder("100/26/12/D001")).rejects.toMatchObject({
+      statusCode: 400,
+      errorCode: "NOT_FEE_ORDER",
+    });
+    expect(CrudHelper.deleteData).not.toHaveBeenCalled();
+  });
+
+  it("chặn khi đơn phí đã được xuất kèm vào PXK", async () => {
+    jest.mocked(orderRepository.getOrdersByIds).mockResolvedValueOnce([
+      { orderId: "100/26/12/D002", orderSortValue: 2, productId: "PHI01", status: "planning" },
+    ] as any);
+    jest.mocked(productRepository.findProductByPk).mockResolvedValueOnce({
+      typeProduct: "Phí Khác",
+    } as any);
+    jest.mocked(inventoryRepository.findInvByOrderId).mockResolvedValueOnce({
+      inventoryId: 11,
+      totalQtyOutbound: 1,
+    } as any);
+    jest.mocked(warehouseRepository.findOutboundDetailsByOrderId).mockResolvedValueOnce([
+      {
+        outboundDetailId: 99,
+        outboundId: 50,
+        OutboundHistory: { outboundSlipCode: "XKBH2612001" },
+      },
+    ] as any);
+
+    await expect(inventoryService.deleteFeeOrder("100/26/12/D002")).rejects.toMatchObject({
+      statusCode: 400,
+      errorCode: "FEE_ORDER_HAS_OUTBOUND",
+      message: expect.stringContaining("XKBH2612001"),
+    });
+    expect(CrudHelper.deleteData).not.toHaveBeenCalled();
+  });
+
+  it("xoá đơn phí hợp lệ qua CrudHelper và xoá index Meilisearch ORDERS & INVENTORIES", async () => {
+    jest.mocked(orderRepository.getOrdersByIds).mockResolvedValueOnce([
+      { orderId: "100/26/12/D002", orderSortValue: 222, productId: "PHI01", status: "planning" },
+    ] as any);
+    jest.mocked(productRepository.findProductByPk).mockResolvedValueOnce({
+      typeProduct: "Phí Khác",
+    } as any);
+    jest.mocked(inventoryRepository.findInvByOrderId).mockResolvedValueOnce({
+      inventoryId: 12,
+      totalQtyOutbound: 0,
+    } as any);
+    jest.mocked(warehouseRepository.findOutboundDetailsByOrderId).mockResolvedValueOnce([]);
+    jest.mocked(CrudHelper.deleteData).mockResolvedValueOnce(1 as any);
+
+    const res = await inventoryService.deleteFeeOrder("100/26/12/D002");
+
+    expect(res).toEqual({ message: "Đã huỷ đơn phí 100/26/12/D002 thành công" });
+    expect(CrudHelper.deleteData).toHaveBeenCalledWith({
+      model: Order,
+      where: { orderId: "100/26/12/D002" },
+      transaction: expect.any(Object),
+    });
+    expect(meiliService.deleteMeiliData).toHaveBeenCalledWith({
+      indexKey: "orders",
+      idOrIds: 222,
+      transaction: expect.any(Object),
+    });
+    expect(meiliService.deleteMeiliData).toHaveBeenCalledWith({
+      indexKey: "inventories",
+      idOrIds: 12,
+      transaction: expect.any(Object),
+    });
   });
 });

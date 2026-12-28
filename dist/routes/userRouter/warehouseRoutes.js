@@ -34,6 +34,7 @@ router.post("/outbound/export-detail", authMiddleware_1.default, authorizeWareho
 //=====================INVENTORY & LOGS=========================
 router.get("/inventory", authMiddleware_1.default, inventoryController_1.getAllInventory);
 router.post("/inventory", authMiddleware_1.default, inventoryController_1.createNewInventory);
+router.delete("/inventory/fee-order", authMiddleware_1.default, authorizeWarehouse(), inventoryController_1.deleteFeeOrder);
 //inventory logs
 router.post("/inventory-logs/migrate", authMiddleware_1.default, inventoryController_1.migrateInitialInventoryLogs);
 router.post("/inventory-logs/export", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({

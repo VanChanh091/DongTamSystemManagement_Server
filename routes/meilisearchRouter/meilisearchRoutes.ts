@@ -1,57 +1,30 @@
 import { Router } from "express";
 import authenticate from "../../middlewares/authMiddleware";
-import {
-  resetMeiliIndex,
-  syncCustomerToMeili,
-  syncDashboardToMeili,
-  syncDebtDeductionToMeili,
-  syncDeliveryRequestToMeili,
-  syncEmployeeToMeili,
-  syncInboundToMeili,
-  syncInspectionBoxToMeili,
-  syncInspectionPaperToMeili,
-  syncInventoryToMeili,
-  syncInvWipSheetToMeili,
-  syncOrderToMeili,
-  syncOutboundToMeili,
-  syncPlanningBoxToMeili,
-  syncPlanningPaperToMeili,
-  syncProductToMeili,
-  syncReportBoxToMeili,
-  syncReportPaperToMeili,
-  syncScrapReportToMeili,
-} from "../../assets/configs/meilisearch/sync/syncMeili";
+import { resetMeiliIndex } from "../../assets/configs/meilisearch/sync/syncMeili";
 import { AppError } from "../../utils/appError";
-import { syncOrDeleteAllDataToMeili } from "../../assets/configs/meilisearch/sync/syncAllMeili";
+import {
+  MEILI_SYNC_FUNCTIONS,
+  syncOrDeleteAllDataToMeili,
+} from "../../assets/configs/meilisearch/sync/syncAllMeili";
 
 const router = Router();
 
-const syncFunctions: Record<string, (options?: any) => Promise<any>> = {
-  customers: syncCustomerToMeili,
-  products: syncProductToMeili,
-  orders: syncOrderToMeili,
-  employees: syncEmployeeToMeili,
-  papers: syncPlanningPaperToMeili,
-  boxes: syncPlanningBoxToMeili,
-  scrapReports: syncScrapReportToMeili,
-  inbound: syncInboundToMeili,
-  inventory: syncInventoryToMeili,
-  invWipSheets: syncInvWipSheetToMeili,
-  outbounds: syncOutboundToMeili,
-  reportPapers: syncReportPaperToMeili,
-  reportBoxes: syncReportBoxToMeili,
-  deliveryRequest: syncDeliveryRequestToMeili,
-  inspectionPaper: syncInspectionPaperToMeili,
-  inspectionBox: syncInspectionBoxToMeili,
-  dashboard: syncDashboardToMeili,
-  debtDeductions: syncDebtDeductionToMeili,
+const parseExcludeQuery = (exclude: unknown): string[] => {
+  if (!exclude) return [];
+  const rawItems = Array.isArray(exclude) ? exclude : [exclude];
+  return rawItems
+    .filter((item): item is string => typeof item === "string")
+    .flatMap((item) => item.split(","))
+    .map((item) => item.trim())
+    .filter(Boolean);
 };
 
 const parseSyncQuery = (query: Record<string, any>) => {
-  const { isDeleteAll, isResync, mode } = query;
+  const { isDeleteAll, isResync, mode, exclude } = query;
   return {
     isDeleteAll: isDeleteAll === "true" || mode === "delete",
     isResync: isResync === "true" || mode === "resync",
+    exclude: parseExcludeQuery(exclude),
   };
 };
 
@@ -62,7 +35,7 @@ router.get("/:entity", authenticate, async (req, res, next) => {
       req.query as Record<string, any>,
     );
 
-    const syncFn = syncFunctions[entity as string];
+    const syncFn = MEILI_SYNC_FUNCTIONS[entity as string];
     if (!syncFn) {
       throw AppError.BadRequest(
         `Thực thể '${entity}' không được hỗ trợ đồng bộ`,
@@ -101,16 +74,23 @@ router.delete("/", authenticate, async (req, res, next) => {
 
 router.delete("/all", authenticate, async (req, res, next) => {
   try {
-    const { isDeleteAll, isResync } = parseSyncQuery(req.query as Record<string, any>);
-    await syncOrDeleteAllDataToMeili({ isDeleteAll, isResync });
+    const { isDeleteAll, isResync, exclude } = parseSyncQuery(req.query as Record<string, any>);
+    const { synced, excluded } = await syncOrDeleteAllDataToMeili({
+      isDeleteAll,
+      isResync,
+      exclude,
+    });
 
-    const actionMessage = isDeleteAll
+    const baseMessage = isDeleteAll
       ? "Delete all data from Meilisearch successfully"
       : isResync
         ? "Reset and re-sync all data to Meilisearch successfully"
         : "Sync all data to Meilisearch successfully";
 
-    return res.status(200).json({ message: actionMessage });
+    const message =
+      excluded.length > 0 ? `${baseMessage} (excluded: ${excluded.join(", ")})` : baseMessage;
+
+    return res.status(200).json({ message, synced, excluded });
   } catch (error) {
     next(error);
   }

@@ -311,13 +311,22 @@ exports.orderService = {
                 throw appError_1.AppError.NotFound("OrderId not found", "ORDER_ID_NOT_FOUND");
             }
             const customerId = data.customerId;
-            const [currentDebt, pendingOutboundDebt, hasOverdueDebt] = customerId
+            const [currentDebt, pendingOutboundDebt, overdueSummary] = customerId
                 ? await Promise.all([
                     debtRepository_1.debtRepository.getCustomerCurrentDebt(customerId),
                     debtRepository_1.debtRepository.getCustomerPendingOutboundDebt(customerId),
-                    debtRepository_1.debtRepository.hasOverdueOutbound(customerId),
+                    debtRepository_1.debtRepository.getCustomerOverdueSummary(customerId),
                 ])
-                : [0, 0, false];
+                : [
+                    0,
+                    0,
+                    {
+                        hasOverdueDebt: false,
+                        maxOverdueDays: 0,
+                        totalOverdueAmount: 0,
+                        overdueOutboundCount: 0,
+                    },
+                ];
             const plainData = {
                 ...data.toJSON(),
                 Customer: data.Customer
@@ -332,7 +341,9 @@ exports.orderService = {
                             : null,
                     }
                     : null,
-                hasOverdueDebt,
+                hasOverdueDebt: overdueSummary.hasOverdueDebt,
+                maxOverdueDays: overdueSummary.maxOverdueDays,
+                totalOverdueAmount: overdueSummary.totalOverdueAmount,
                 minDepositRate: (0, paymentConfigValidator_1.getMinDepositRate)(),
             };
             return { message: "Get orderId autocomplete successfully", data: plainData };

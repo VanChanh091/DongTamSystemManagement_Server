@@ -20,6 +20,10 @@ const inventory_1 = require("../../models/warehouse/inventory/inventory");
 const planningPaper_1 = require("../../models/planning/planningPaper");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const inventoryRepository_1 = require("../../repository/warehouse/inventoryRepository");
+const orderRepository_1 = require("../../repository/orderRepository");
+const productRepository_1 = require("../../repository/productRepository");
+const warehouseRepository_1 = require("../../repository/warehouse/warehouseRepository");
+const crud_helper_repository_1 = require("../../repository/helper/crud.helper.repository");
 const customer_1 = require("../../models/customer/customer");
 const meiliSearchHelper_1 = require("../../utils/helper/meiliSearchHelper");
 const excelExporter_1 = require("../../utils/helper/export/excelExporter");
@@ -527,6 +531,75 @@ exports.inventoryService = {
         }
         catch (error) {
             console.log("err to transfer qty to liquidation inventory: ", error);
+            if (error instanceof appError_1.AppError)
+                throw error;
+            throw appError_1.AppError.ServerError(error);
+        }
+    },
+    deleteFeeOrder: async (orderId) => {
+        try {
+            return await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
+                const normalizedOrderId = orderId?.trim();
+                if (!normalizedOrderId) {
+                    throw appError_1.AppError.BadRequest("Thiếu mã đơn hàng phí", "ORDER_ID_REQUIRED");
+                }
+                const [order] = await orderRepository_1.orderRepository.getOrdersByIds({
+                    orderIds: [normalizedOrderId],
+                    transaction,
+                    options: { attributes: ["orderId", "orderSortValue", "productId", "status"] },
+                });
+                if (!order) {
+                    throw appError_1.AppError.NotFound(`Đơn hàng ${normalizedOrderId} không tồn tại`, "ORDER_NOT_FOUND");
+                }
+                const [product, inventory, outboundDetails] = await Promise.all([
+                    productRepository_1.productRepository.findProductByPk(order.productId, transaction),
+                    inventoryRepository_1.inventoryRepository.findInvByOrderId({
+                        orderId: normalizedOrderId,
+                        transaction,
+                        options: { attributes: ["inventoryId", "totalQtyOutbound"] },
+                    }),
+                    warehouseRepository_1.warehouseRepository.findOutboundDetailsByOrderId(normalizedOrderId, transaction),
+                ]);
+                if (product?.typeProduct !== "Phí Khác") {
+                    throw appError_1.AppError.BadRequest("Chỉ được phép huỷ các đơn hàng thuộc loại Phí Khác", "NOT_FEE_ORDER");
+                }
+                if (outboundDetails.length > 0 || (inventory?.totalQtyOutbound ?? 0) > 0) {
+                    const slipCodes = [
+                        ...new Set(outboundDetails
+                            .map((detail) => detail.OutboundHistory?.outboundSlipCode)
+                            .filter(Boolean)),
+                    ];
+                    const slipInfo = slipCodes.length > 0 ? ` (${slipCodes.join(", ")})` : "";
+                    throw appError_1.AppError.BadRequest(`Đơn phí ${normalizedOrderId} đã được xuất kèm vào PXK${slipInfo}. Vui lòng gỡ đơn phí này ra khỏi PXK trước khi huỷ.`, "FEE_ORDER_HAS_OUTBOUND");
+                }
+                const orderSortValue = order.orderSortValue;
+                const inventoryId = inventory?.inventoryId;
+                await crud_helper_repository_1.CrudHelper.deleteData({
+                    model: order_1.Order,
+                    where: { orderId: normalizedOrderId },
+                    transaction,
+                });
+                //--------------------MEILISEARCH-----------------------
+                const meiliTasks = [
+                    meiliService_1.meiliService.deleteMeiliData({
+                        indexKey: labelFields_1.MEILI_INDEX.ORDERS,
+                        idOrIds: orderSortValue,
+                        transaction,
+                    }),
+                ];
+                if (inventoryId !== undefined) {
+                    meiliTasks.push(meiliService_1.meiliService.deleteMeiliData({
+                        indexKey: labelFields_1.MEILI_INDEX.INVENTORIES,
+                        idOrIds: inventoryId,
+                        transaction,
+                    }));
+                }
+                await Promise.all(meiliTasks);
+                return { message: `Đã huỷ đơn phí ${normalizedOrderId} thành công` };
+            });
+        }
+        catch (error) {
+            console.error("Failed to delete fee order:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
             throw appError_1.AppError.ServerError(error);

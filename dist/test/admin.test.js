@@ -146,6 +146,13 @@ globals_1.jest.mock("../repository/notificationRepository", () => ({
 globals_1.jest.mock("../repository/debt/debtRepository", () => ({
     debtRepository: {
         hasOverdueOutbound: globals_1.jest.fn(),
+        getCustomerOverdueSummary: globals_1.jest.fn(async () => ({
+            hasOverdueDebt: false,
+            maxOverdueDays: 0,
+            totalOverdueAmount: 0,
+            overdueOutboundCount: 0,
+        })),
+        getCustomersOverdueSummary: globals_1.jest.fn(async () => new Map()),
         getGroupTotalByOrderGroup: globals_1.jest.fn(),
         getApprovedDepositByOrderGroup: globals_1.jest.fn(),
         getCustomerCurrentDebt: globals_1.jest.fn(),
@@ -282,7 +289,12 @@ globals_1.jest.mock("../repository/helper/crud.helper.repository", () => ({
             totalPriceVAT: 10000,
             Customer: { customerName: "KH A", payment: { hasCredit: false } },
         });
-        globals_1.jest.mocked(debtRepository_1.debtRepository.hasOverdueOutbound).mockResolvedValue(false);
+        globals_1.jest.mocked(debtRepository_1.debtRepository.getCustomerOverdueSummary).mockResolvedValue({
+            hasOverdueDebt: false,
+            maxOverdueDays: 0,
+            totalOverdueAmount: 0,
+            overdueOutboundCount: 0,
+        });
         globals_1.jest
             .mocked(debtRepository_1.debtRepository.getGroupTotalByOrderGroup)
             .mockResolvedValue({ totalPriceVAT: 10000, itemCount: 1 });
