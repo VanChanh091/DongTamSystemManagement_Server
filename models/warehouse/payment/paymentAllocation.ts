@@ -4,7 +4,14 @@ import { DebtDeductionRequest } from "../../debt/debtDeductionRequest";
 import { Customer } from "../../customer/customer";
 import { CustomerSurplus } from "../../customer/customerSurplus";
 
-export type PaymentMethodType = "IMPORT" | "MANUAL" | "cash" | "bank_transfer" | "surplus";
+export type PaymentMethodType =
+  | "IMPORT"
+  | "MANUAL"
+  | "cash"
+  | "bank_transfer"
+  | "surplus"
+  | "write_off"
+  | "reversal";
 
 //định nghĩa trường trong bảng
 interface PaymentAllocationAttributes {

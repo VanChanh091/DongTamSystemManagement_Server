@@ -6,7 +6,8 @@ export type SurplusSourceType =
   | "DEBT_DEDUCTION"
   | "ORDER_DEPOSIT"
   | "DIRECT_PAYMENT"
-  | "EXCEL_IMPORT";
+  | "EXCEL_IMPORT"
+  | "PAYMENT_REVERSAL";
 
 //định nghĩa trường trong bảng
 export type CustomerSurplusStatus = "available" | "exhausted";
@@ -80,7 +81,13 @@ export function initCustomerSurplusModel(sequelize: Sequelize): typeof CustomerS
         primaryKey: true,
       },
       sourceType: {
-        type: DataTypes.ENUM("DEBT_DEDUCTION", "ORDER_DEPOSIT", "DIRECT_PAYMENT", "EXCEL_IMPORT"),
+        type: DataTypes.ENUM(
+          "DEBT_DEDUCTION",
+          "ORDER_DEPOSIT",
+          "DIRECT_PAYMENT",
+          "EXCEL_IMPORT",
+          "PAYMENT_REVERSAL",
+        ),
         allowNull: false,
       },
       orderGroupCode: { type: DataTypes.STRING, allowNull: true },

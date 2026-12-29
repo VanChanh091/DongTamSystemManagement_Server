@@ -16,6 +16,7 @@ const inventoryTransfers_1 = require("../models/warehouse/inventory/inventoryTra
 const inventory_wip_sheets_1 = require("../models/warehouse/inventory/inventory_wip_sheets");
 const inventoryLog_1 = require("../models/warehouse/inventory/inventoryLog");
 const outboundHistory_1 = require("../models/warehouse/outbound/outboundHistory");
+const paymentAllocationRepository_1 = require("../repository/debt/paymentAllocationRepository");
 const deliveryItem_1 = require("../models/delivery/deliveryItem");
 const manufactureRepository_1 = require("../repository/production/manufactureRepository");
 const inventoryRepository_1 = require("../repository/warehouse/inventoryRepository");
@@ -100,7 +101,7 @@ globals_1.jest.mock("../models/warehouse/outbound/outboundDetail", () => ({
     OutboundDetail: { bulkCreate: globals_1.jest.fn(), destroy: globals_1.jest.fn() },
 }));
 globals_1.jest.mock("../models/warehouse/payment/paymentAllocation", () => ({
-    PaymentAllocation: { bulkCreate: globals_1.jest.fn() },
+    PaymentAllocation: { bulkCreate: globals_1.jest.fn(), destroy: globals_1.jest.fn(async () => 0) },
 }));
 globals_1.jest.mock("../models/debt/debtDeductionRequest", () => ({ DebtDeductionRequest: {} }));
 globals_1.jest.mock("../models/delivery/deliveryItem", () => ({
@@ -156,6 +157,7 @@ globals_1.jest.mock("../repository/debt/paymentAllocationRepository", () => ({
     paymentAllocationRepository: {
         getAllocationsByOutboundId: globals_1.jest.fn(async () => []),
         deleteAllocationsByIds: globals_1.jest.fn(),
+        deleteAllocationsByOutboundId: globals_1.jest.fn(async () => 0),
     },
 }));
 globals_1.jest.mock("../repository/helper/crud.helper.repository", () => ({
@@ -318,6 +320,7 @@ globals_1.jest.mock("../utils/helper/modelHelper/surplusHelper", () => ({
             .mocked(inventoryRepository_1.inventoryRepository.findInvByOrderId)
             .mockResolvedValueOnce({ inventoryId: 11, qtyInventory: 5, totalQtyOutbound: 20 });
         await outboundService_1.outboundService.deleteOutbound(2);
+        (0, globals_1.expect)(paymentAllocationRepository_1.paymentAllocationRepository.deleteAllocationsByOutboundId).toHaveBeenCalledWith(globals_1.expect.objectContaining({ outboundId: 2 }));
         (0, globals_1.expect)(inventory_1.Inventory.update).toHaveBeenCalledWith({ totalQtyOutbound: 0, qtyInventory: 25, valueInventory: 25000 }, globals_1.expect.any(Object));
         (0, globals_1.expect)(destroyOutbound).toHaveBeenCalled();
     });

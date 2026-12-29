@@ -106,8 +106,8 @@ exports.debtRepository = {
         });
         const futureAllocationMap = new Map();
         for (const row of futureAllocations) {
-            const sumAfter = Number(row.totalAfterTarget || 0);
-            if (sumAfter > 0) {
+            const sumAfter = (0, core_debt_helper_1.round2)(Number(row.totalAfterTarget || 0));
+            if (sumAfter !== 0) {
                 futureAllocationMap.set(Number(row.outboundId), sumAfter);
             }
         }

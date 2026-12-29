@@ -11,6 +11,7 @@ import { AppError } from "../../appError";
 import { debtDeductionRepository } from "../../../repository/debt/debtDeductionRepository";
 import { paymentAllocationRepository } from "../../../repository/debt/paymentAllocationRepository";
 import { matchesVietnameseKeyword, normalizeVietnamese } from "../unicodeHelper";
+import { getActiveAllocationsAfterLastReversal } from "../core_debt_helper";
 import { extractOrderGroupPrefix } from "./order/orderHelpers";
 import { applyCustomerSurplusToOutbound, restoreSurplusAllocations } from "./surplusHelper";
 
@@ -213,9 +214,12 @@ export const recalculateOutboundDeposits = async ({
     lock: transaction.LOCK.UPDATE,
   });
 
+  // Chỉ xử lý các đợt phân bổ còn hiệu lực sau mốc hoàn tiền (reversal) cuối cùng
+  const activeAllocations = getActiveAllocationsAfterLastReversal(existingAllocations);
+
   const requestIds = [
     ...new Set(
-      existingAllocations
+      activeAllocations
         .map((a) => a.requestId)
         .filter((id): id is number => typeof id === "number" && id > 0),
     ),
@@ -234,7 +238,7 @@ export const recalculateOutboundDeposits = async ({
   let totalDepositAllocated = 0;
   let totalSurplusAllocated = 0;
 
-  for (const alloc of existingAllocations) {
+  for (const alloc of activeAllocations) {
     if (alloc.surplusId) {
       surplusAllocations.push(alloc);
       surplusAllocationIds.push(alloc.allocationId);

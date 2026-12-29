@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.paymentAllocationRepository = void 0;
 const customer_1 = require("../../models/customer/customer");
+const customerSurplus_1 = require("../../models/customer/customerSurplus");
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 const debtDeductionRequest_1 = require("../../models/debt/debtDeductionRequest");
 const outboundHistory_1 = require("../../models/warehouse/outbound/outboundHistory");
@@ -12,8 +13,20 @@ exports.paymentAllocationRepository = {
         return await paymentAllocation_1.PaymentAllocation.findAll({
             where: { outboundId },
             attributes: ["allocationId", "surplusId", "amountAllocation", "paymentMethod", "createdAt"],
+            include: [
+                {
+                    model: customerSurplus_1.CustomerSurplus,
+                    as: "surplus",
+                    attributes: ["note"],
+                    required: false,
+                },
+            ],
             raw: true,
-            order: [["createdAt", "ASC"]],
+            nest: true,
+            order: [
+                ["createdAt", "ASC"],
+                ["allocationId", "ASC"],
+            ],
         });
     },
     buildAllocationQuery: ({ fromDate, toDate, customerId, search, isExport = false, }) => {
@@ -84,11 +97,19 @@ exports.paymentAllocationRepository = {
                 "requestId",
                 "surplusId",
                 "amountAllocation",
+                "paymentMethod",
                 "allocatedAt",
                 "createdAt",
             ],
+            order: [["allocationId", "ASC"]],
             transaction,
             lock,
+        });
+    },
+    findOutboundByPkForUpdate: async ({ outboundId, transaction, }) => {
+        return await outboundHistory_1.OutboundHistory.findByPk(outboundId, {
+            transaction,
+            lock: transaction.LOCK.UPDATE,
         });
     },
     deleteAllocationsByIds: async ({ allocationIds, transaction, }) => {
@@ -96,6 +117,12 @@ exports.paymentAllocationRepository = {
             return 0;
         return await paymentAllocation_1.PaymentAllocation.destroy({
             where: { allocationId: { [sequelize_1.Op.in]: allocationIds } },
+            transaction,
+        });
+    },
+    deleteAllocationsByOutboundId: async ({ outboundId, transaction, }) => {
+        return await paymentAllocation_1.PaymentAllocation.destroy({
+            where: { outboundId },
             transaction,
         });
     },

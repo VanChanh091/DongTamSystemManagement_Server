@@ -16,7 +16,7 @@ function initCustomerSurplusModel(sequelize) {
             primaryKey: true,
         },
         sourceType: {
-            type: sequelize_1.DataTypes.ENUM("DEBT_DEDUCTION", "ORDER_DEPOSIT", "DIRECT_PAYMENT", "EXCEL_IMPORT"),
+            type: sequelize_1.DataTypes.ENUM("DEBT_DEDUCTION", "ORDER_DEPOSIT", "DIRECT_PAYMENT", "EXCEL_IMPORT", "PAYMENT_REVERSAL"),
             allowNull: false,
         },
         orderGroupCode: { type: sequelize_1.DataTypes.STRING, allowNull: true },

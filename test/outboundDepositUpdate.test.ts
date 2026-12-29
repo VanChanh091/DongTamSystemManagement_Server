@@ -200,4 +200,37 @@ describe("recalculateOutboundDeposits & accumulateGroupAmount", () => {
     expect(outbound.remainingAmount).toBe(0);
     expect(outbound.status).toBe("paid");
   });
+
+  it("ignores allocations before last reversal so editing outbound after reversal never double-restores surplus", async () => {
+    const outbound = makeOutbound({
+      totalPricePayment: 10_000_000,
+      paidAmount: 0,
+      remainingAmount: 10_000_000,
+      status: "unpaid",
+    });
+
+    (paymentAllocationRepository.getAllocationsByOutboundId as jest.Mock<any>).mockResolvedValue([
+      { allocationId: 30, requestId: 200, surplusId: 9, amountAllocation: 4_000_000, paymentMethod: "surplus" },
+      { allocationId: 31, requestId: null, surplusId: 88, amountAllocation: -4_000_000, paymentMethod: "reversal" },
+    ]);
+    (debtDeductionRepository.getDepositRequestIdsByIds as jest.Mock<any>).mockResolvedValue([]);
+
+    await recalculateOutboundDeposits({
+      outbound,
+      groupAmountMap: new Map([["992/12/26/D", 8_000_000]]),
+      customerId: "KH001",
+      totalPriceOrder: 8_000_000,
+      totalPriceVAT: 0,
+      totalPricePayment: 8_000_000,
+      totalOutboundQty: 400,
+      updatedBy: "tester",
+      transaction: mockTransaction,
+    });
+
+    expect(paymentAllocationRepository.deleteAllocationsByIds).not.toHaveBeenCalled();
+    expect(restoreSurplusAllocations).not.toHaveBeenCalled();
+    expect(outbound.paidAmount).toBe(0);
+    expect(outbound.remainingAmount).toBe(8_000_000);
+    expect(outbound.status).toBe("unpaid");
+  });
 });

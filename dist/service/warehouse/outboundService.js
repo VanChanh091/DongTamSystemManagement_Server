@@ -23,6 +23,7 @@ const inventory_1 = require("../../models/warehouse/inventory/inventory");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const warehouseRepository_1 = require("../../repository/warehouse/warehouseRepository");
 const inventoryRepository_1 = require("../../repository/warehouse/inventoryRepository");
+const paymentAllocationRepository_1 = require("../../repository/debt/paymentAllocationRepository");
 const excelExporter_1 = require("../../utils/helper/export/excelExporter");
 const meiliSearchHelper_1 = require("../../utils/helper/meiliSearchHelper");
 const outboundDetail_1 = require("../../models/warehouse/outbound/outboundDetail");
@@ -670,6 +671,11 @@ exports.outboundService = {
                         await deliveryItem_1.DeliveryItem.update({ status: "planned" }, { where: { deliveryItemId: detail.deliveryItemId }, transaction });
                     }
                 }
+                // Xóa lịch sử phân bổ thanh toán của PXK (nếu từng có hoàn tiền về unpaid)
+                await paymentAllocationRepository_1.paymentAllocationRepository.deleteAllocationsByOutboundId({
+                    outboundId,
+                    transaction,
+                });
                 // Xóa outbound detail
                 await outboundDetail_1.OutboundDetail.destroy({
                     where: { outboundId },

@@ -94,6 +94,20 @@ exports.debtDeductionRepository = {
         });
         return rows.map((r) => r.requestId);
     },
+    getDepositOrderGroupsByIds: async ({ requestIds, transaction, }) => {
+        if (requestIds.length === 0)
+            return [];
+        const rows = await debtDeductionRequest_1.DebtDeductionRequest.findAll({
+            where: { requestId: { [sequelize_1.Op.in]: requestIds }, requestType: "ORDER_DEPOSIT" },
+            attributes: ["requestId", "orderGroupCode"],
+            raw: true,
+            transaction,
+        });
+        return rows.flatMap((r) => {
+            const code = typeof r.orderGroupCode === "string" ? r.orderGroupCode.trim() : "";
+            return code ? [{ requestId: Number(r.requestId), orderGroupCode: code }] : [];
+        });
+    },
     //------------------------MEILISEARCH-----------------------------
     buildMeiliDebtDeductionOptions: ({ whereCondition, transaction, }) => ({
         where: whereCondition,

@@ -22,6 +22,7 @@ import { Inventory } from "../../models/warehouse/inventory/inventory";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { warehouseRepository } from "../../repository/warehouse/warehouseRepository";
 import { inventoryRepository } from "../../repository/warehouse/inventoryRepository";
+import { paymentAllocationRepository } from "../../repository/debt/paymentAllocationRepository";
 import { exportExcelStreamResponse } from "../../utils/helper/export/excelExporter";
 import { safeMeiliSearch } from "../../utils/helper/meiliSearchHelper";
 import { OutboundDetail } from "../../models/warehouse/outbound/outboundDetail";
@@ -885,6 +886,12 @@ export const outboundService = {
             );
           }
         }
+
+        // Xóa lịch sử phân bổ thanh toán của PXK (nếu từng có hoàn tiền về unpaid)
+        await paymentAllocationRepository.deleteAllocationsByOutboundId({
+          outboundId,
+          transaction,
+        });
 
         // Xóa outbound detail
         await OutboundDetail.destroy({

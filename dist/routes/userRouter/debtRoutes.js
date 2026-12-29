@@ -21,6 +21,7 @@ const authorizeDebtAccess = ({ departments = [], permissions = [], requireDept =
 //=============================PAYMENT ALLOCATION===================================
 router.get("/allocations/outbound", authMiddleware_1.default, authorizeDebtAccess({ departments: ["Sale"], permissions: ["sale"] }), paymentAllocationController_1.getPaymentAlocationHistory);
 router.post("/allocations/export", authMiddleware_1.default, authorizeDebtAccess(), paymentAllocationController_1.exportExcelPaymentAllocations);
+router.post("/allocations/reverse", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Accountant"], roles: ["manager"], requireDept: true }), paymentAllocationController_1.reverseOutboundPayments);
 //=================================CLOSING DEBT=======================================
 router.get("/closing-debt", authMiddleware_1.default, debtManagementController_1.getCustomerDebtSummary);
 router.post("/closing-debt", authMiddleware_1.default, authorizeDebtAccess(), debtManagementController_1.handleClosingDebt);

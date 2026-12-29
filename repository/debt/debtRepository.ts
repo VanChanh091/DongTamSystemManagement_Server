@@ -142,8 +142,8 @@ export const debtRepository = {
 
     const futureAllocationMap = new Map<number, number>();
     for (const row of futureAllocations as any[]) {
-      const sumAfter = Number(row.totalAfterTarget || 0);
-      if (sumAfter > 0) {
+      const sumAfter = round2(Number(row.totalAfterTarget || 0));
+      if (sumAfter !== 0) {
         futureAllocationMap.set(Number(row.outboundId), sumAfter);
       }
     }

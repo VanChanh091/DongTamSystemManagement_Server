@@ -1,4 +1,5 @@
 import { Customer } from "../../models/customer/customer";
+import { CustomerSurplus } from "../../models/customer/customerSurplus";
 import { dayjsUtc, VN_TZ } from "../../assets/configs/dayjs/dayjs.config";
 import { DebtDeductionRequest } from "../../models/debt/debtDeductionRequest";
 import { OutboundHistory } from "../../models/warehouse/outbound/outboundHistory";
@@ -10,8 +11,20 @@ export const paymentAllocationRepository = {
     return await PaymentAllocation.findAll({
       where: { outboundId },
       attributes: ["allocationId", "surplusId", "amountAllocation", "paymentMethod", "createdAt"],
+      include: [
+        {
+          model: CustomerSurplus,
+          as: "surplus",
+          attributes: ["note"],
+          required: false,
+        },
+      ],
       raw: true,
-      order: [["createdAt", "ASC"]],
+      nest: true,
+      order: [
+        ["createdAt", "ASC"],
+        ["allocationId", "ASC"],
+      ],
     });
   },
 
@@ -116,11 +129,26 @@ export const paymentAllocationRepository = {
         "requestId",
         "surplusId",
         "amountAllocation",
+        "paymentMethod",
         "allocatedAt",
         "createdAt",
       ],
+      order: [["allocationId", "ASC"]],
       transaction,
       lock,
+    });
+  },
+
+  findOutboundByPkForUpdate: async ({
+    outboundId,
+    transaction,
+  }: {
+    outboundId: number;
+    transaction: Transaction;
+  }) => {
+    return await OutboundHistory.findByPk(outboundId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
     });
   },
 
@@ -134,6 +162,19 @@ export const paymentAllocationRepository = {
     if (allocationIds.length === 0) return 0;
     return await PaymentAllocation.destroy({
       where: { allocationId: { [Op.in]: allocationIds } },
+      transaction,
+    });
+  },
+
+  deleteAllocationsByOutboundId: async ({
+    outboundId,
+    transaction,
+  }: {
+    outboundId: number;
+    transaction?: Transaction;
+  }) => {
+    return await PaymentAllocation.destroy({
+      where: { outboundId },
       transaction,
     });
   },

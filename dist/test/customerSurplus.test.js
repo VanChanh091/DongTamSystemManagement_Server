@@ -249,6 +249,71 @@ const makeOutboundRow = (overrides = {}) => {
         }), { transaction: mockTx });
         (0, globals_1.expect)(payment.surplusBalance).toBe(6_000_000);
     });
+    (0, globals_1.it)("saveCustomerSurpluses khóa CustomerPayment 1 lần, bulkCreate theo lô và cộng tổng surplusBalance", async () => {
+        const emptyRes = await (0, surplusHelper_1.saveCustomerSurpluses)({
+            customerId: "KH01",
+            items: [{ amount: 0.5, sourceType: "PAYMENT_REVERSAL" }],
+            transaction: mockTx,
+        });
+        (0, globals_1.expect)(emptyRes).toEqual([]);
+        (0, globals_1.expect)(customerSurplus_1.CustomerSurplus.bulkCreate).not.toHaveBeenCalled();
+        const payment = makePaymentRow(1_000_000);
+        globals_1.jest.mocked(customerPayment_1.CustomerPayment.findOrCreate).mockResolvedValueOnce([payment, false]);
+        globals_1.jest.mocked(customerPayment_1.CustomerPayment.findOne).mockResolvedValueOnce(payment);
+        globals_1.jest.mocked(customerSurplus_1.CustomerSurplus.bulkCreate).mockResolvedValueOnce([
+            { surplusId: 21, initialAmount: 3_000_000 },
+            { surplusId: 22, initialAmount: 7_000_000 },
+        ]);
+        const created = await (0, surplusHelper_1.saveCustomerSurpluses)({
+            customerId: "KH01",
+            items: [
+                {
+                    amount: 3_000_000,
+                    sourceType: "ORDER_DEPOSIT",
+                    requestId: 100,
+                    orderGroupCode: "990/12/26/D",
+                    paymentMethod: "bank_transfer",
+                    note: "Hoàn cọc đơn 990/12/26/D",
+                },
+                {
+                    amount: 7_000_000,
+                    sourceType: "PAYMENT_REVERSAL",
+                    paymentMethod: "MANUAL",
+                    note: "Hoàn tiền dư tự do",
+                },
+                {
+                    amount: 0.4,
+                    sourceType: "PAYMENT_REVERSAL",
+                },
+            ],
+            transaction: mockTx,
+        });
+        (0, globals_1.expect)(created).toHaveLength(2);
+        (0, globals_1.expect)(customerPayment_1.CustomerPayment.findOne).toHaveBeenCalledTimes(1);
+        (0, globals_1.expect)(customerSurplus_1.CustomerSurplus.bulkCreate).toHaveBeenCalledWith([
+            globals_1.expect.objectContaining({
+                customerId: "KH01",
+                sourceType: "ORDER_DEPOSIT",
+                requestId: 100,
+                orderGroupCode: "990/12/26/D",
+                paymentMethod: "bank_transfer",
+                initialAmount: 3_000_000,
+                remainingAmount: 3_000_000,
+                status: "available",
+            }),
+            globals_1.expect.objectContaining({
+                customerId: "KH01",
+                sourceType: "PAYMENT_REVERSAL",
+                requestId: null,
+                orderGroupCode: null,
+                paymentMethod: "MANUAL",
+                initialAmount: 7_000_000,
+                remainingAmount: 7_000_000,
+                status: "available",
+            }),
+        ], { transaction: mockTx });
+        (0, globals_1.expect)(payment.surplusBalance).toBe(11_000_000);
+    });
     (0, globals_1.it)("applyCustomerSurplusToOutbound trừ FIFO nhiều khoản dư, giữ requestId gốc và xử lý ngưỡng < 1đ", async () => {
         const payment = makePaymentRow(7_000_000.4);
         const s1 = makeSurplusRow({

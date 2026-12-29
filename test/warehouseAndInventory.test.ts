@@ -18,6 +18,7 @@ import { InventoryTransfers } from "../models/warehouse/inventory/inventoryTrans
 import { InventoryWipSheets } from "../models/warehouse/inventory/inventory_wip_sheets";
 import { InventoryLog } from "../models/warehouse/inventory/inventoryLog";
 import { OutboundHistory } from "../models/warehouse/outbound/outboundHistory";
+import { paymentAllocationRepository } from "../repository/debt/paymentAllocationRepository";
 import { DeliveryItem } from "../models/delivery/deliveryItem";
 import { manufactureRepo } from "../repository/production/manufactureRepository";
 import { inventoryRepository } from "../repository/warehouse/inventoryRepository";
@@ -104,7 +105,7 @@ jest.mock("../models/warehouse/outbound/outboundDetail", () => ({
   OutboundDetail: { bulkCreate: jest.fn(), destroy: jest.fn() },
 }));
 jest.mock("../models/warehouse/payment/paymentAllocation", () => ({
-  PaymentAllocation: { bulkCreate: jest.fn() },
+  PaymentAllocation: { bulkCreate: jest.fn(), destroy: jest.fn(async () => 0) },
 }));
 jest.mock("../models/debt/debtDeductionRequest", () => ({ DebtDeductionRequest: {} }));
 jest.mock("../models/delivery/deliveryItem", () => ({
@@ -161,6 +162,7 @@ jest.mock("../repository/debt/paymentAllocationRepository", () => ({
   paymentAllocationRepository: {
     getAllocationsByOutboundId: jest.fn(async () => []),
     deleteAllocationsByIds: jest.fn(),
+    deleteAllocationsByOutboundId: jest.fn(async () => 0),
   },
 }));
 jest.mock("../repository/helper/crud.helper.repository", () => ({
@@ -356,6 +358,9 @@ describe("outboundService", () => {
       .mockResolvedValueOnce({ inventoryId: 11, qtyInventory: 5, totalQtyOutbound: 20 } as any);
 
     await outboundService.deleteOutbound(2);
+    expect(paymentAllocationRepository.deleteAllocationsByOutboundId).toHaveBeenCalledWith(
+      expect.objectContaining({ outboundId: 2 }),
+    );
     expect(Inventory.update).toHaveBeenCalledWith(
       { totalQtyOutbound: 0, qtyInventory: 25, valueInventory: 25000 },
       expect.any(Object),

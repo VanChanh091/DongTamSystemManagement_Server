@@ -13,6 +13,7 @@ const appError_1 = require("../../appError");
 const debtDeductionRepository_1 = require("../../../repository/debt/debtDeductionRepository");
 const paymentAllocationRepository_1 = require("../../../repository/debt/paymentAllocationRepository");
 const unicodeHelper_1 = require("../unicodeHelper");
+const core_debt_helper_1 = require("../core_debt_helper");
 const orderHelpers_1 = require("./order/orderHelpers");
 const surplusHelper_1 = require("./surplusHelper");
 const buildSearchWhereCondition = async (field, keyword, startDate, endDate) => {
@@ -152,8 +153,10 @@ const recalculateOutboundDeposits = async ({ outbound, groupAmountMap, customerI
         transaction,
         lock: transaction.LOCK.UPDATE,
     });
+    // Chỉ xử lý các đợt phân bổ còn hiệu lực sau mốc hoàn tiền (reversal) cuối cùng
+    const activeAllocations = (0, core_debt_helper_1.getActiveAllocationsAfterLastReversal)(existingAllocations);
     const requestIds = [
-        ...new Set(existingAllocations
+        ...new Set(activeAllocations
             .map((a) => a.requestId)
             .filter((id) => typeof id === "number" && id > 0)),
     ];
@@ -168,7 +171,7 @@ const recalculateOutboundDeposits = async ({ outbound, groupAmountMap, customerI
     const preservedSurplusAllocatedAtMap = new Map();
     let totalDepositAllocated = 0;
     let totalSurplusAllocated = 0;
-    for (const alloc of existingAllocations) {
+    for (const alloc of activeAllocations) {
         if (alloc.surplusId) {
             surplusAllocations.push(alloc);
             surplusAllocationIds.push(alloc.allocationId);

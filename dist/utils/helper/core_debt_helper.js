@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.parseExcelRows = exports.coreCustomerPayment = exports.checkIsClosingDay = exports.processDebtAggregation = exports.calculateGrandTotalFromCustomers = exports.mapToDebtItemDTO = exports.roundInt = exports.round2 = void 0;
+exports.parseExcelRows = exports.coreCustomerPayment = exports.checkIsClosingDay = exports.processDebtAggregation = exports.calculateGrandTotalFromCustomers = exports.mapToDebtItemDTO = exports.getActiveAllocationsAfterLastReversal = exports.roundInt = exports.round2 = void 0;
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 const appError_1 = require("../appError");
 //==============================HELPER=================================
@@ -8,6 +8,24 @@ const round2 = (val) => Math.round((val + Number.EPSILON) * 100) / 100;
 exports.round2 = round2;
 const roundInt = (val) => Math.round(Number(val) || 0);
 exports.roundInt = roundInt;
+/**
+ * Lọc danh sách các đợt phân bổ thanh toán còn hiệu lực sau mốc hoàn tiền (reversal) cuối cùng.
+ * Mọi đợt nằm trước hoặc tại mốc reversal đã được hoàn toàn bộ về tiền dư khách hàng.
+ */
+const getActiveAllocationsAfterLastReversal = (allocations) => {
+    const sorted = [...allocations].sort((a, b) => Number(a.allocationId || 0) - Number(b.allocationId || 0));
+    let lastReversalIndex = -1;
+    for (let i = 0; i < sorted.length; i++) {
+        if (sorted[i].paymentMethod === "reversal" ||
+            (0, exports.round2)(Number(sorted[i].amountAllocation || 0)) < 0) {
+            lastReversalIndex = i;
+        }
+    }
+    return sorted
+        .slice(lastReversalIndex + 1)
+        .filter((a) => (0, exports.round2)(Number(a.amountAllocation || 0)) > 0);
+};
+exports.getActiveAllocationsAfterLastReversal = getActiveAllocationsAfterLastReversal;
 const mapToDebtItemDTO = (rawItem) => {
     const aging = rawItem.aging;
     // phân loại theo chốt kỳ hạn: closedDebt + closedDebt

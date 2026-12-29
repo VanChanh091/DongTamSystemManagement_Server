@@ -151,6 +151,27 @@ export const debtDeductionRepository = {
     return rows.map((r) => r.requestId);
   },
 
+  getDepositOrderGroupsByIds: async ({
+    requestIds,
+    transaction,
+  }: {
+    requestIds: number[];
+    transaction?: Transaction;
+  }): Promise<Array<{ requestId: number; orderGroupCode: string }>> => {
+    if (requestIds.length === 0) return [];
+    const rows = await DebtDeductionRequest.findAll({
+      where: { requestId: { [Op.in]: requestIds }, requestType: "ORDER_DEPOSIT" },
+      attributes: ["requestId", "orderGroupCode"],
+      raw: true,
+      transaction,
+    });
+
+    return rows.flatMap((r) => {
+      const code = typeof r.orderGroupCode === "string" ? r.orderGroupCode.trim() : "";
+      return code ? [{ requestId: Number(r.requestId), orderGroupCode: code }] : [];
+    });
+  },
+
   //------------------------MEILISEARCH-----------------------------
   buildMeiliDebtDeductionOptions: ({
     whereCondition,

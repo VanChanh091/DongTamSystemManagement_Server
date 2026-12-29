@@ -458,6 +458,7 @@ exports.debtManagementService = {
                 await paymentAllocation_1.PaymentAllocation.create({
                     outboundId: outbound.outboundId,
                     amountAllocation: remaining,
+                    paymentMethod: "write_off",
                     customerId: outbound.customerId,
                     allocatedAt: new Date(),
                 }, { transaction });

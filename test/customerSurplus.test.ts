@@ -133,6 +133,7 @@ import {
   restoreSurplusAllocations,
   revokeApprovedOrderDepositSurplus,
   saveCustomerSurplus,
+  saveCustomerSurpluses,
 } from "../utils/helper/modelHelper/surplusHelper";
 
 const mockTx = { LOCK: { UPDATE: "UPDATE" } } as any;
@@ -234,6 +235,78 @@ describe("surplusHelper", () => {
       { transaction: mockTx },
     );
     expect(payment.surplusBalance).toBe(6_000_000);
+  });
+
+  it("saveCustomerSurpluses khóa CustomerPayment 1 lần, bulkCreate theo lô và cộng tổng surplusBalance", async () => {
+    const emptyRes = await saveCustomerSurpluses({
+      customerId: "KH01",
+      items: [{ amount: 0.5, sourceType: "PAYMENT_REVERSAL" }],
+      transaction: mockTx,
+    });
+    expect(emptyRes).toEqual([]);
+    expect(CustomerSurplus.bulkCreate).not.toHaveBeenCalled();
+
+    const payment = makePaymentRow(1_000_000);
+    jest.mocked(CustomerPayment.findOrCreate).mockResolvedValueOnce([payment, false] as any);
+    jest.mocked(CustomerPayment.findOne).mockResolvedValueOnce(payment);
+    jest.mocked(CustomerSurplus.bulkCreate).mockResolvedValueOnce([
+      { surplusId: 21, initialAmount: 3_000_000 },
+      { surplusId: 22, initialAmount: 7_000_000 },
+    ] as any);
+
+    const created = await saveCustomerSurpluses({
+      customerId: "KH01",
+      items: [
+        {
+          amount: 3_000_000,
+          sourceType: "ORDER_DEPOSIT",
+          requestId: 100,
+          orderGroupCode: "990/12/26/D",
+          paymentMethod: "bank_transfer",
+          note: "Hoàn cọc đơn 990/12/26/D",
+        },
+        {
+          amount: 7_000_000,
+          sourceType: "PAYMENT_REVERSAL",
+          paymentMethod: "MANUAL",
+          note: "Hoàn tiền dư tự do",
+        },
+        {
+          amount: 0.4,
+          sourceType: "PAYMENT_REVERSAL",
+        },
+      ],
+      transaction: mockTx,
+    });
+
+    expect(created).toHaveLength(2);
+    expect(CustomerPayment.findOne).toHaveBeenCalledTimes(1);
+    expect(CustomerSurplus.bulkCreate).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          customerId: "KH01",
+          sourceType: "ORDER_DEPOSIT",
+          requestId: 100,
+          orderGroupCode: "990/12/26/D",
+          paymentMethod: "bank_transfer",
+          initialAmount: 3_000_000,
+          remainingAmount: 3_000_000,
+          status: "available",
+        }),
+        expect.objectContaining({
+          customerId: "KH01",
+          sourceType: "PAYMENT_REVERSAL",
+          requestId: null,
+          orderGroupCode: null,
+          paymentMethod: "MANUAL",
+          initialAmount: 7_000_000,
+          remainingAmount: 7_000_000,
+          status: "available",
+        }),
+      ],
+      { transaction: mockTx },
+    );
+    expect(payment.surplusBalance).toBe(11_000_000);
   });
 
   it("applyCustomerSurplusToOutbound trừ FIFO nhiều khoản dư, giữ requestId gốc và xử lý ngưỡng < 1đ", async () => {

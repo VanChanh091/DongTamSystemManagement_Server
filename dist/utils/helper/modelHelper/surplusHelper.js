@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.payOutboundsFromFreeSurplus = exports.revokeApprovedOrderDepositSurplus = exports.restoreSurplusAllocations = exports.applyCustomerSurplusToOutbound = exports.convertFreeSurplusToOrderDeposit = exports.getAvailableSurplusSummaryForDeposit = exports.getFreeAvailableSurplusesForCustomer = exports.getFinishedOrderGroupSet = exports.saveCustomerSurplus = void 0;
+exports.payOutboundsFromFreeSurplus = exports.revokeApprovedOrderDepositSurplus = exports.restoreSurplusAllocations = exports.applyCustomerSurplusToOutbound = exports.convertFreeSurplusToOrderDeposit = exports.getAvailableSurplusSummaryForDeposit = exports.getFreeAvailableSurplusesForCustomer = exports.getFinishedOrderGroupSet = exports.saveCustomerSurpluses = exports.saveCustomerSurplus = void 0;
 const sequelize_1 = require("sequelize");
 const customerPayment_1 = require("../../../models/customer/customerPayment");
 const core_debt_helper_1 = require("../core_debt_helper");
@@ -74,6 +74,40 @@ const saveCustomerSurplus = async ({ customerId, amount, sourceType, requestId, 
     return surplus;
 };
 exports.saveCustomerSurplus = saveCustomerSurplus;
+/** Lưu theo lô nhiều khoản tiền dư của cùng 1 khách hàng và đồng bộ CustomerPayment.surplusBalance 1 lần duy nhất. */
+const saveCustomerSurpluses = async ({ customerId, items, transaction, }) => {
+    const validItems = items
+        .map((item) => ({ ...item, amount: (0, core_debt_helper_1.round2)(item.amount) }))
+        .filter((item) => item.amount >= SURPLUS_EPSILON);
+    if (validItems.length === 0)
+        return [];
+    // Khóa CustomerPayment trước để giữ đúng thứ tự lock (CustomerPayment -> CustomerSurplus)
+    const lockedPayment = await lockCustomerPaymentRow({
+        customerId,
+        createIfMissing: true,
+        transaction,
+    });
+    const created = await customerSurplus_1.CustomerSurplus.bulkCreate(validItems.map((item) => ({
+        customerId,
+        sourceType: item.sourceType,
+        requestId: item.requestId ?? null,
+        orderGroupCode: item.orderGroupCode ?? null,
+        paymentMethod: item.paymentMethod || "MANUAL",
+        initialAmount: item.amount,
+        usedAmount: 0,
+        remainingAmount: item.amount,
+        status: "available",
+        note: item.note ?? null,
+    })), { transaction });
+    const totalDelta = (0, core_debt_helper_1.round2)(validItems.reduce((sum, item) => sum + item.amount, 0));
+    await applySurplusBalanceDelta({
+        lockedPayment,
+        delta: totalDelta,
+        transaction,
+    });
+    return created;
+};
+exports.saveCustomerSurpluses = saveCustomerSurpluses;
 /**
  * Xác định các nhóm đơn hàng đã hoàn tất (mọi đơn đã terminal hoặc đã xuất đủ SL khách đặt).
  * Chỉ khi nhóm đơn A đã xong thì phần cọc ORDER_DEPOSIT còn dư của A mới được phép trừ cho đơn khác.

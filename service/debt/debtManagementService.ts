@@ -551,6 +551,7 @@ export const debtManagementService = {
           {
             outboundId: outbound.outboundId,
             amountAllocation: remaining,
+            paymentMethod: "write_off",
             customerId: outbound.customerId,
             allocatedAt: new Date(),
           },

@@ -123,6 +123,64 @@ export const saveCustomerSurplus = async ({
   return surplus;
 };
 
+export interface SaveCustomerSurplusItemInput {
+  amount: number;
+  sourceType: SurplusSourceType;
+  requestId?: number | null;
+  orderGroupCode?: string | null;
+  paymentMethod?: string;
+  note?: string | null;
+}
+
+/** Lưu theo lô nhiều khoản tiền dư của cùng 1 khách hàng và đồng bộ CustomerPayment.surplusBalance 1 lần duy nhất. */
+export const saveCustomerSurpluses = async ({
+  customerId,
+  items,
+  transaction,
+}: {
+  customerId: string;
+  items: SaveCustomerSurplusItemInput[];
+  transaction: Transaction;
+}): Promise<CustomerSurplus[]> => {
+  const validItems = items
+    .map((item) => ({ ...item, amount: round2(item.amount) }))
+    .filter((item) => item.amount >= SURPLUS_EPSILON);
+
+  if (validItems.length === 0) return [];
+
+  // Khóa CustomerPayment trước để giữ đúng thứ tự lock (CustomerPayment -> CustomerSurplus)
+  const lockedPayment = await lockCustomerPaymentRow({
+    customerId,
+    createIfMissing: true,
+    transaction,
+  });
+
+  const created = await CustomerSurplus.bulkCreate(
+    validItems.map((item) => ({
+      customerId,
+      sourceType: item.sourceType,
+      requestId: item.requestId ?? null,
+      orderGroupCode: item.orderGroupCode ?? null,
+      paymentMethod: item.paymentMethod || "MANUAL",
+      initialAmount: item.amount,
+      usedAmount: 0,
+      remainingAmount: item.amount,
+      status: "available" as CustomerSurplusStatus,
+      note: item.note ?? null,
+    })),
+    { transaction },
+  );
+
+  const totalDelta = round2(validItems.reduce((sum, item) => sum + item.amount, 0));
+  await applySurplusBalanceDelta({
+    lockedPayment,
+    delta: totalDelta,
+    transaction,
+  });
+
+  return created;
+};
+
 /**
  * Xác định các nhóm đơn hàng đã hoàn tất (mọi đơn đã terminal hoặc đã xuất đủ SL khách đặt).
  * Chỉ khi nhóm đơn A đã xong thì phần cọc ORDER_DEPOSIT còn dư của A mới được phép trừ cho đơn khác.

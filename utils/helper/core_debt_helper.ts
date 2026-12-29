@@ -7,6 +7,34 @@ import { AppError } from "../appError";
 export const round2 = (val: number): number => Math.round((val + Number.EPSILON) * 100) / 100;
 export const roundInt = (val: number | undefined | null): number => Math.round(Number(val) || 0);
 
+/**
+ * Lọc danh sách các đợt phân bổ thanh toán còn hiệu lực sau mốc hoàn tiền (reversal) cuối cùng.
+ * Mọi đợt nằm trước hoặc tại mốc reversal đã được hoàn toàn bộ về tiền dư khách hàng.
+ */
+export const getActiveAllocationsAfterLastReversal = <
+  T extends { allocationId?: number; amountAllocation?: number; paymentMethod?: string },
+>(
+  allocations: T[],
+): T[] => {
+  const sorted = [...allocations].sort(
+    (a, b) => Number(a.allocationId || 0) - Number(b.allocationId || 0),
+  );
+
+  let lastReversalIndex = -1;
+  for (let i = 0; i < sorted.length; i++) {
+    if (
+      sorted[i].paymentMethod === "reversal" ||
+      round2(Number(sorted[i].amountAllocation || 0)) < 0
+    ) {
+      lastReversalIndex = i;
+    }
+  }
+
+  return sorted
+    .slice(lastReversalIndex + 1)
+    .filter((a) => round2(Number(a.amountAllocation || 0)) > 0);
+};
+
 export const mapToDebtItemDTO = (rawItem: any): DebtItemDTO => {
   const aging = rawItem.aging;
 

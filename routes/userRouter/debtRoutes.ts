@@ -32,6 +32,7 @@ import {
 import {
   getPaymentAlocationHistory,
   exportExcelPaymentAllocations,
+  reverseOutboundPayments,
 } from "../../controller/user/warehouse/debt/paymentAllocationController";
 import { AuthorizeAccessParams } from "../../interface/types";
 import { authorizeSaleAccess } from "./orderRoutes";
@@ -61,6 +62,12 @@ router.post(
   authenticate,
   authorizeDebtAccess(),
   exportExcelPaymentAllocations,
+);
+router.post(
+  "/allocations/reverse",
+  authenticate,
+  authorizeAccess({ departments: ["Accountant"], roles: ["manager"], requireDept: true }),
+  reverseOutboundPayments,
 );
 
 //=================================CLOSING DEBT=======================================
