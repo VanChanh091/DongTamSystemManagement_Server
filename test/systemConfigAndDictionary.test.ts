@@ -197,5 +197,35 @@ describe("systemConfigService & masterDictionaryService", () => {
     jest.mocked(MasterDictionary.destroy).mockResolvedValueOnce(2);
     const delRes = await masterDictionaryService.deleteBatchItems([1, 2]);
     expect(delRes.message).toContain("2");
+
+    // expectedCategory isolation check on updateSingleItem
+    jest.mocked(MasterDictionary.findByPk).mockResolvedValueOnce({
+      dictionaryId: 9,
+      category: DICTIONARY_CATEGORIES.QC_CRITERIA_PAPER,
+      itemCode: "QC1",
+      itemName: "Độ dày",
+      scope: "",
+    } as any);
+    await expect(
+      masterDictionaryService.updateSingleItem({
+        dictionaryId: 9,
+        itemName: "Đổi nhầm",
+        expectedCategory: DICTIONARY_CATEGORIES.CRITERIA_PAPER_CHECK,
+      }),
+    ).rejects.toMatchObject({ statusCode: 404, errorCode: "DICTIONARY_NOT_FOUND" });
+
+    // expectedCategory filter on deleteBatchItems
+    jest.mocked(MasterDictionary.destroy).mockResolvedValueOnce(1);
+    await masterDictionaryService.deleteBatchItems(
+      [9],
+      DICTIONARY_CATEGORIES.CRITERIA_PAPER_CHECK,
+    );
+    expect(MasterDictionary.destroy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          category: DICTIONARY_CATEGORIES.CRITERIA_PAPER_CHECK,
+        }),
+      }),
+    );
   });
 });

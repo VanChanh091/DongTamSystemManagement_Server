@@ -134,6 +134,7 @@ export const masterDictionaryService = {
     extraData,
     isActive,
     updatedBy,
+    expectedCategory,
   }: {
     dictionaryId: number;
     category?: DictionaryCategory;
@@ -143,11 +144,14 @@ export const masterDictionaryService = {
     extraData?: Record<string, unknown> | null;
     isActive?: boolean;
     updatedBy?: number;
+    expectedCategory?: DictionaryCategory;
   }): Promise<MasterDictionaryAttributes> => {
     const updated = await runInTransaction(async (transaction) => {
       const record = await MasterDictionary.findByPk(dictionaryId, { transaction });
-      if (!record) {
-        throw AppError.NotFound("QcCriteria not found", "CRITERIA_NOT_FOUND");
+      if (!record || (expectedCategory && record.category !== expectedCategory)) {
+        throw expectedCategory
+          ? AppError.NotFound("Không tìm thấy mục danh mục", "DICTIONARY_NOT_FOUND")
+          : AppError.NotFound("QcCriteria not found", "CRITERIA_NOT_FOUND");
       }
 
       const nextCategory = (category ?? record.category) as DictionaryCategory;
@@ -204,7 +208,10 @@ export const masterDictionaryService = {
   },
 
   /** Xóa theo danh sách dictionaryIds bằng 1 lệnh DELETE ... WHERE dictionaryId IN (...) */
-  deleteBatchItems: async (dictionaryIds: number[]) => {
+  deleteBatchItems: async (
+    dictionaryIds: number[],
+    expectedCategory?: DictionaryCategory,
+  ) => {
     try {
       const validIds = (Array.isArray(dictionaryIds) ? dictionaryIds : [])
         .map(Number)
@@ -216,7 +223,10 @@ export const masterDictionaryService = {
 
       const deletedCount = await runInTransaction(async (transaction) => {
         return await MasterDictionary.destroy({
-          where: { dictionaryId: { [Op.in]: validIds } },
+          where: {
+            dictionaryId: { [Op.in]: validIds },
+            ...(expectedCategory ? { category: expectedCategory } : {}),
+          },
           transaction,
         });
       });

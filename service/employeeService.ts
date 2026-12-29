@@ -23,6 +23,8 @@ import {
 import { meiliTransformer } from "../assets/configs/meilisearch/meiliTransformer";
 import { createDataTable, updateChildTable } from "../utils/helper/modelHelper/order/orderHelpers";
 import { employeeColumns, mappingEmployeeRow } from "../utils/mapping/employeeRowAndColumn";
+import { DICTIONARY_CATEGORIES } from "../utils/config/masterDictionaryRegistry";
+import { masterDictionaryService } from "./admin/masterDictionaryService";
 
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { employee } = CacheKey;
@@ -172,7 +174,22 @@ export const employeeService = {
   //this func use to get list shift management for report manufacture
   getEmployeeByPosition: async () => {
     try {
-      const data = await employeeRepository.findEmployeeByPosition();
+      const items = await masterDictionaryService.getItems({
+        category: DICTIONARY_CATEGORIES.COMPANY_POSITION,
+      });
+
+      const uniqueTargets = new Map<string, { positionName: string; department: string }>();
+      for (const item of items) {
+        if (item.extraData?.isMachineLeader !== true) continue;
+        const positionName = String(item.itemName ?? "").trim().toLowerCase();
+        const department = String(item.scope ?? "").trim().toLowerCase();
+        if (!positionName || !department) continue;
+        uniqueTargets.set(`${positionName}::${department}`, { positionName, department });
+      }
+
+      const data = await employeeRepository.findEmployeeByPosition(
+        Array.from(uniqueTargets.values()),
+      );
 
       return { message: "Get all employee by position sucessfully", data };
     } catch (error) {

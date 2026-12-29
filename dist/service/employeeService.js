@@ -22,6 +22,8 @@ const employeeCompanyInfo_1 = require("../models/employee/employeeCompanyInfo");
 const meiliTransformer_1 = require("../assets/configs/meilisearch/meiliTransformer");
 const orderHelpers_1 = require("../utils/helper/modelHelper/order/orderHelpers");
 const employeeRowAndColumn_1 = require("../utils/mapping/employeeRowAndColumn");
+const masterDictionaryRegistry_1 = require("../utils/config/masterDictionaryRegistry");
+const masterDictionaryService_1 = require("./admin/masterDictionaryService");
 const devEnvironment = process.env.NODE_ENV !== "production";
 const { employee } = cacheKey_1.CacheKey;
 const isValidEmployeeStatus = (status) => typeof status === "string" && employeeCompanyInfo_1.EMPLOYEE_STATUS_VALUES.includes(status);
@@ -141,7 +143,20 @@ exports.employeeService = {
     //this func use to get list shift management for report manufacture
     getEmployeeByPosition: async () => {
         try {
-            const data = await employeeRepository_1.employeeRepository.findEmployeeByPosition();
+            const items = await masterDictionaryService_1.masterDictionaryService.getItems({
+                category: masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.COMPANY_POSITION,
+            });
+            const uniqueTargets = new Map();
+            for (const item of items) {
+                if (item.extraData?.isMachineLeader !== true)
+                    continue;
+                const positionName = String(item.itemName ?? "").trim().toLowerCase();
+                const department = String(item.scope ?? "").trim().toLowerCase();
+                if (!positionName || !department)
+                    continue;
+                uniqueTargets.set(`${positionName}::${department}`, { positionName, department });
+            }
+            const data = await employeeRepository_1.employeeRepository.findEmployeeByPosition(Array.from(uniqueTargets.values()));
             return { message: "Get all employee by position sucessfully", data };
         }
         catch (error) {

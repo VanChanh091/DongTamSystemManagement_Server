@@ -22,7 +22,14 @@ const orderHelpers_1 = require("../utils/helper/modelHelper/order/orderHelpers")
 const customerService_1 = require("../service/customerService");
 const productService_1 = require("../service/productService");
 const employeeService_1 = require("../service/employeeService");
+const masterDictionaryService_1 = require("../service/admin/masterDictionaryService");
+const masterDictionaryRegistry_1 = require("../utils/config/masterDictionaryRegistry");
 const globals_1 = require("@jest/globals");
+globals_1.jest.mock("../service/admin/masterDictionaryService", () => ({
+    masterDictionaryService: {
+        getItems: globals_1.jest.fn(),
+    },
+}));
 globals_1.jest.mock("../assets/configs/connect/redis.connect", () => ({
     __esModule: true,
     default: {},
@@ -330,6 +337,63 @@ globals_1.jest.mock("../repository/employeeRepository", () => ({
             statusCode: 404,
             errorCode: "EMPLOYEE_NOT_FOUND",
         });
+    });
+    (0, globals_1.it)("employeeService.getEmployeeByPosition: deduplicate cặp (position, department) khi có cờ isMachineLeader và fallback [] khi chưa cấu hình", async () => {
+        globals_1.jest.mocked(masterDictionaryService_1.masterDictionaryService.getItems).mockResolvedValueOnce([
+            {
+                dictionaryId: 1,
+                category: masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.COMPANY_POSITION,
+                itemCode: "truong_may_song",
+                itemName: "  Trưởng Máy Sóng ",
+                scope: " Sản Xuất ",
+                extraData: { isMachineLeader: true },
+                isActive: true,
+            },
+            {
+                dictionaryId: 2,
+                category: masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.COMPANY_POSITION,
+                itemCode: "truong_may_song_dup",
+                itemName: "trưởng máy sóng",
+                scope: "sản xuất",
+                extraData: { isMachineLeader: true },
+                isActive: true,
+            },
+            {
+                dictionaryId: 3,
+                category: masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.COMPANY_POSITION,
+                itemCode: "nhan_vien",
+                itemName: "Nhân viên",
+                scope: "Sản Xuất",
+                extraData: { isMachineLeader: false },
+                isActive: true,
+            },
+        ]);
+        globals_1.jest.mocked(employeeRepository_1.employeeRepository.findEmployeeByPosition).mockResolvedValueOnce([
+            { employeeId: 7, fullName: "Nguyễn Văn A" },
+        ]);
+        const flaggedRes = await employeeService_1.employeeService.getEmployeeByPosition();
+        (0, globals_1.expect)(masterDictionaryService_1.masterDictionaryService.getItems).toHaveBeenCalledWith({
+            category: masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.COMPANY_POSITION,
+        });
+        (0, globals_1.expect)(employeeRepository_1.employeeRepository.findEmployeeByPosition).toHaveBeenCalledWith([
+            { positionName: "trưởng máy sóng", department: "sản xuất" },
+        ]);
+        (0, globals_1.expect)(flaggedRes.data).toHaveLength(1);
+        // Không có chức vụ nào đánh dấu isMachineLeader -> truyền [] để fallback LIKE '%trưởng máy%'
+        globals_1.jest.mocked(masterDictionaryService_1.masterDictionaryService.getItems).mockResolvedValueOnce([
+            {
+                dictionaryId: 4,
+                category: masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.COMPANY_POSITION,
+                itemCode: "nhan_vien",
+                itemName: "Nhân viên",
+                scope: "Sản Xuất",
+                extraData: { isMachineLeader: false },
+                isActive: true,
+            },
+        ]);
+        globals_1.jest.mocked(employeeRepository_1.employeeRepository.findEmployeeByPosition).mockResolvedValueOnce([]);
+        await employeeService_1.employeeService.getEmployeeByPosition();
+        (0, globals_1.expect)(employeeRepository_1.employeeRepository.findEmployeeByPosition).toHaveBeenLastCalledWith([]);
     });
 });
 //# sourceMappingURL=customerProductEmployee.test.js.map

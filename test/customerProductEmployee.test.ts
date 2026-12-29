@@ -21,7 +21,15 @@ import { createDataTable } from "../utils/helper/modelHelper/order/orderHelpers"
 import { customerService } from "../service/customerService";
 import { productService } from "../service/productService";
 import { employeeService } from "../service/employeeService";
+import { masterDictionaryService } from "../service/admin/masterDictionaryService";
+import { DICTIONARY_CATEGORIES } from "../utils/config/masterDictionaryRegistry";
 import { jest, describe, it, expect, beforeEach } from "@jest/globals";
+
+jest.mock("../service/admin/masterDictionaryService", () => ({
+  masterDictionaryService: {
+    getItems: jest.fn(),
+  },
+}));
 
 jest.mock("../assets/configs/connect/redis.connect", () => ({
   __esModule: true,
@@ -398,5 +406,66 @@ describe("productService & employeeService", () => {
       statusCode: 404,
       errorCode: "EMPLOYEE_NOT_FOUND",
     });
+  });
+
+  it("employeeService.getEmployeeByPosition: deduplicate cặp (position, department) khi có cờ isMachineLeader và fallback [] khi chưa cấu hình", async () => {
+    jest.mocked(masterDictionaryService.getItems).mockResolvedValueOnce([
+      {
+        dictionaryId: 1,
+        category: DICTIONARY_CATEGORIES.COMPANY_POSITION,
+        itemCode: "truong_may_song",
+        itemName: "  Trưởng Máy Sóng ",
+        scope: " Sản Xuất ",
+        extraData: { isMachineLeader: true },
+        isActive: true,
+      },
+      {
+        dictionaryId: 2,
+        category: DICTIONARY_CATEGORIES.COMPANY_POSITION,
+        itemCode: "truong_may_song_dup",
+        itemName: "trưởng máy sóng",
+        scope: "sản xuất",
+        extraData: { isMachineLeader: true },
+        isActive: true,
+      },
+      {
+        dictionaryId: 3,
+        category: DICTIONARY_CATEGORIES.COMPANY_POSITION,
+        itemCode: "nhan_vien",
+        itemName: "Nhân viên",
+        scope: "Sản Xuất",
+        extraData: { isMachineLeader: false },
+        isActive: true,
+      },
+    ] as any);
+    jest.mocked(employeeRepository.findEmployeeByPosition).mockResolvedValueOnce([
+      { employeeId: 7, fullName: "Nguyễn Văn A" },
+    ] as any);
+
+    const flaggedRes = await employeeService.getEmployeeByPosition();
+    expect(masterDictionaryService.getItems).toHaveBeenCalledWith({
+      category: DICTIONARY_CATEGORIES.COMPANY_POSITION,
+    });
+    expect(employeeRepository.findEmployeeByPosition).toHaveBeenCalledWith([
+      { positionName: "trưởng máy sóng", department: "sản xuất" },
+    ]);
+    expect(flaggedRes.data).toHaveLength(1);
+
+    // Không có chức vụ nào đánh dấu isMachineLeader -> truyền [] để fallback LIKE '%trưởng máy%'
+    jest.mocked(masterDictionaryService.getItems).mockResolvedValueOnce([
+      {
+        dictionaryId: 4,
+        category: DICTIONARY_CATEGORIES.COMPANY_POSITION,
+        itemCode: "nhan_vien",
+        itemName: "Nhân viên",
+        scope: "Sản Xuất",
+        extraData: { isMachineLeader: false },
+        isActive: true,
+      },
+    ] as any);
+    jest.mocked(employeeRepository.findEmployeeByPosition).mockResolvedValueOnce([] as any);
+
+    await employeeService.getEmployeeByPosition();
+    expect(employeeRepository.findEmployeeByPosition).toHaveBeenLastCalledWith([]);
   });
 });

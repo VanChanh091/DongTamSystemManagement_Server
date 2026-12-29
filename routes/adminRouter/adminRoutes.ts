@@ -74,9 +74,13 @@ import {
   triggerDebtSnapshot,
 } from "../../controller/actionPlan/actionPlanController";
 import {
+  createCompanyPosition,
+  deleteCompanyPosition,
   deleteDeliveryLeadTime,
+  getCompanyPositions,
   getDeliveryLeadTimes,
   handleDeliveryLeadTime,
+  updateCompanyPosition,
 } from "../../controller/admin/adminConfigController";
 const router = Router();
 
@@ -194,5 +198,16 @@ router.get("/delivery-lead-times", authenticate, getDeliveryLeadTimes);
 router.post("/delivery-lead-times", authenticate, authorizeAdmin(), handleDeliveryLeadTime);
 router.put("/delivery-lead-times", authenticate, authorizeAdmin(), handleDeliveryLeadTime);
 router.delete("/delivery-lead-times", authenticate, authorizeAdmin(), deleteDeliveryLeadTime);
+
+// ====================== COMPANY POSITION ==========================
+router.get(
+  "/positions",
+  authenticate,
+  authorizeAccess({ departments: ["HR"], permissions: ["HR"], requireDept: true }),
+  getCompanyPositions,
+);
+router.post("/positions", authenticate, authorizeAdmin(), createCompanyPosition);
+router.put("/positions", authenticate, authorizeAdmin(), updateCompanyPosition);
+router.delete("/positions", authenticate, authorizeAdmin(), deleteCompanyPosition);
 
 export default router;

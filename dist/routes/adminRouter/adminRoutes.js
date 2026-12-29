@@ -101,5 +101,10 @@ router.get("/delivery-lead-times", authMiddleware_1.default, adminConfigControll
 router.post("/delivery-lead-times", authMiddleware_1.default, authorizeAdmin(), adminConfigController_1.handleDeliveryLeadTime);
 router.put("/delivery-lead-times", authMiddleware_1.default, authorizeAdmin(), adminConfigController_1.handleDeliveryLeadTime);
 router.delete("/delivery-lead-times", authMiddleware_1.default, authorizeAdmin(), adminConfigController_1.deleteDeliveryLeadTime);
+// ====================== COMPANY POSITION ==========================
+router.get("/positions", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["HR"], permissions: ["HR"], requireDept: true }), adminConfigController_1.getCompanyPositions);
+router.post("/positions", authMiddleware_1.default, authorizeAdmin(), adminConfigController_1.createCompanyPosition);
+router.put("/positions", authMiddleware_1.default, authorizeAdmin(), adminConfigController_1.updateCompanyPosition);
+router.delete("/positions", authMiddleware_1.default, authorizeAdmin(), adminConfigController_1.deleteCompanyPosition);
 exports.default = router;
 //# sourceMappingURL=adminRoutes.js.map

@@ -57,7 +57,19 @@ exports.employeeRepository = {
             ],
         });
     },
-    findEmployeeByPosition: async () => {
+    findEmployeeByPosition: async (leaderTargets = []) => {
+        const positionFilter = leaderTargets.length > 0
+            ? {
+                [sequelize_1.Op.or]: leaderTargets.map((target) => ({
+                    [sequelize_1.Op.and]: [
+                        (0, sequelize_1.where)((0, sequelize_1.fn)("LOWER", (0, sequelize_1.fn)("TRIM", (0, sequelize_1.col)("companyInfo.position"))), target.positionName),
+                        (0, sequelize_1.where)((0, sequelize_1.fn)("LOWER", (0, sequelize_1.fn)("TRIM", (0, sequelize_1.col)("companyInfo.department"))), target.department),
+                    ],
+                })),
+            }
+            : (0, sequelize_1.where)((0, sequelize_1.fn)("LOWER", (0, sequelize_1.col)("companyInfo.position")), {
+                [sequelize_1.Op.like]: "%trưởng máy%",
+            });
         return await employeeBasicInfo_1.EmployeeBasicInfo.findAll({
             attributes: ["employeeId", "fullName"],
             include: [
@@ -66,12 +78,7 @@ exports.employeeRepository = {
                     as: "companyInfo",
                     attributes: ["position", "department"],
                     where: {
-                        [sequelize_1.Op.and]: [
-                            (0, sequelize_1.where)((0, sequelize_1.fn)("LOWER", (0, sequelize_1.col)("companyInfo.position")), {
-                                [sequelize_1.Op.like]: "%trưởng máy%",
-                            }),
-                            { status: "working" },
-                        ],
+                        [sequelize_1.Op.and]: [positionFilter, { status: "working" }],
                     },
                 },
             ],

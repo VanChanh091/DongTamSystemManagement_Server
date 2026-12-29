@@ -6,6 +6,7 @@ exports.DICTIONARY_CATEGORIES = {
     CRITERIA_BOX_CHECK: "CRITERIA_BOX_CHECK",
     QC_CRITERIA_PAPER: "QC_CRITERIA_PAPER",
     QC_CRITERIA_BOX: "QC_CRITERIA_BOX",
+    COMPANY_POSITION: "COMPANY_POSITION",
 };
 exports.MASTER_DICTIONARY_REGISTRY = {
     [exports.DICTIONARY_CATEGORIES.CRITERIA_PAPER_CHECK]: {
@@ -24,6 +25,11 @@ exports.MASTER_DICTIONARY_REGISTRY = {
     [exports.DICTIONARY_CATEGORIES.QC_CRITERIA_BOX]: {
         category: exports.DICTIONARY_CATEGORIES.QC_CRITERIA_BOX,
         hasScope: false,
+    },
+    [exports.DICTIONARY_CATEGORIES.COMPANY_POSITION]: {
+        category: exports.DICTIONARY_CATEGORIES.COMPANY_POSITION,
+        hasScope: true,
+        scopeLabel: "Phòng ban",
     },
 };
 //# sourceMappingURL=masterDictionaryRegistry.js.map

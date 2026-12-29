@@ -171,6 +171,27 @@ describe("systemConfigService & masterDictionaryService", () => {
         jest.mocked(masterDictionary_1.MasterDictionary.destroy).mockResolvedValueOnce(2);
         const delRes = await masterDictionaryService_1.masterDictionaryService.deleteBatchItems([1, 2]);
         expect(delRes.message).toContain("2");
+        // expectedCategory isolation check on updateSingleItem
+        jest.mocked(masterDictionary_1.MasterDictionary.findByPk).mockResolvedValueOnce({
+            dictionaryId: 9,
+            category: masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.QC_CRITERIA_PAPER,
+            itemCode: "QC1",
+            itemName: "Độ dày",
+            scope: "",
+        });
+        await expect(masterDictionaryService_1.masterDictionaryService.updateSingleItem({
+            dictionaryId: 9,
+            itemName: "Đổi nhầm",
+            expectedCategory: masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.CRITERIA_PAPER_CHECK,
+        })).rejects.toMatchObject({ statusCode: 404, errorCode: "DICTIONARY_NOT_FOUND" });
+        // expectedCategory filter on deleteBatchItems
+        jest.mocked(masterDictionary_1.MasterDictionary.destroy).mockResolvedValueOnce(1);
+        await masterDictionaryService_1.masterDictionaryService.deleteBatchItems([9], masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.CRITERIA_PAPER_CHECK);
+        expect(masterDictionary_1.MasterDictionary.destroy).toHaveBeenLastCalledWith(expect.objectContaining({
+            where: expect.objectContaining({
+                category: masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.CRITERIA_PAPER_CHECK,
+            }),
+        }));
     });
 });
 //# sourceMappingURL=systemConfigAndDictionary.test.js.map

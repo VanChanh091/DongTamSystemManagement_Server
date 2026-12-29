@@ -71,11 +71,13 @@ exports.masterDictionaryService = {
         return typeof created.toJSON === "function" ? created.toJSON() : created;
     },
     /** Cập nhật 1 mục danh mục theo dictionaryId */
-    updateSingleItem: async ({ dictionaryId, category, itemCode, itemName, scope, extraData, isActive, updatedBy, }) => {
+    updateSingleItem: async ({ dictionaryId, category, itemCode, itemName, scope, extraData, isActive, updatedBy, expectedCategory, }) => {
         const updated = await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
             const record = await masterDictionary_1.MasterDictionary.findByPk(dictionaryId, { transaction });
-            if (!record) {
-                throw appError_1.AppError.NotFound("QcCriteria not found", "CRITERIA_NOT_FOUND");
+            if (!record || (expectedCategory && record.category !== expectedCategory)) {
+                throw expectedCategory
+                    ? appError_1.AppError.NotFound("Không tìm thấy mục danh mục", "DICTIONARY_NOT_FOUND")
+                    : appError_1.AppError.NotFound("QcCriteria not found", "CRITERIA_NOT_FOUND");
             }
             const nextCategory = (category ?? record.category);
             const def = masterDictionaryRegistry_1.MASTER_DICTIONARY_REGISTRY[nextCategory];
@@ -117,7 +119,7 @@ exports.masterDictionaryService = {
         return typeof updated.toJSON === "function" ? updated.toJSON() : updated;
     },
     /** Xóa theo danh sách dictionaryIds bằng 1 lệnh DELETE ... WHERE dictionaryId IN (...) */
-    deleteBatchItems: async (dictionaryIds) => {
+    deleteBatchItems: async (dictionaryIds, expectedCategory) => {
         try {
             const validIds = (Array.isArray(dictionaryIds) ? dictionaryIds : [])
                 .map(Number)
@@ -127,7 +129,10 @@ exports.masterDictionaryService = {
             }
             const deletedCount = await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
                 return await masterDictionary_1.MasterDictionary.destroy({
-                    where: { dictionaryId: { [sequelize_1.Op.in]: validIds } },
+                    where: {
+                        dictionaryId: { [sequelize_1.Op.in]: validIds },
+                        ...(expectedCategory ? { category: expectedCategory } : {}),
+                    },
                     transaction,
                 });
             });

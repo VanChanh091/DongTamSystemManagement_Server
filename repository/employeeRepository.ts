@@ -74,7 +74,23 @@ export const employeeRepository = {
     });
   },
 
-  findEmployeeByPosition: async () => {
+  findEmployeeByPosition: async (
+    leaderTargets: Array<{ positionName: string; department: string }> = [],
+  ) => {
+    const positionFilter =
+      leaderTargets.length > 0
+        ? {
+            [Op.or]: leaderTargets.map((target) => ({
+              [Op.and]: [
+                where(fn("LOWER", fn("TRIM", col("companyInfo.position"))), target.positionName),
+                where(fn("LOWER", fn("TRIM", col("companyInfo.department"))), target.department),
+              ],
+            })),
+          }
+        : where(fn("LOWER", col("companyInfo.position")), {
+            [Op.like]: "%trưởng máy%",
+          });
+
     return await EmployeeBasicInfo.findAll({
       attributes: ["employeeId", "fullName"],
       include: [
@@ -83,12 +99,7 @@ export const employeeRepository = {
           as: "companyInfo",
           attributes: ["position", "department"],
           where: {
-            [Op.and]: [
-              where(fn("LOWER", col("companyInfo.position")), {
-                [Op.like]: "%trưởng máy%",
-              }),
-              { status: "working" },
-            ],
+            [Op.and]: [positionFilter, { status: "working" }],
           },
         },
       ],
