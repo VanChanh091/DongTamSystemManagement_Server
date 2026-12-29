@@ -10,7 +10,6 @@ const labelFields_1 = require("../../assets/labelFields");
 const product_1 = require("../../models/product/product");
 const customer_1 = require("../../models/customer/customer");
 const orderImage_1 = require("../../models/order/orderImage");
-const cacheManager_1 = require("../../utils/helper/cache/cacheManager");
 const transactionHelper_1 = require("../../utils/helper/transactionHelper");
 const notificationRepository_1 = require("../../repository/notificationRepository");
 const requestType_1 = require("../notification/requestType");
@@ -149,10 +148,6 @@ exports.planDeliveryConfirmService = {
                     isUpdate: true,
                 });
             });
-            await Promise.all([
-                cacheManager_1.CacheManager.clear("orderPendingReject", "all"),
-                ownerId ? cacheManager_1.CacheManager.clear("orderPendingReject", `userId:${ownerId}`) : Promise.resolve(),
-            ]);
             if (createdNotif && ownerId) {
                 req.io?.to(`user-${ownerId}`).emit("new-notification", createdNotif);
             }

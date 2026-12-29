@@ -18,7 +18,6 @@ const CACHE_CONFIG = {
   employee: ["employees:"],
 
   //order
-  orderPendingReject: (role: string) => [`orders:${role}:ownOnly:`],
   orderAcceptted: (role: string) => ({ prefixes: [`orders:${role}:accept:`] }),
   paperCodes: ["orders:paperCodes"],
 
@@ -146,7 +145,6 @@ export const CacheManager = {
       employee: CacheKey.employee.lastUpdated,
 
       //order
-      orderPending: CacheKey.order.lastUpdatedPending,
       orderAccept: CacheKey.order.lastUpdatedAccept,
       paperCodes: CacheKey.order.lastUpdatedPaperCodes,
 

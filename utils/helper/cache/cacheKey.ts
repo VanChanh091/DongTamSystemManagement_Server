@@ -1,10 +1,7 @@
 export const CacheKey = {
   order: {
-    pendingReject: (role: string, ownOnly: string) =>
-      `orders:${role}:ownOnly:${ownOnly}:pending_reject`,
     accept: (role: string, ownOnly: string) => `orders:${role}:ownOnly:${ownOnly}:accept`,
     paperCodes: "orders:paperCodes",
-    lastUpdatedPending: "order:pending_reject:lastUpdated",
     lastUpdatedAccept: "order:accept:lastUpdated",
     lastUpdatedPaperCodes: "order:paperCodes:lastUpdated",
   },

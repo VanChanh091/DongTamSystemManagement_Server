@@ -37,7 +37,6 @@ const globals_1 = require("@jest/globals");
 const order_1 = require("../models/order/order");
 const orderDeliveryConfirmation_1 = require("../models/order/orderDeliveryConfirmation");
 const meiliService_1 = require("../service/system/meiliService");
-const cacheManager_1 = require("../utils/helper/cache/cacheManager");
 const notificationRepository_1 = require("../repository/notificationRepository");
 const deliveryLeadTimeHelper_1 = require("../utils/helper/modelHelper/order/deliveryLeadTimeHelper");
 const transactionHelper_1 = require("../utils/helper/transactionHelper");
@@ -85,9 +84,6 @@ globals_1.jest.mock("../assets/configs/connect/meilisearch.connect", () => ({
 }));
 globals_1.jest.mock("../utils/helper/transactionHelper", () => ({
     runInTransaction: globals_1.jest.fn(async (cb) => cb({ LOCK: { UPDATE: "UPDATE" } })),
-}));
-globals_1.jest.mock("../utils/helper/cache/cacheManager", () => ({
-    CacheManager: { check: globals_1.jest.fn(), clear: globals_1.jest.fn(async () => undefined) },
 }));
 globals_1.jest.mock("../service/system/meiliService", () => ({
     meiliService: { syncOrUpdateMeiliData: globals_1.jest.fn(async () => undefined) },
@@ -245,8 +241,6 @@ const asMock = (fn) => fn;
             data: { orderSortValue: 261200010001, status: "pending" },
             isUpdate: true,
         }));
-        (0, globals_1.expect)(cacheManager_1.CacheManager.clear).toHaveBeenCalledWith("orderPendingReject", "all");
-        (0, globals_1.expect)(cacheManager_1.CacheManager.clear).toHaveBeenCalledWith("orderPendingReject", "userId:42");
         (0, globals_1.expect)(to).toHaveBeenCalledWith("user-42");
         (0, globals_1.expect)(emit).toHaveBeenCalledWith("new-notification", globals_1.expect.any(Object));
         (0, globals_1.expect)(to).not.toHaveBeenCalledWith("reject-order-42");
@@ -294,8 +288,6 @@ const asMock = (fn) => fn;
             data: { orderSortValue: 261200010001, status: "reject" },
             isUpdate: true,
         }));
-        (0, globals_1.expect)(cacheManager_1.CacheManager.clear).toHaveBeenCalledWith("orderPendingReject", "all");
-        (0, globals_1.expect)(cacheManager_1.CacheManager.clear).toHaveBeenCalledWith("orderPendingReject", "userId:42");
     });
     (0, globals_1.it)("EX-03: thiếu orderId -> 400 ORDER_ID_REQUIRED", async () => {
         const { req } = makeReq();
@@ -407,7 +399,6 @@ const asMock = (fn) => fn;
             orderId: "DH001/12/26/D001",
             action: "confirm",
         })).rejects.toMatchObject({ statusCode: 500 });
-        (0, globals_1.expect)(cacheManager_1.CacheManager.clear).not.toHaveBeenCalled();
         (0, globals_1.expect)(emit).not.toHaveBeenCalled();
     });
     (0, globals_1.it)("BD-02: không có row pending -> tạo row OrderDeliveryConfirmation mới", async () => {

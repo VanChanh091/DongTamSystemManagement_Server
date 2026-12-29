@@ -109,29 +109,6 @@ export const orderService = {
     const { userId, role } = user;
 
     try {
-      const keyRole =
-        role === "admin" || role === "auditor" || role === "manager" ? "all" : `userId:${userId}`;
-      const cacheKey = order.pendingReject(keyRole, ownOnly);
-
-      const { isChanged } = await CacheManager.check(
-        [
-          { model: Order, where: { status: ["waiting_plan_confirm", "pending", "reject"] } },
-          { model: OrderDeliveryConfirmation },
-        ],
-        "orderPending",
-      );
-
-      if (isChanged) {
-        await CacheManager.clear("orderPendingReject", keyRole);
-      } else {
-        const cachedData = await safeRedis.get(cacheKey);
-        if (cachedData) {
-          if (devEnvironment) console.log("✅ Data Order pending_reject from Redis");
-          const parsed = JSON.parse(cachedData);
-          return { message: "Get Order from cache", ...parsed };
-        }
-      }
-
       const result = await getOrderByStatus({
         statusList: ["waiting_plan_confirm", "pending", "reject"],
         userId,
@@ -149,12 +126,9 @@ export const orderService = {
         };
       });
 
-      const finalResult = { data: enrichedData };
-      await safeRedis.set(cacheKey, JSON.stringify(finalResult), "EX", 3600);
-
       return {
         message: "Get all orders from DB with status: waiting_plan_confirm, pending and reject",
-        ...finalResult,
+        data: enrichedData,
       };
     } catch (error) {
       console.error("Error in getOrderPendingAndReject:", error);
@@ -547,11 +521,6 @@ export const orderService = {
         };
       });
 
-      await Promise.all([
-        CacheManager.clear("orderPendingReject", "all"),
-        CacheManager.clear("orderPendingReject", `userId:${userId}`),
-      ]);
-
       if (planNotif) {
         for (const recipientId of planNotif.recipientIds) {
           req.io?.to(`user-${recipientId}`).emit("new-notification", planNotif.notif);
@@ -580,7 +549,6 @@ export const orderService = {
 
     try {
       let planNotif: any = null;
-      let ownerIdToClear: number | null = null;
 
       const updatedResult = await runInTransaction(async (transaction) => {
         const order = await CrudHelper.findOne({
@@ -591,7 +559,6 @@ export const orderService = {
         if (!order) {
           throw AppError.NotFound("Order not found");
         }
-        ownerIdToClear = order.userId;
 
         if (restOrderData.customerId === null || restOrderData.productId === null) {
           throw AppError.BadRequest("customerId and productId cannot be null", "INVALID_FIELD");
@@ -842,13 +809,6 @@ export const orderService = {
           status: nextStatus,
         };
       });
-
-      await Promise.all([
-        CacheManager.clear("orderPendingReject", "all"),
-        ownerIdToClear
-          ? CacheManager.clear("orderPendingReject", `userId:${ownerIdToClear}`)
-          : Promise.resolve(),
-      ]);
 
       if (planNotif) {
         for (const recipientId of planNotif.recipientIds) {

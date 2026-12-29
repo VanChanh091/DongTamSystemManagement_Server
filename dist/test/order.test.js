@@ -4,6 +4,7 @@ const meilisearch_connect_1 = require("../assets/configs/connect/meilisearch.con
 const redis_connect_1 = require("../assets/configs/connect/redis.connect");
 const cacheManager_1 = require("../utils/helper/cache/cacheManager");
 const order_1 = require("../models/order/order");
+const orderDeliveryConfirmation_1 = require("../models/order/orderDeliveryConfirmation");
 const orderImage_1 = require("../models/order/orderImage");
 const box_1 = require("../models/order/box");
 const customer_1 = require("../models/customer/customer");
@@ -42,6 +43,9 @@ globals_1.jest.mock("../models/order/order", () => ({
         create: globals_1.jest.fn(),
         count: globals_1.jest.fn(),
     },
+}));
+globals_1.jest.mock("../models/order/orderDeliveryConfirmation", () => ({
+    OrderDeliveryConfirmation: { findAll: globals_1.jest.fn() },
 }));
 globals_1.jest.mock("../models/order/orderImage", () => ({
     OrderImage: { create: globals_1.jest.fn(), destroy: globals_1.jest.fn(), findOne: globals_1.jest.fn() },
@@ -189,6 +193,38 @@ globals_1.jest.mock("../repository/helper/crud.helper.repository", () => ({
             statusCode: 404,
             errorCode: "ORDER_ID_NOT_FOUND",
         });
+    });
+    (0, globals_1.it)("getOrderPendingAndReject luôn query trực tiếp DB và không dùng Redis/CacheManager", async () => {
+        globals_1.jest.mocked(redis_connect_1.safeRedis.get).mockResolvedValueOnce(JSON.stringify({ data: [{ orderId: "DH_STALE", status: "pending" }] }));
+        globals_1.jest.mocked(order_1.Order.findAll).mockResolvedValueOnce([
+            {
+                orderId: "DH_FRESH",
+                status: "pending",
+                toJSON: () => ({ orderId: "DH_FRESH", status: "pending" }),
+            },
+        ]);
+        globals_1.jest.mocked(orderDeliveryConfirmation_1.OrderDeliveryConfirmation.findAll).mockResolvedValueOnce([
+            {
+                orderId: "DH_FRESH",
+                status: "confirmed",
+                toJSON: () => ({ orderId: "DH_FRESH", status: "confirmed" }),
+            },
+        ]);
+        const res = await orderService_1.orderService.getOrderPendingAndReject("false", {
+            userId: 5,
+            role: "user",
+        });
+        (0, globals_1.expect)(res.data).toEqual([
+            {
+                orderId: "DH_FRESH",
+                status: "pending",
+                latestDeliveryConfirmation: { orderId: "DH_FRESH", status: "confirmed" },
+            },
+        ]);
+        (0, globals_1.expect)(cacheManager_1.CacheManager.check).not.toHaveBeenCalled();
+        (0, globals_1.expect)(cacheManager_1.CacheManager.clear).not.toHaveBeenCalled();
+        (0, globals_1.expect)(redis_connect_1.safeRedis.get).not.toHaveBeenCalled();
+        (0, globals_1.expect)(redis_connect_1.safeRedis.set).not.toHaveBeenCalled();
     });
     (0, globals_1.it)("getPendingOrdersByCustomer gom nhóm theo prefix, lọc nhóm có pending và trả minDepositRate", async () => {
         (0, globals_1.expect)(await orderService_1.orderService.getPendingOrdersByCustomer("   ")).toMatchObject({ data: [] });

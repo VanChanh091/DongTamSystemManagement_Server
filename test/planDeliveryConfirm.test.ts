@@ -2,7 +2,6 @@ import { jest, describe, it, expect, beforeEach } from "@jest/globals";
 import { Order } from "../models/order/order";
 import { OrderDeliveryConfirmation } from "../models/order/orderDeliveryConfirmation";
 import { meiliService } from "../service/system/meiliService";
-import { CacheManager } from "../utils/helper/cache/cacheManager";
 import { notificationRepository } from "../repository/notificationRepository";
 import { getLatestDeliveryConfirmationsMap } from "../utils/helper/modelHelper/order/deliveryLeadTimeHelper";
 import { runInTransaction } from "../utils/helper/transactionHelper";
@@ -53,9 +52,6 @@ jest.mock("../assets/configs/connect/meilisearch.connect", () => ({
 }));
 jest.mock("../utils/helper/transactionHelper", () => ({
   runInTransaction: jest.fn(async (cb: any) => cb({ LOCK: { UPDATE: "UPDATE" } })),
-}));
-jest.mock("../utils/helper/cache/cacheManager", () => ({
-  CacheManager: { check: jest.fn(), clear: jest.fn(async () => undefined) },
 }));
 jest.mock("../service/system/meiliService", () => ({
   meiliService: { syncOrUpdateMeiliData: jest.fn(async () => undefined) },
@@ -233,8 +229,6 @@ describe("planDeliveryConfirmService - Happy Path, Exceptions & Boundary", () =>
         isUpdate: true,
       }),
     );
-    expect(CacheManager.clear).toHaveBeenCalledWith("orderPendingReject", "all");
-    expect(CacheManager.clear).toHaveBeenCalledWith("orderPendingReject", "userId:42");
     expect(to).toHaveBeenCalledWith("user-42");
     expect(emit).toHaveBeenCalledWith("new-notification", expect.any(Object));
     expect(to).not.toHaveBeenCalledWith("reject-order-42");
@@ -290,8 +284,6 @@ describe("planDeliveryConfirmService - Happy Path, Exceptions & Boundary", () =>
         isUpdate: true,
       }),
     );
-    expect(CacheManager.clear).toHaveBeenCalledWith("orderPendingReject", "all");
-    expect(CacheManager.clear).toHaveBeenCalledWith("orderPendingReject", "userId:42");
   });
 
   it("EX-03: thiếu orderId -> 400 ORDER_ID_REQUIRED", async () => {
@@ -437,7 +429,6 @@ describe("planDeliveryConfirmService - Happy Path, Exceptions & Boundary", () =>
       }),
     ).rejects.toMatchObject({ statusCode: 500 });
 
-    expect(CacheManager.clear).not.toHaveBeenCalled();
     expect(emit).not.toHaveBeenCalled();
   });
 

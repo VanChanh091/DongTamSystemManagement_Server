@@ -2,6 +2,7 @@ import { meiliClient } from "../assets/configs/connect/meilisearch.connect";
 import { safeRedis } from "../assets/configs/connect/redis.connect";
 import { CacheManager } from "../utils/helper/cache/cacheManager";
 import { Order } from "../models/order/order";
+import { OrderDeliveryConfirmation } from "../models/order/orderDeliveryConfirmation";
 import { OrderImage } from "../models/order/orderImage";
 import { Box } from "../models/order/box";
 import { Customer } from "../models/customer/customer";
@@ -48,6 +49,9 @@ jest.mock("../models/order/order", () => ({
     create: jest.fn(),
     count: jest.fn(),
   },
+}));
+jest.mock("../models/order/orderDeliveryConfirmation", () => ({
+  OrderDeliveryConfirmation: { findAll: jest.fn() },
 }));
 jest.mock("../models/order/orderImage", () => ({
   OrderImage: { create: jest.fn(), destroy: jest.fn(), findOne: jest.fn() },
@@ -226,6 +230,43 @@ describe("orderService", () => {
       statusCode: 404,
       errorCode: "ORDER_ID_NOT_FOUND",
     });
+  });
+
+  it("getOrderPendingAndReject luôn query trực tiếp DB và không dùng Redis/CacheManager", async () => {
+    jest.mocked(safeRedis.get).mockResolvedValueOnce(
+      JSON.stringify({ data: [{ orderId: "DH_STALE", status: "pending" }] }),
+    );
+    jest.mocked(Order.findAll).mockResolvedValueOnce([
+      {
+        orderId: "DH_FRESH",
+        status: "pending",
+        toJSON: () => ({ orderId: "DH_FRESH", status: "pending" }),
+      },
+    ] as any);
+    jest.mocked(OrderDeliveryConfirmation.findAll).mockResolvedValueOnce([
+      {
+        orderId: "DH_FRESH",
+        status: "confirmed",
+        toJSON: () => ({ orderId: "DH_FRESH", status: "confirmed" }),
+      },
+    ] as any);
+
+    const res = await orderService.getOrderPendingAndReject("false", {
+      userId: 5,
+      role: "user",
+    });
+
+    expect(res.data).toEqual([
+      {
+        orderId: "DH_FRESH",
+        status: "pending",
+        latestDeliveryConfirmation: { orderId: "DH_FRESH", status: "confirmed" },
+      },
+    ]);
+    expect(CacheManager.check).not.toHaveBeenCalled();
+    expect(CacheManager.clear).not.toHaveBeenCalled();
+    expect(safeRedis.get).not.toHaveBeenCalled();
+    expect(safeRedis.set).not.toHaveBeenCalled();
   });
 
   it("getPendingOrdersByCustomer gom nhóm theo prefix, lọc nhóm có pending và trả minDepositRate", async () => {

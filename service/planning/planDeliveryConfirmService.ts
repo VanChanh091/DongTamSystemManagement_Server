@@ -8,7 +8,6 @@ import { MEILI_INDEX } from "../../assets/labelFields";
 import { Product } from "../../models/product/product";
 import { Customer } from "../../models/customer/customer";
 import { OrderImage } from "../../models/order/orderImage";
-import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { notificationRepository } from "../../repository/notificationRepository";
 import { REQUEST_CONFIG, RequestAction, RequestType } from "../notification/requestType";
@@ -184,11 +183,6 @@ export const planDeliveryConfirmService = {
           isUpdate: true,
         });
       });
-
-      await Promise.all([
-        CacheManager.clear("orderPendingReject", "all"),
-        ownerId ? CacheManager.clear("orderPendingReject", `userId:${ownerId}`) : Promise.resolve(),
-      ]);
 
       if (createdNotif && ownerId) {
         req.io?.to(`user-${ownerId}`).emit("new-notification", createdNotif);

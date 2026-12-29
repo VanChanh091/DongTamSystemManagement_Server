@@ -85,24 +85,6 @@ exports.orderService = {
     getOrderPendingAndReject: async (ownOnly, user) => {
         const { userId, role } = user;
         try {
-            const keyRole = role === "admin" || role === "auditor" || role === "manager" ? "all" : `userId:${userId}`;
-            const cacheKey = order.pendingReject(keyRole, ownOnly);
-            const { isChanged } = await cacheManager_1.CacheManager.check([
-                { model: order_1.Order, where: { status: ["waiting_plan_confirm", "pending", "reject"] } },
-                { model: orderDeliveryConfirmation_1.OrderDeliveryConfirmation },
-            ], "orderPending");
-            if (isChanged) {
-                await cacheManager_1.CacheManager.clear("orderPendingReject", keyRole);
-            }
-            else {
-                const cachedData = await redis_connect_1.safeRedis.get(cacheKey);
-                if (cachedData) {
-                    if (devEnvironment)
-                        console.log("✅ Data Order pending_reject from Redis");
-                    const parsed = JSON.parse(cachedData);
-                    return { message: "Get Order from cache", ...parsed };
-                }
-            }
             const result = await (0, orderHelpers_1.getOrderByStatus)({
                 statusList: ["waiting_plan_confirm", "pending", "reject"],
                 userId,
@@ -118,11 +100,9 @@ exports.orderService = {
                     latestDeliveryConfirmation: latest ? latest.toJSON() : null,
                 };
             });
-            const finalResult = { data: enrichedData };
-            await redis_connect_1.safeRedis.set(cacheKey, JSON.stringify(finalResult), "EX", 3600);
             return {
                 message: "Get all orders from DB with status: waiting_plan_confirm, pending and reject",
-                ...finalResult,
+                data: enrichedData,
             };
         }
         catch (error) {
@@ -467,10 +447,6 @@ exports.orderService = {
                     requiresPlanConfirm: leadTimeEval.requiresPlanConfirm,
                 };
             });
-            await Promise.all([
-                cacheManager_1.CacheManager.clear("orderPendingReject", "all"),
-                cacheManager_1.CacheManager.clear("orderPendingReject", `userId:${userId}`),
-            ]);
             if (planNotif) {
                 for (const recipientId of planNotif.recipientIds) {
                     req.io?.to(`user-${recipientId}`).emit("new-notification", planNotif.notif);
@@ -492,7 +468,6 @@ exports.orderService = {
         const { box, imageData, isDeleteImage, status: _ignoredClientStatus, ...restOrderData } = parsedOrderData;
         try {
             let planNotif = null;
-            let ownerIdToClear = null;
             const updatedResult = await (0, transactionHelper_1.runInTransaction)(async (transaction) => {
                 const order = await crud_helper_repository_1.CrudHelper.findOne({
                     model: order_1.Order,
@@ -502,7 +477,6 @@ exports.orderService = {
                 if (!order) {
                     throw appError_1.AppError.NotFound("Order not found");
                 }
-                ownerIdToClear = order.userId;
                 if (restOrderData.customerId === null || restOrderData.productId === null) {
                     throw appError_1.AppError.BadRequest("customerId and productId cannot be null", "INVALID_FIELD");
                 }
@@ -713,12 +687,6 @@ exports.orderService = {
                     status: nextStatus,
                 };
             });
-            await Promise.all([
-                cacheManager_1.CacheManager.clear("orderPendingReject", "all"),
-                ownerIdToClear
-                    ? cacheManager_1.CacheManager.clear("orderPendingReject", `userId:${ownerIdToClear}`)
-                    : Promise.resolve(),
-            ]);
             if (planNotif) {
                 for (const recipientId of planNotif.recipientIds) {
                     req.io?.to(`user-${recipientId}`).emit("new-notification", planNotif.notif);

@@ -3,10 +3,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.CacheKey = void 0;
 exports.CacheKey = {
     order: {
-        pendingReject: (role, ownOnly) => `orders:${role}:ownOnly:${ownOnly}:pending_reject`,
         accept: (role, ownOnly) => `orders:${role}:ownOnly:${ownOnly}:accept`,
         paperCodes: "orders:paperCodes",
-        lastUpdatedPending: "order:pending_reject:lastUpdated",
         lastUpdatedAccept: "order:accept:lastUpdated",
         lastUpdatedPaperCodes: "order:paperCodes:lastUpdated",
     },
