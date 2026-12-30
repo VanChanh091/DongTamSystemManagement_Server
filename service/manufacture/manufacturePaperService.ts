@@ -78,8 +78,8 @@ export const manuPaperService = {
         data: allPlannings,
       };
     } catch (error) {
-      console.error("Failed to get planning paper", error);
       if (error instanceof AppError) throw error;
+      console.error("Failed to get planning paper", error);
       throw AppError.ServerError(error);
     }
   },
@@ -113,8 +113,8 @@ export const manuPaperService = {
 
       return { message: "Get planning papers by date and shift successfully", data: plannings };
     } catch (error) {
-      console.error("Error get paper by date:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error get paper by date:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -377,8 +377,8 @@ export const manuPaperService = {
 
       return result;
     } catch (error) {
-      console.error("Error add Report paper:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error add Report paper:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -605,8 +605,8 @@ export const manuPaperService = {
         return { message: "Update Report successfully", data: oldReport };
       });
     } catch (error) {
-      console.error("Error update Report paper:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error update Report paper:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -642,8 +642,8 @@ export const manuPaperService = {
         });
       }
     } catch (error) {
-      console.error("Error update meilisearch paper box:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error update meilisearch paper box:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -732,8 +732,8 @@ export const manuPaperService = {
 
       return result;
     } catch (error) {
-      console.error("Error confirming producing paper:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error confirming producing paper:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -762,8 +762,8 @@ export const manuPaperService = {
         },
       });
     } catch (error) {
-      console.log(`error request complete planning paper`, error);
       if (error instanceof AppError) throw error;
+      console.error(`error request complete planning paper`, error);
       throw AppError.ServerError(error);
     }
   },
@@ -793,8 +793,8 @@ export const manuPaperService = {
         return { message: "Confirm fixed error successfully" };
       });
     } catch (error) {
-      console.log(`error confirm fixed error`, error);
       if (error instanceof AppError) throw error;
+      console.error(`error confirm fixed error`, error);
       throw AppError.ServerError(error);
     }
   },

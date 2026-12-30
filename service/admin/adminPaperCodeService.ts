@@ -109,8 +109,8 @@ export const adminPaperCodeService = {
       await CacheManager.clear("paperCodes");
       return result;
     } catch (error) {
-      console.error("Update supplier failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("Update supplier failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -137,8 +137,8 @@ export const adminPaperCodeService = {
       await CacheManager.clear("paperCodes");
       return result;
     } catch (error) {
-      console.error("Toggle active supplier failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("Toggle active supplier failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -194,8 +194,8 @@ export const adminPaperCodeService = {
       await CacheManager.clear("paperCodes");
       return result;
     } catch (error) {
-      console.error("create supplier paper codes failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("create supplier paper codes failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -274,8 +274,8 @@ export const adminPaperCodeService = {
       await CacheManager.clear("paperCodes");
       return result;
     } catch (error) {
-      console.error("update supplier paper codes failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("update supplier paper codes failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -346,8 +346,8 @@ export const adminPaperCodeService = {
       await CacheManager.clear("paperCodes");
       return result;
     } catch (error) {
-      console.error("create paper classification failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("create paper classification failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -433,8 +433,8 @@ export const adminPaperCodeService = {
       await CacheManager.clear("paperCodes");
       return result;
     } catch (error) {
-      console.error("update paper classification failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("update paper classification failed:", error);
       throw AppError.ServerError(error);
     }
   },

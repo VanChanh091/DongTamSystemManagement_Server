@@ -63,8 +63,8 @@ export const planningBoxService = {
 
       return { message: `get planning by machine: ${machine}`, data: planning };
     } catch (error) {
-      console.error("❌ get planning box failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ get planning box failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -264,8 +264,8 @@ export const planningBoxService = {
         ...(isDegraded ? { isDegraded: true } : {}),
       };
     } catch (error) {
-      console.error(`Failed to get customers by ${field}`, error);
       if (error instanceof AppError) throw error;
+      console.error(`Failed to get customers by ${field}`, error);
       throw AppError.ServerError(error);
     }
   },
@@ -419,8 +419,8 @@ export const planningBoxService = {
         return { message: `Update status:${newStatus} successfully.` };
       });
     } catch (error) {
-      console.error("❌ accept lack qty failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ accept lack qty failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -504,8 +504,8 @@ export const planningBoxService = {
         };
       });
     } catch (error) {
-      console.error("❌ update index & time running failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ update index & time running failed:", error);
       throw AppError.ServerError(error);
     }
   },

@@ -113,8 +113,8 @@ export const qcSampleService = {
         data: session,
       };
     } catch (error) {
-      console.error("create Qc Sample Result failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("create Qc Sample Result failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -200,8 +200,8 @@ export const qcSampleService = {
         };
       });
     } catch (error) {
-      console.error("update Qc Result failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("update Qc Result failed:", error);
       throw AppError.ServerError(error);
     }
   },

@@ -167,7 +167,7 @@ export const syncDataOutbound = async (
       });
     }
   } catch (error) {
-    console.log("err to sync data outbound: ", error);
+    console.error("err to sync data outbound: ", error);
     throw AppError.ServerError(error);
   }
 };

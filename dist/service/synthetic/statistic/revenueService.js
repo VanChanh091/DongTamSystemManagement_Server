@@ -490,9 +490,9 @@ exports.statisticRevenueService = {
             };
         }
         catch (error) {
-            console.error("Error getting multi-year revenue report:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error getting multi-year revenue report:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

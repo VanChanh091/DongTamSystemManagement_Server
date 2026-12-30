@@ -125,9 +125,9 @@ exports.planningServiceNotification = {
             return { message: "Xác nhận thay đổi và thông báo phản hồi thành công." };
         }
         catch (error) {
-            console.log("Error in confirm request change info order:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in confirm request change info order:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

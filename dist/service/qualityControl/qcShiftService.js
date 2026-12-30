@@ -43,9 +43,9 @@ exports.qcShiftService = {
             });
         }
         catch (error) {
-            console.error("start QC shift failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("start QC shift failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -68,9 +68,9 @@ exports.qcShiftService = {
             });
         }
         catch (error) {
-            console.error("end QC shift failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("end QC shift failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

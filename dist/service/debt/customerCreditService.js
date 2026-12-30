@@ -85,9 +85,9 @@ exports.customerCreditService = {
             };
         }
         catch (error) {
-            console.error("Error in getCreditRequests:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in getCreditRequests:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -172,9 +172,9 @@ exports.customerCreditService = {
             if (error instanceof sequelize_1.UniqueConstraintError) {
                 throw appError_1.AppError.Conflict("Khách hàng này đang có một yêu cầu công nợ chờ duyệt", "CREDIT_REQUEST_ALREADY_PENDING");
             }
-            console.error("Error in createCreditRequest:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in createCreditRequest:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -291,9 +291,9 @@ exports.customerCreditService = {
             if (error instanceof sequelize_1.UniqueConstraintError) {
                 throw appError_1.AppError.Conflict("Khách hàng này đang có một yêu cầu công nợ khác chờ duyệt", "CREDIT_REQUEST_ALREADY_PENDING");
             }
-            console.error("Error in updateCreditRequest:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in updateCreditRequest:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -331,9 +331,9 @@ exports.customerCreditService = {
             return result;
         }
         catch (error) {
-            console.error("Error in deleteCreditRequest:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in deleteCreditRequest:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -503,9 +503,9 @@ exports.customerCreditService = {
             return responseData;
         }
         catch (error) {
-            console.error("Error in updateCreditRequestStatus:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in updateCreditRequestStatus:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

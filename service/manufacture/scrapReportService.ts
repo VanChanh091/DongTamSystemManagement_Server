@@ -186,8 +186,8 @@ export const scrapReportService = {
         currentPage: searchResult.page,
       };
     } catch (error) {
-      console.error("❌ get scrap reports by field failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ get scrap reports by field failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -251,8 +251,8 @@ export const scrapReportService = {
         return { message: "Scrap report created successfully", data: response };
       });
     } catch (error) {
-      console.error("Error create scrap report:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error create scrap report:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -326,8 +326,8 @@ export const scrapReportService = {
         return { message: "Scrap report updated successfully", data: response };
       });
     } catch (error) {
-      console.error("Error update scrap report:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error update scrap report:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -372,8 +372,8 @@ export const scrapReportService = {
         return { message: `Scrap reports ${status} successfully` };
       });
     } catch (error) {
-      console.error(`❌ ${status} scrap report failed:`, error);
       if (error instanceof AppError) throw error;
+      console.error(`❌ ${status} scrap report failed:`, error);
       throw AppError.ServerError(error);
     }
   },
@@ -455,8 +455,8 @@ export const scrapReportService = {
         return { message: `Scrap reports allocated successfully` };
       });
     } catch (error) {
-      console.error("❌ allocate scrap report failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ allocate scrap report failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -556,8 +556,8 @@ export const scrapReportService = {
         await Promise.all(dbUpdatePromises);
       }
     } catch (error) {
-      console.error("Error add Report waste norm paper:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error add Report waste norm paper:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -597,8 +597,8 @@ export const scrapReportService = {
         return { message: "Scrap report deleted successfully" };
       });
     } catch (error) {
-      console.error("Error delete scrap report:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error delete scrap report:", error);
       throw AppError.ServerError(error);
     }
   },

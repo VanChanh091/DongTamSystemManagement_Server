@@ -78,8 +78,8 @@ export const reportPlanningService = {
 
       return responseData;
     } catch (error) {
-      console.error("get all reportPaper failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("get all reportPaper failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -171,8 +171,8 @@ export const reportPlanningService = {
         summaryByDate,
       };
     } catch (error) {
-      console.error(`Failed to get report paper by ${field}:`, error);
       if (error instanceof AppError) throw error;
+      console.error(`Failed to get report paper by ${field}:`, error);
       throw AppError.ServerError(error);
     }
   },
@@ -215,8 +215,8 @@ export const reportPlanningService = {
 
       return responseData;
     } catch (error) {
-      console.error("get all reportBox failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("get all reportBox failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -303,8 +303,8 @@ export const reportPlanningService = {
         currentPage: page,
       };
     } catch (error) {
-      console.error(`Failed to get report paper by ${field}:`, error);
       if (error instanceof AppError) throw error;
+      console.error(`Failed to get report paper by ${field}:`, error);
       throw AppError.ServerError(error);
     }
   },
@@ -357,8 +357,8 @@ export const reportPlanningService = {
         userName: userName,
       });
     } catch (error) {
-      console.error("Export Excel error:", error);
       if (error instanceof AppError) throw error;
+      console.error("Export Excel error:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -407,8 +407,8 @@ export const reportPlanningService = {
         userName: userName,
       });
     } catch (error) {
-      console.error("Export Excel error:", error);
       if (error instanceof AppError) throw error;
+      console.error("Export Excel error:", error);
       throw AppError.ServerError(error);
     }
   },

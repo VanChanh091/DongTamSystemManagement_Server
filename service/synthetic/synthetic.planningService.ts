@@ -135,8 +135,8 @@ export const syntheticPlanningService = {
         currentPage: page,
       };
     } catch (error) {
-      console.error(`Failed to get dashboard by ${field}`, error);
       if (error instanceof AppError) throw error;
+      console.error(`Failed to get dashboard by ${field}`, error);
       throw AppError.ServerError(error);
     }
   },
@@ -178,8 +178,8 @@ export const syntheticPlanningService = {
 
       return formatted;
     } catch (error) {
-      console.error("❌ Export Excel error:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ Export Excel error:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -251,8 +251,8 @@ export const syntheticPlanningService = {
         rows: mappingDbPlanningRow,
       });
     } catch (error) {
-      console.error("❌ Export Excel error:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ Export Excel error:", error);
       throw AppError.ServerError(error);
     }
   },

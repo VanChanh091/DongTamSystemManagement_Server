@@ -87,9 +87,9 @@ exports.adminService = {
             return { message: `get item by id: ${itemId}`, data: item };
         }
         catch (error) {
-            console.error(`failed to get item by id: ${itemId}`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error(`failed to get item by id: ${itemId}`, error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -101,9 +101,9 @@ exports.adminService = {
             });
         }
         catch (error) {
-            console.error("create item failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("create item failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -123,9 +123,9 @@ exports.adminService = {
             });
         }
         catch (error) {
-            console.error("update item failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("update item failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -139,9 +139,9 @@ exports.adminService = {
             return { message: "delete item successfully" };
         }
         catch (error) {
-            console.error("delete item failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("delete item failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -385,9 +385,9 @@ exports.adminService = {
             return result;
         }
         catch (error) {
-            console.error("failed to update order", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("failed to update order", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -463,9 +463,9 @@ exports.adminService = {
             };
         }
         catch (error) {
-            console.error("Lỗi gửi OTP Telegram:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Lỗi gửi OTP Telegram:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -518,9 +518,9 @@ exports.adminService = {
             return { message: "Đã gửi yêu cầu duyệt đơn hàng lên Admin", data: order };
         }
         catch (error) {
-            console.error("Error in escalateOrderToAdmin:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in escalateOrderToAdmin:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -565,9 +565,9 @@ exports.adminService = {
             });
         }
         catch (error) {
-            console.error("Error updating user role:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error updating user role:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -594,9 +594,9 @@ exports.adminService = {
             });
         }
         catch (error) {
-            console.error("Error updating permissions:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error updating permissions:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -613,9 +613,9 @@ exports.adminService = {
             });
         }
         catch (error) {
-            console.error("Error updating user department:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error updating user department:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -644,9 +644,9 @@ exports.adminService = {
             });
         }
         catch (error) {
-            console.error("Error resetting passwords:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error resetting passwords:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -669,9 +669,9 @@ exports.adminService = {
             });
         }
         catch (error) {
-            console.error("Error deleting user:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error deleting user:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

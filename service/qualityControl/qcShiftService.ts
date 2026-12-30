@@ -45,8 +45,8 @@ export const qcShiftService = {
         return { message: "Tạo ca QC thành công", data: newShift };
       });
     } catch (error) {
-      console.error("start QC shift failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("start QC shift failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -71,8 +71,8 @@ export const qcShiftService = {
         return { message: "Cập nhật ca QC thành công", data: activeShift };
       });
     } catch (error) {
-      console.error("end QC shift failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("end QC shift failed:", error);
       throw AppError.ServerError(error);
     }
   },

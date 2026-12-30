@@ -53,8 +53,8 @@ export const paymentAllocationService = {
 
       return { message: "Lấy lịch sử cấn trừ của phiếu thành công", data: formattedData };
     } catch (error) {
-      console.error("get outbound allocation history failed", error);
       if (error instanceof AppError) throw error;
+      console.error("get outbound allocation history failed", error);
       throw AppError.ServerError(error);
     }
   },
@@ -396,8 +396,8 @@ export const paymentAllocationService = {
         },
       };
     } catch (error) {
-      console.error("reverse outbound payments failed", error);
       if (error instanceof AppError) throw error;
+      console.error("reverse outbound payments failed", error);
       throw AppError.ServerError(error);
     }
   },

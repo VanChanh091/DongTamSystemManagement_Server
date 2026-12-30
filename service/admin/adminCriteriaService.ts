@@ -44,8 +44,8 @@ export const adminCriteriaService = {
         },
       };
     } catch (error) {
-      console.error("create Qc Criteria failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("create Qc Criteria failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -62,8 +62,8 @@ export const adminCriteriaService = {
 
       return { message: "update Qc Criteria successfully" };
     } catch (error) {
-      console.error("update Qc Criteria failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("update Qc Criteria failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -73,8 +73,8 @@ export const adminCriteriaService = {
       await masterDictionaryService.deleteBatchItems([qcCriteriaId]);
       return { message: "delete Qc Criteria successfully" };
     } catch (error) {
-      console.error("delete Qc Criteria failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("delete Qc Criteria failed:", error);
       throw AppError.ServerError(error);
     }
   },

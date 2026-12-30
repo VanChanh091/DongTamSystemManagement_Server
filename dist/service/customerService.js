@@ -237,9 +237,9 @@ exports.customerService = {
             };
         }
         catch (error) {
-            console.error(`Failed to get customers by ${field}`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error(`Failed to get customers by ${field}`, error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -253,9 +253,9 @@ exports.customerService = {
             });
         }
         catch (error) {
-            console.error("Failed to get all user sale", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Failed to get all user sale", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -307,9 +307,9 @@ exports.customerService = {
             });
         }
         catch (error) {
-            console.error("❌ Failed to create customer:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ Failed to create customer:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -344,9 +344,9 @@ exports.customerService = {
             });
         }
         catch (error) {
-            console.error("❌ Update customer failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ Update customer failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -363,9 +363,9 @@ exports.customerService = {
             }
         }
         catch (error) {
-            console.error("❌ sync customer failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ sync customer failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -396,9 +396,9 @@ exports.customerService = {
             });
         }
         catch (error) {
-            console.error("❌ Delete customer failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ Delete customer failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -438,9 +438,9 @@ exports.customerService = {
             await (0, exportPDF_1.exportCustomerInfoPDF)(res, customerId);
         }
         catch (error) {
-            console.error("❌ Export Customer PDF error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ Export Customer PDF error:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

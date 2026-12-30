@@ -116,8 +116,8 @@ export const paperRequirementService = {
         ...summary,
       };
     } catch (error) {
-      console.error(`Failed to get paper requirements by ${field}`, error);
       if (error instanceof AppError) throw error;
+      console.error(`Failed to get paper requirements by ${field}`, error);
       throw AppError.ServerError(error);
     }
   },

@@ -99,8 +99,8 @@ export const orderService = {
 
       return { message: "Get all orders from DB with status: accept", ...finalResult };
     } catch (error) {
-      console.error("Error get order acceptted:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error get order acceptted:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -131,8 +131,8 @@ export const orderService = {
         data: enrichedData,
       };
     } catch (error) {
-      console.error("Error in getOrderPendingAndReject:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in getOrderPendingAndReject:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -252,8 +252,8 @@ export const orderService = {
         data: finalData,
       };
     } catch (error) {
-      console.error(`❌ Failed to get orders by ${field}:`, error);
       if (error instanceof AppError) throw error;
+      console.error(`❌ Failed to get orders by ${field}:`, error);
       throw AppError.ServerError(error);
     }
   },
@@ -269,8 +269,8 @@ export const orderService = {
 
       return { message: "Get orderId raw successfully", data };
     } catch (error) {
-      console.error("Error in getOrderIdRaw:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in getOrderIdRaw:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -317,8 +317,8 @@ export const orderService = {
 
       return { message: "Get pending orders by customer successfully", data };
     } catch (error) {
-      console.error("Error in getPendingOrdersByCustomer:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in getPendingOrdersByCustomer:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -371,8 +371,8 @@ export const orderService = {
 
       return { message: "Get orderId autocomplete successfully", data: plainData };
     } catch (error) {
-      console.error("Error in getOrderAutocomplete:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in getOrderAutocomplete:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -493,8 +493,8 @@ export const orderService = {
               transaction,
             });
           } catch (error) {
-            console.error("Error creating related data:", error);
             if (error instanceof AppError) throw error;
+            console.error("Error creating related data:", error);
             throw AppError.ServerError(error);
           }
         }
@@ -529,8 +529,8 @@ export const orderService = {
 
       return createdResult;
     } catch (error) {
-      console.error("Error in createOrder:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in createOrder:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -818,8 +818,8 @@ export const orderService = {
 
       return updatedResult;
     } catch (error) {
-      console.error("Error in updateOrder:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in updateOrder:", error);
       if (error instanceof ForeignKeyConstraintError) {
         throw AppError.BadRequest(
           "Invalid customerId or productId reference",
@@ -854,8 +854,8 @@ export const orderService = {
         return { message: "Order deleted successfully" };
       });
     } catch (error) {
-      console.error("Error in getOrderPendingAndReject:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in getOrderPendingAndReject:", error);
       throw AppError.ServerError(error);
     }
   },

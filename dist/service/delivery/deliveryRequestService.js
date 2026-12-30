@@ -52,9 +52,9 @@ exports.deliveryRequestService = {
             };
         }
         catch (error) {
-            console.error("❌ get delivery request failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ get delivery request failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -71,9 +71,9 @@ exports.deliveryRequestService = {
             };
         }
         catch (error) {
-            console.error("❌ get delivery plan detail for edit:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ get delivery plan detail for edit:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -163,9 +163,9 @@ exports.deliveryRequestService = {
             });
         }
         catch (error) {
-            console.error("❌ Sync delivery plan failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ Sync delivery plan failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -194,9 +194,9 @@ exports.deliveryRequestService = {
             });
         }
         catch (error) {
-            console.error("❌ confirm delivery planning failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ confirm delivery planning failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -234,9 +234,9 @@ exports.deliveryRequestService = {
             });
         }
         catch (error) {
-            console.error("❌ Back delivery request to planning failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ Back delivery request to planning failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

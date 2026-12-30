@@ -78,8 +78,8 @@ export const sendNotificationToManagers = async ({
       io.to(`user-${m.userId}`).emit("new-notification", notif);
     });
   } catch (error) {
-    console.error("Error in send Notification To Managers:", error);
     if (error instanceof AppError) throw error;
+    console.error("Error in send Notification To Managers:", error);
   }
 };
 

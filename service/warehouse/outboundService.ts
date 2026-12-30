@@ -237,8 +237,8 @@ export const outboundService = {
         grandTotal,
       };
     } catch (error) {
-      console.error(`Failed to get outbound history by ${field}:`, error);
       if (error instanceof AppError) throw error;
+      console.error(`Failed to get outbound history by ${field}:`, error);
       throw AppError.ServerError(error);
     }
   },
@@ -567,8 +567,8 @@ export const outboundService = {
         return outbound;
       });
     } catch (error) {
-      console.log("err to create outbound: ", error);
       if (error instanceof AppError) throw error;
+      console.error("err to create outbound: ", error);
       throw AppError.ServerError(error);
     }
   },
@@ -811,8 +811,8 @@ export const outboundService = {
         return outbound;
       });
     } catch (error) {
-      console.log("err to update outbound: ", error);
       if (error instanceof AppError) throw error;
+      console.error("err to update outbound: ", error);
       throw AppError.ServerError(error);
     }
   },
@@ -954,8 +954,8 @@ export const outboundService = {
         return { message: "Hủy phiếu xuất kho thành công" };
       });
     } catch (error) {
-      console.log("err to delete outbound: ", error);
       if (error instanceof AppError) throw error;
+      console.error("err to delete outbound: ", error);
       throw AppError.ServerError(error);
     }
   },
@@ -964,8 +964,8 @@ export const outboundService = {
     try {
       await exportWarehouse(res, outboundId, hasMoney);
     } catch (error) {
-      console.error("Error export file outbound:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error export file outbound:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -1037,8 +1037,8 @@ export const outboundService = {
         userName: userName,
       });
     } catch (error) {
-      console.error("Error export Excel outbound detail:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error export Excel outbound detail:", error);
       throw AppError.ServerError(error);
     }
   },

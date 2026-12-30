@@ -58,9 +58,9 @@ const sendNotificationToManagers = async ({ sender, customerName, amountRequeste
         });
     }
     catch (error) {
-        console.error("Error in send Notification To Managers:", error);
         if (error instanceof appError_1.AppError)
             throw error;
+        console.error("Error in send Notification To Managers:", error);
     }
 };
 exports.sendNotificationToManagers = sendNotificationToManagers;

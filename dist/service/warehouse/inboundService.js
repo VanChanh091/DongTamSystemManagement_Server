@@ -115,9 +115,9 @@ exports.inboundService = {
             return responseData;
         }
         catch (error) {
-            console.error("Failed to get box waiting checked", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Failed to get box waiting checked", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -137,9 +137,9 @@ exports.inboundService = {
             return { message: "get db planning detail succesfully", data: stages };
         }
         catch (error) {
-            console.error("Failed to get box waiting checked", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Failed to get box waiting checked", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -252,9 +252,9 @@ exports.inboundService = {
             };
         }
         catch (error) {
-            console.error("Error inbound paper:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error inbound paper:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -370,9 +370,9 @@ exports.inboundService = {
             };
         }
         catch (error) {
-            console.error("Error inbound box:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error inbound box:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -431,9 +431,9 @@ exports.inboundService = {
             return responseData;
         }
         catch (error) {
-            console.error("get all inbound history failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("get all inbound history failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -493,9 +493,9 @@ exports.inboundService = {
             };
         }
         catch (error) {
-            console.error(`get inbound history by ${field} failed:`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error(`get inbound history by ${field} failed:`, error);
             throw appError_1.AppError.ServerError(error);
         }
     },

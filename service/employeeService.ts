@@ -165,8 +165,8 @@ export const employeeService = {
         currentPage: searchResult.page,
       };
     } catch (error) {
-      console.error(`Failed to get employees by ${field}:`, error);
       if (error instanceof AppError) throw error;
+      console.error(`Failed to get employees by ${field}:`, error);
       throw AppError.ServerError(error);
     }
   },
@@ -193,8 +193,8 @@ export const employeeService = {
 
       return { message: "Get all employee by position sucessfully", data };
     } catch (error) {
-      console.error(`Failed to get employees by position`, error);
       if (error instanceof AppError) throw error;
+      console.error(`Failed to get employees by position`, error);
       throw AppError.ServerError(error);
     }
   },
@@ -253,8 +253,8 @@ export const employeeService = {
         return { message: "create new employee successfully" };
       });
     } catch (error) {
-      console.error("create employee failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("create employee failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -296,8 +296,8 @@ export const employeeService = {
         return { message: "Cập nhật nhân viên thành công" };
       });
     } catch (error) {
-      console.error("updated employees failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("updated employees failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -315,8 +315,8 @@ export const employeeService = {
         });
       }
     } catch (error) {
-      console.error("❌ sync employee failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ sync employee failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -342,8 +342,8 @@ export const employeeService = {
         return { message: "delete employee successfully" };
       });
     } catch (error) {
-      console.error("delete employees failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("delete employees failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -385,8 +385,8 @@ export const employeeService = {
         rows: mappingEmployeeRow,
       });
     } catch (error) {
-      console.error("export excel employee failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("export excel employee failed:", error);
       throw AppError.ServerError(error);
     }
   },

@@ -46,9 +46,9 @@ exports.userService = {
             return { message: "Update profile user successfully", data: sanitizedUser };
         }
         catch (error) {
-            console.error("Update user error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Update user error:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

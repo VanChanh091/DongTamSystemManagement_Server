@@ -65,9 +65,9 @@ exports.inspectionRequestService = {
             return { message: "Yêu cầu kiểm tra đã được tạo thành công", data: newRequest };
         }
         catch (error) {
-            console.error("Error creating inspection request:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error creating inspection request:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -131,9 +131,9 @@ exports.inspectionRequestService = {
                 });
             }
             catch (error) {
-                console.error("Error emitting inspection status changed:", error);
                 if (error instanceof appError_1.AppError)
                     throw error;
+                console.error("Error emitting inspection status changed:", error);
             }
             return {
                 message: `Yêu cầu kiểm tra đã được tiếp nhận bởi ${userName}.`,
@@ -142,9 +142,9 @@ exports.inspectionRequestService = {
             };
         }
         catch (error) {
-            console.error("Error qc received request:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error qc received request:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -175,9 +175,9 @@ exports.inspectionRequestService = {
                 });
             }
             catch (error) {
-                console.error("Error emitting inspection completed:", error);
                 if (error instanceof appError_1.AppError)
                     throw error;
+                console.error("Error emitting inspection completed:", error);
             }
             return {
                 message: status === "passed" ? "Đã xác nhận kiểm tra: ĐẠT" : "Đã xác nhận kiểm tra: KHÔNG ĐẠT",
@@ -185,9 +185,9 @@ exports.inspectionRequestService = {
             };
         }
         catch (error) {
-            console.error("Error updating inspection request:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error updating inspection request:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -201,9 +201,9 @@ exports.inspectionRequestService = {
             return { message: "Lấy danh sách yêu cầu kiểm tra thành công", data: requests };
         }
         catch (error) {
-            console.error("Error getting inspection requests by planning:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error getting inspection requests by planning:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -218,9 +218,9 @@ exports.inspectionRequestService = {
             return { message: "Lấy danh sách yêu cầu kiểm tra đang chờ thành công", data: requests };
         }
         catch (error) {
-            console.error("Error getting pending inspection requests:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error getting pending inspection requests:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

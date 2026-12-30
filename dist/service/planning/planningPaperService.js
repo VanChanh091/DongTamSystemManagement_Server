@@ -73,9 +73,9 @@ exports.planningPaperService = {
             return responseData;
         }
         catch (error) {
-            console.error("❌ get planning paper by machine failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ get planning paper by machine failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -216,9 +216,9 @@ exports.planningPaperService = {
             };
         }
         catch (error) {
-            console.error(`Failed to get planning paper by ${field}`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error(`Failed to get planning paper by ${field}`, error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -269,9 +269,9 @@ exports.planningPaperService = {
             });
         }
         catch (error) {
-            console.error("❌ change machine failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ change machine failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -527,9 +527,9 @@ exports.planningPaperService = {
             });
         }
         catch (error) {
-            console.log("error pause or accept planning", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("error pause or accept planning", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -575,9 +575,9 @@ exports.planningPaperService = {
             });
         }
         catch (error) {
-            console.log("Error in updateIndex_TimeRunning:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in updateIndex_TimeRunning:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -591,9 +591,9 @@ exports.planningPaperService = {
             return { message: "Note updated successfully" };
         }
         catch (error) {
-            console.log("Error in addNoteToPlanning:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in addNoteToPlanning:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -615,9 +615,9 @@ exports.planningPaperService = {
             return { message: "Đã gửi thông báo cập nhật kế hoạch" };
         }
         catch (error) {
-            console.error("❌Lỗi khi gửi socket:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌Lỗi khi gửi socket:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -645,9 +645,9 @@ exports.planningPaperService = {
             });
         }
         catch (error) {
-            console.error("Error create inventory:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error create inventory:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

@@ -117,9 +117,9 @@ exports.deliveryEstimateService = {
             };
         }
         catch (error) {
-            console.error(`Failed to get planning estimate by ${field}`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error(`Failed to get planning estimate by ${field}`, error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -226,9 +226,9 @@ exports.deliveryEstimateService = {
             });
         }
         catch (error) {
-            console.error("❌ confirm ready delivery planning failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ confirm ready delivery planning failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -334,9 +334,9 @@ exports.deliveryEstimateService = {
             });
         }
         catch (error) {
-            console.error("❌ Close planning failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ Close planning failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

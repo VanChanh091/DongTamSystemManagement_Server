@@ -237,8 +237,8 @@ export const masterDictionaryService = {
 
       return { message: `Đã xóa ${deletedCount} mục danh mục thành công` };
     } catch (error) {
-      console.error("Error deleteBatchItems:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error deleteBatchItems:", error);
       throw AppError.ServerError(error);
     }
   },

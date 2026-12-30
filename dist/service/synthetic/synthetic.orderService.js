@@ -113,9 +113,9 @@ exports.syntheticOrderService = {
             return { message: "Get box detail successfully", data };
         }
         catch (error) {
-            console.error("Error get box detail:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error get box detail:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -190,9 +190,9 @@ exports.syntheticOrderService = {
             };
         }
         catch (error) {
-            console.error("Error get box detail:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error get box detail:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -340,9 +340,9 @@ exports.syntheticOrderService = {
             });
         }
         catch (error) {
-            console.error("Error complete orders:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error complete orders:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

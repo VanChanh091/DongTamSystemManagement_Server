@@ -14,7 +14,7 @@ const handleSendEmail = async (email: string, otp: number) => {
       `Vui lòng không chia sẻ mã OTP với bất kì ai. Mã OTP của bạn là: ${otp}. Mã OTP có hiệu lực trong 10 phút.`,
     );
   } catch (error) {
-    console.log(error);
+    console.error("Error sending OTP email:", error);
   }
 };
 
@@ -47,8 +47,8 @@ export const authService = {
 
       return { message: `Mã OTP đã được gửi đến bạn, mã OTP là ${otp}` };
     } catch (error) {
-      console.error("❌ get otp code failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ get otp code failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -87,8 +87,8 @@ export const authService = {
 
       return { message: "Đăng ký thành công!" };
     } catch (error) {
-      console.error("❌ register failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ register failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -120,8 +120,8 @@ export const authService = {
         token: generateToken(existUser),
       };
     } catch (error) {
-      console.error("❌ login failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ login failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -140,8 +140,8 @@ export const authService = {
 
       return { message: "Xác thực thành công!" };
     } catch (error) {
-      console.error("❌ verify otp failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ verify otp failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -166,8 +166,8 @@ export const authService = {
 
       return { message: "Cập nhật mật khẩu thành công" };
     } catch (error) {
-      console.error("❌ change password failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ change password failed:", error);
       throw AppError.ServerError(error);
     }
   },

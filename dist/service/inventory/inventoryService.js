@@ -190,9 +190,9 @@ exports.inventoryService = {
             };
         }
         catch (error) {
-            console.error("Failed to get inventory:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Failed to get inventory:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -212,9 +212,9 @@ exports.inventoryService = {
             return await inventory_1.Inventory.create({ orderId }, { transaction });
         }
         catch (error) {
-            console.error("Failed to create inventory:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Failed to create inventory:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -412,9 +412,9 @@ exports.inventoryService = {
             });
         }
         catch (error) {
-            console.log("err to transfer qty: ", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("err to transfer qty: ", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -490,9 +490,9 @@ exports.inventoryService = {
             });
         }
         catch (error) {
-            console.log("err to transfer qty to liquidation inventory: ", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("err to transfer qty to liquidation inventory: ", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -530,9 +530,9 @@ exports.inventoryService = {
             });
         }
         catch (error) {
-            console.log("err to transfer qty to liquidation inventory: ", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("err to transfer qty to liquidation inventory: ", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -599,9 +599,9 @@ exports.inventoryService = {
             });
         }
         catch (error) {
-            console.error("Failed to delete fee order:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Failed to delete fee order:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -629,9 +629,9 @@ exports.inventoryService = {
             });
         }
         catch (error) {
-            console.error("Error create inventory:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error create inventory:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

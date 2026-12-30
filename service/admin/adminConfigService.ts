@@ -28,8 +28,8 @@ export const adminConfigService = {
 
       return { message: "Get delivery lead times successfully", data: items };
     } catch (error) {
-      console.error("Error getDeliveryLeadTimes:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error getDeliveryLeadTimes:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -54,8 +54,8 @@ export const adminConfigService = {
 
       return { message: "Tạo định mức ngày giao hàng thành công", data: created };
     } catch (error) {
-      console.error("Error createDeliveryLeadTime:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error createDeliveryLeadTime:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -93,8 +93,8 @@ export const adminConfigService = {
 
       return { message: "Cập nhật định mức ngày giao hàng thành công", data: updated };
     } catch (error) {
-      console.error("Error updateDeliveryLeadTime:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error updateDeliveryLeadTime:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -108,8 +108,8 @@ export const adminConfigService = {
       await systemConfigService.deleteTableItem(CONFIG_KEY, ID_FIELD, leadTimeId);
       return { message: "Xóa định mức ngày giao hàng thành công" };
     } catch (error) {
-      console.error("Error deleteDeliveryLeadTime:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error deleteDeliveryLeadTime:", error);
       throw AppError.ServerError(error);
     }
   },

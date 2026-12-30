@@ -137,8 +137,8 @@ export const orderNotificationService = {
 
       return { message: successMessage };
     } catch (error) {
-      console.error("Error in request change info order:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in request change info order:", error);
       throw AppError.ServerError(error);
     }
   },

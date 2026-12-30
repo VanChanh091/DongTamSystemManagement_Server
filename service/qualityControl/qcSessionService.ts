@@ -105,8 +105,8 @@ export const qcSessionService = {
 
       return { message: "create QC Session successfully", data: session };
     } catch (error) {
-      console.error("create QC session failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("create QC session failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -139,8 +139,8 @@ export const qcSessionService = {
         return { message: `update QC Session id=${qcSessionId} successfully`, data: session };
       });
     } catch (error) {
-      console.error("update QC session failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("update QC session failed:", error);
       throw AppError.ServerError(error);
     }
   },

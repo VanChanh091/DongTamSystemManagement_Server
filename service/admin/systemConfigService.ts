@@ -66,8 +66,8 @@ export const systemConfigService = {
         data: saved,
       };
     } catch (error) {
-      console.error("Error saveConfig:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error saveConfig:", error);
       throw AppError.ServerError(error);
     }
   },

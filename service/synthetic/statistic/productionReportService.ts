@@ -210,8 +210,8 @@ export const productionReportService = {
         data: resultData,
       };
     } catch (error) {
-      console.error("❌ Lỗi tính báo cáo sản xuất công đoạn 1:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ Lỗi tính báo cáo sản xuất công đoạn 1:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -380,8 +380,8 @@ export const productionReportService = {
         },
       };
     } catch (error) {
-      console.error("❌ Lỗi tính báo cáo so sánh sản xuất đa năm:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ Lỗi tính báo cáo so sánh sản xuất đa năm:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -555,8 +555,8 @@ export const productionReportService = {
         data: resultData,
       };
     } catch (error) {
-      console.error("❌ Lỗi tính báo cáo so sánh theo máy/thợ:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ Lỗi tính báo cáo so sánh theo máy/thợ:", error);
       throw AppError.ServerError(error);
     }
   },

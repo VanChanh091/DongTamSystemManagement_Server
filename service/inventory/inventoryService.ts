@@ -209,8 +209,8 @@ export const inventoryService = {
         ...(isDegraded ? { isDegraded: true } : {}),
       };
     } catch (error) {
-      console.error("Failed to get inventory:", error);
       if (error instanceof AppError) throw error;
+      console.error("Failed to get inventory:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -233,8 +233,8 @@ export const inventoryService = {
 
       return await Inventory.create({ orderId }, { transaction });
     } catch (error) {
-      console.error("Failed to create inventory:", error);
       if (error instanceof AppError) throw error;
+      console.error("Failed to create inventory:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -497,8 +497,8 @@ export const inventoryService = {
         };
       });
     } catch (error) {
-      console.log("err to transfer qty: ", error);
       if (error instanceof AppError) throw error;
+      console.error("err to transfer qty: ", error);
       throw AppError.ServerError(error);
     }
   },
@@ -602,8 +602,8 @@ export const inventoryService = {
         return { message: "Transfer quantity to liquidation inventory successfully" };
       });
     } catch (error) {
-      console.log("err to transfer qty to liquidation inventory: ", error);
       if (error instanceof AppError) throw error;
+      console.error("err to transfer qty to liquidation inventory: ", error);
       throw AppError.ServerError(error);
     }
   },
@@ -650,8 +650,8 @@ export const inventoryService = {
         return { message: "Transfer quantity to variance successfully" };
       });
     } catch (error) {
-      console.log("err to transfer qty to liquidation inventory: ", error);
       if (error instanceof AppError) throw error;
+      console.error("err to transfer qty to liquidation inventory: ", error);
       throw AppError.ServerError(error);
     }
   },
@@ -742,8 +742,8 @@ export const inventoryService = {
         return { message: `Đã huỷ đơn phí ${normalizedOrderId} thành công` };
       });
     } catch (error) {
-      console.error("Failed to delete fee order:", error);
       if (error instanceof AppError) throw error;
+      console.error("Failed to delete fee order:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -776,8 +776,8 @@ export const inventoryService = {
         userName,
       });
     } catch (error) {
-      console.error("Error create inventory:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error create inventory:", error);
       throw AppError.ServerError(error);
     }
   },

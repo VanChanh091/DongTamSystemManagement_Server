@@ -62,9 +62,9 @@ exports.deliveryScheduleService = {
             return { message: "get schedule delivery successfully", data: finalData };
         }
         catch (error) {
-            console.error("❌ get schedule delivery failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ get schedule delivery failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -75,9 +75,9 @@ exports.deliveryScheduleService = {
             return { message: "get delivery items by orderId successfully", data: items };
         }
         catch (error) {
-            console.error("❌ get delivery items by orderId failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ get delivery items by orderId failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -87,9 +87,9 @@ exports.deliveryScheduleService = {
             return { message: "get delivery items by deliveryItemId successfully", data: items };
         }
         catch (error) {
-            console.error("❌ get delivery items by deliveryItemId failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ get delivery items by deliveryItemId failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -217,9 +217,9 @@ exports.deliveryScheduleService = {
             });
         }
         catch (error) {
-            console.error("❌ get schedule delivery failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ get schedule delivery failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -237,9 +237,9 @@ exports.deliveryScheduleService = {
             }
         }
         catch (error) {
-            console.error("❌ get schedule delivery failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ get schedule delivery failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -256,9 +256,9 @@ exports.deliveryScheduleService = {
             });
         }
         catch (error) {
-            console.error("❌ Export Excel error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ Export Excel error:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -273,9 +273,9 @@ exports.deliveryScheduleService = {
             return { message: "get schedule delivery successfully", data: finalData };
         }
         catch (error) {
-            console.error("❌ Get request prepare goods failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ Get request prepare goods failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -326,9 +326,9 @@ exports.deliveryScheduleService = {
             });
         }
         catch (error) {
-            console.error("❌ request prepare goods failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ request prepare goods failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -344,9 +344,9 @@ exports.deliveryScheduleService = {
             });
         }
         catch (error) {
-            console.error("❌ update license plate failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ update license plate failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -359,9 +359,9 @@ exports.deliveryScheduleService = {
             return { message: "Đã gửi yêu cầu chuẩn bị hàng" };
         }
         catch (error) {
-            console.error("❌Lỗi khi gửi socket:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌Lỗi khi gửi socket:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

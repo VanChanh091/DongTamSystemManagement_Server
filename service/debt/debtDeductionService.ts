@@ -87,8 +87,8 @@ export const debtDeductionService = {
 
       return responseData;
     } catch (error) {
-      console.error("Error in getRequests:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in getRequests:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -227,8 +227,8 @@ export const debtDeductionService = {
         ...(isDegraded ? { isDegraded: true } : {}),
       };
     } catch (error) {
-      console.error("Error in getDebtDeductionByFields:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in getDebtDeductionByFields:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -381,8 +381,8 @@ export const debtDeductionService = {
         data: newRequest,
       };
     } catch (error) {
-      console.error("Error in createRequest:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in createRequest:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -510,8 +510,8 @@ export const debtDeductionService = {
         data: updatedRequest,
       };
     } catch (error) {
-      console.error("Error in updateRequest:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in updateRequest:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -548,8 +548,8 @@ export const debtDeductionService = {
         return { message: "Xóa yêu cầu cấn trừ công nợ thành công" };
       });
     } catch (error) {
-      console.error("Error in deleteRequest:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in deleteRequest:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -724,8 +724,8 @@ export const debtDeductionService = {
 
       return responseData;
     } catch (error) {
-      console.error("Error in updateRequestStatus:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in updateRequestStatus:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -798,8 +798,8 @@ export const debtDeductionService = {
       }
       return responseMessage;
     } catch (error) {
-      console.error("Error in requestUrgentOtp:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in requestUrgentOtp:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -878,8 +878,8 @@ export const debtDeductionService = {
       await safeRedis.del(redisKey);
       return txResult;
     } catch (error) {
-      console.error("Error in verifyUrgentOtpAndApprove:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in verifyUrgentOtpAndApprove:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -961,8 +961,8 @@ export const debtDeductionService = {
         };
       });
     } catch (error) {
-      console.error("Error in cancelDepositRequest:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in cancelDepositRequest:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -1007,8 +1007,8 @@ export const debtDeductionService = {
         userName: username,
       });
     } catch (error) {
-      console.error("Export Excel error:", error);
       if (error instanceof AppError) throw error;
+      console.error("Export Excel error:", error);
       throw AppError.ServerError(error);
     }
   },

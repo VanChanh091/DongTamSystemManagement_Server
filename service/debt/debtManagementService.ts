@@ -94,8 +94,8 @@ export const debtManagementService = {
         currentPage: page,
       };
     } catch (error) {
-      console.error("Error in getCustomerDebtSummary:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in getCustomerDebtSummary:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -156,8 +156,8 @@ export const debtManagementService = {
         };
       });
     } catch (error) {
-      console.error("Error occurred while closing debt for single customer:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error occurred while closing debt for single customer:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -221,8 +221,8 @@ export const debtManagementService = {
         };
       });
     } catch (error) {
-      console.error("Error in process auto debt closing:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in process auto debt closing:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -424,8 +424,8 @@ export const debtManagementService = {
         };
       });
     } catch (error) {
-      console.error("Error occurred while processing customer payment:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error occurred while processing customer payment:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -518,8 +518,8 @@ export const debtManagementService = {
         };
       });
     } catch (error) {
-      console.error("Error occurred while importing payment amounts from Excel:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error occurred while importing payment amounts from Excel:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -561,8 +561,8 @@ export const debtManagementService = {
         return { message: "Xóa nợ phiếu xuất kho thành công", writtenOffAmount: remaining };
       });
     } catch (error) {
-      console.error("Error occurred while writing off debt:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error occurred while writing off debt:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -609,8 +609,8 @@ export const debtManagementService = {
         totalRecords: rows.length,
       };
     } catch (error) {
-      console.error("Error in getCustomerSurpluses:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in getCustomerSurpluses:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -638,8 +638,8 @@ export const debtManagementService = {
         data: summary,
       };
     } catch (error) {
-      console.error("Error get available surplus for deposit:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error get available surplus for deposit:", error);
       throw AppError.ServerError(error);
     }
   },

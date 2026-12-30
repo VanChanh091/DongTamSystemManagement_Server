@@ -76,9 +76,9 @@ exports.orderService = {
             return { message: "Get all orders from DB with status: accept", ...finalResult };
         }
         catch (error) {
-            console.error("Error get order acceptted:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error get order acceptted:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -106,9 +106,9 @@ exports.orderService = {
             };
         }
         catch (error) {
-            console.error("Error in getOrderPendingAndReject:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in getOrderPendingAndReject:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -220,9 +220,9 @@ exports.orderService = {
             };
         }
         catch (error) {
-            console.error(`❌ Failed to get orders by ${field}:`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error(`❌ Failed to get orders by ${field}:`, error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -236,9 +236,9 @@ exports.orderService = {
             return { message: "Get orderId raw successfully", data };
         }
         catch (error) {
-            console.error("Error in getOrderIdRaw:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in getOrderIdRaw:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -278,9 +278,9 @@ exports.orderService = {
             return { message: "Get pending orders by customer successfully", data };
         }
         catch (error) {
-            console.error("Error in getPendingOrdersByCustomer:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in getPendingOrdersByCustomer:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -329,9 +329,9 @@ exports.orderService = {
             return { message: "Get orderId autocomplete successfully", data: plainData };
         }
         catch (error) {
-            console.error("Error in getOrderAutocomplete:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in getOrderAutocomplete:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -421,9 +421,9 @@ exports.orderService = {
                         });
                     }
                     catch (error) {
-                        console.error("Error creating related data:", error);
                         if (error instanceof appError_1.AppError)
                             throw error;
+                        console.error("Error creating related data:", error);
                         throw appError_1.AppError.ServerError(error);
                     }
                 }
@@ -455,9 +455,9 @@ exports.orderService = {
             return createdResult;
         }
         catch (error) {
-            console.error("Error in createOrder:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in createOrder:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -695,9 +695,9 @@ exports.orderService = {
             return updatedResult;
         }
         catch (error) {
-            console.error("Error in updateOrder:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in updateOrder:", error);
             if (error instanceof sequelize_1.ForeignKeyConstraintError) {
                 throw appError_1.AppError.BadRequest("Invalid customerId or productId reference", "FOREIGN_KEY_CONSTRAINT");
             }
@@ -725,9 +725,9 @@ exports.orderService = {
             });
         }
         catch (error) {
-            console.error("Error in getOrderPendingAndReject:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in getOrderPendingAndReject:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

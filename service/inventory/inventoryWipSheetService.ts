@@ -67,8 +67,8 @@ export const invWipSheetService = {
 
       return responseData;
     } catch (error) {
-      console.error("get all inventory wip sheets failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("get all inventory wip sheets failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -134,8 +134,8 @@ export const invWipSheetService = {
         totalValueInventory: totals?.totalValueInventory || 0,
       };
     } catch (error) {
-      console.error("Failed to get inventory wip sheets:", error);
       if (error instanceof AppError) throw error;
+      console.error("Failed to get inventory wip sheets:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -310,8 +310,8 @@ export const invWipSheetService = {
         includeDate: false,
       });
     } catch (error) {
-      console.error("export inventory wip sheets failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("export inventory wip sheets failed:", error);
       throw AppError.ServerError(error);
     }
   },

@@ -116,6 +116,9 @@ app.use((err, req, res, next) => {
     }
     // Lỗi nghiệp vụ (client gây ra)
     if (err instanceof appError_1.AppError && err.isOperational) {
+        if (process.env.NODE_ENV !== "production") {
+            console.warn(`[${err.statusCode}] ${req.method} ${req.originalUrl} -> ${err.errorCode ?? err.status}: ${err.message}`);
+        }
         return res.status(err.statusCode).json({
             message: err.message,
             errorCode: err.errorCode,
@@ -148,7 +151,7 @@ process.on("uncaughtException", async (error) => {
 });
 server.listen({ port: Number(process.env.PORT) || 5000, host: "0.0.0.0" }, async (err) => {
     if (err)
-        console.log(err);
+        console.error(err);
     await (0, database_connect_1.connectDB)();
     // Meilisearch: không chặn/crash boot nếu LAN rớt; chỉ instance 0 chạy setupMeilisearch()
     const meiliConnected = await (0, meilisearch_connect_1.connectMeilisearch)();

@@ -85,8 +85,8 @@ export const notificationService = {
         return { message: "Đã xác nhận yêu cầu thay đổi thông tin đơn hàng" };
       });
     } catch (error) {
-      console.error("Error in confirm request change info order:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in confirm request change info order:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -199,8 +199,8 @@ export const notificationService = {
         };
       });
     } catch (error) {
-      console.error("Error in confirmAllNotifications:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in confirmAllNotifications:", error);
       throw AppError.ServerError(error);
     }
   },

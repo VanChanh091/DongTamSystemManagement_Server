@@ -70,9 +70,9 @@ exports.planningStatusService = {
             return { message: `get order accept by ${field} successfully`, data: finalData };
         }
         catch (error) {
-            console.error(`Failed to get orders by ${field}:`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error(`Failed to get orders by ${field}:`, error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -169,9 +169,9 @@ exports.planningStatusService = {
             });
         }
         catch (error) {
-            console.error("planningOrder error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("planningOrder error:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -251,9 +251,9 @@ exports.planningStatusService = {
             });
         }
         catch (error) {
-            console.error("back order failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("back order failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -333,9 +333,9 @@ exports.planningStatusService = {
             });
         }
         catch (error) {
-            console.error("error to cancel or continue planning stop:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("error to cancel or continue planning stop:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

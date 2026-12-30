@@ -101,9 +101,9 @@ exports.orderNotificationService = {
             return { message: successMessage };
         }
         catch (error) {
-            console.error("Error in request change info order:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in request change info order:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

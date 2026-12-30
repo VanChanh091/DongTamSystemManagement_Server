@@ -36,9 +36,9 @@ exports.adminCriteriaCheckService = {
             };
         }
         catch (error) {
-            console.error("get all Qc Criteria check failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("get all Qc Criteria check failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -82,9 +82,9 @@ exports.adminCriteriaCheckService = {
             };
         }
         catch (error) {
-            console.error("create Qc Criteria check failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("create Qc Criteria check failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -114,9 +114,9 @@ exports.adminCriteriaCheckService = {
             };
         }
         catch (error) {
-            console.error("update Qc Criteria failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("update Qc Criteria failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -128,9 +128,9 @@ exports.adminCriteriaCheckService = {
             };
         }
         catch (error) {
-            console.error("delete Qc Criteria failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("delete Qc Criteria failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

@@ -42,9 +42,9 @@ exports.paymentAllocationService = {
             return { message: "Lấy lịch sử cấn trừ của phiếu thành công", data: formattedData };
         }
         catch (error) {
-            console.error("get outbound allocation history failed", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("get outbound allocation history failed", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -284,9 +284,9 @@ exports.paymentAllocationService = {
             };
         }
         catch (error) {
-            console.error("reverse outbound payments failed", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("reverse outbound payments failed", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

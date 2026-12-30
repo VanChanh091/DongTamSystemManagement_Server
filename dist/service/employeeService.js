@@ -134,9 +134,9 @@ exports.employeeService = {
             };
         }
         catch (error) {
-            console.error(`Failed to get employees by ${field}:`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error(`Failed to get employees by ${field}:`, error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -160,9 +160,9 @@ exports.employeeService = {
             return { message: "Get all employee by position sucessfully", data };
         }
         catch (error) {
-            console.error(`Failed to get employees by position`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error(`Failed to get employees by position`, error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -209,9 +209,9 @@ exports.employeeService = {
             });
         }
         catch (error) {
-            console.error("create employee failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("create employee failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -248,9 +248,9 @@ exports.employeeService = {
             });
         }
         catch (error) {
-            console.error("updated employees failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("updated employees failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -267,9 +267,9 @@ exports.employeeService = {
             }
         }
         catch (error) {
-            console.error("❌ sync employee failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ sync employee failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -292,9 +292,9 @@ exports.employeeService = {
             });
         }
         catch (error) {
-            console.error("delete employees failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("delete employees failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -334,9 +334,9 @@ exports.employeeService = {
             });
         }
         catch (error) {
-            console.error("export excel employee failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("export excel employee failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

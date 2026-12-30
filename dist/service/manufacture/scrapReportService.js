@@ -144,9 +144,9 @@ exports.scrapReportService = {
             };
         }
         catch (error) {
-            console.error("❌ get scrap reports by field failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ get scrap reports by field failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -185,9 +185,9 @@ exports.scrapReportService = {
             });
         }
         catch (error) {
-            console.error("Error create scrap report:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error create scrap report:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -232,9 +232,9 @@ exports.scrapReportService = {
             });
         }
         catch (error) {
-            console.error("Error update scrap report:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error update scrap report:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -260,9 +260,9 @@ exports.scrapReportService = {
             });
         }
         catch (error) {
-            console.error(`❌ ${status} scrap report failed:`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error(`❌ ${status} scrap report failed:`, error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -312,9 +312,9 @@ exports.scrapReportService = {
             });
         }
         catch (error) {
-            console.error("❌ allocate scrap report failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ allocate scrap report failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -381,9 +381,9 @@ exports.scrapReportService = {
             }
         }
         catch (error) {
-            console.error("Error add Report waste norm paper:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error add Report waste norm paper:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -421,9 +421,9 @@ exports.scrapReportService = {
             });
         }
         catch (error) {
-            console.error("Error delete scrap report:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error delete scrap report:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

@@ -42,8 +42,8 @@ export const planDeliveryConfirmService = {
 
       return { message: "Get orders waiting plan confirm successfully", data };
     } catch (error) {
-      console.error("Error getOrdersWaitingPlanConfirm:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error getOrdersWaitingPlanConfirm:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -201,8 +201,8 @@ export const planDeliveryConfirmService = {
             : "Đã từ chối ngày giao hàng và thông báo cho Sale",
       };
     } catch (error) {
-      console.error("Error handlePlanDeliveryConfirmation:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error handlePlanDeliveryConfirmation:", error);
       throw AppError.ServerError(error);
     }
   },

@@ -82,8 +82,8 @@ export const planningStatusService = {
 
       return { message: `get order accept by ${field} successfully`, data: finalData };
     } catch (error) {
-      console.error(`Failed to get orders by ${field}:`, error);
       if (error instanceof AppError) throw error;
+      console.error(`Failed to get orders by ${field}:`, error);
       throw AppError.ServerError(error);
     }
   },
@@ -211,8 +211,8 @@ export const planningStatusService = {
         };
       });
     } catch (error) {
-      console.error("planningOrder error:", error);
       if (error instanceof AppError) throw error;
+      console.error("planningOrder error:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -305,8 +305,8 @@ export const planningStatusService = {
         });
       });
     } catch (error) {
-      console.error("back order failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("back order failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -408,8 +408,8 @@ export const planningStatusService = {
         return { message: "planning updated successfully" };
       });
     } catch (error) {
-      console.error("error to cancel or continue planning stop:", error);
       if (error instanceof AppError) throw error;
+      console.error("error to cancel or continue planning stop:", error);
       throw AppError.ServerError(error);
     }
   },

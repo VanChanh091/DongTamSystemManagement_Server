@@ -66,9 +66,9 @@ exports.notificationService = {
             });
         }
         catch (error) {
-            console.error("Error in confirm request change info order:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in confirm request change info order:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -145,9 +145,9 @@ exports.notificationService = {
             });
         }
         catch (error) {
-            console.error("Error in confirmAllNotifications:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in confirmAllNotifications:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

@@ -3,15 +3,17 @@
     <channel>
         <title>DongTam Updates</title>
         <item>
-            <title>Version 5.0.5</title>
-            <sparkle:version>5.0.5</sparkle:version>
+            <title>Version 5.0.6</title>
+            <sparkle:version>5.0.6</sparkle:version>
             <description>
-                Thêm nút Gửi yêu cầu hủy hoặc đổi ngày giao hàng tại màn hình tổng hợp đơn
-                Kiểm tra trạng thái hoàn thành và số lượng sản xuất trước khi gửi yêu cầu thay đổi đơn hàng, hiển thị thông báo lỗi rõ ràng
-                Cập nhật báo cáo doanh số tháng lọc theo nhân viên phụ trách khách hàng
-                Sửa lỗi đánh dấu đã đọc thông báo xác nhận ngày giao hàng theo từng người dùng
+                Thêm chức năng báo cáo phế liệu pallet, xem trước phân bổ tại QC.
+                Cải tiến tùy chỉnh giao diện: tách riêng màu chủ đề và màu nút bấm, tự động tối ưu độ tương phản chữ.
+                Thêm chức năng hoàn tác thanh toán phiếu xuất kho và tự động khôi phục tiền đặt cọc đơn hàng.
+                Thêm màn hình quản lý chức vụ công ty và chọn chức vụ trong biểu mẫu nhân viên.
+                Thêm chức năng xóa đơn phí trong kho, cập nhật giao diện cảnh báo công nợ.
+                Sửa lỗi xung đột dữ liệu khi làm mới danh sách đơn hàng theo xe giao hàng.
             </description>
-            <pubDate>Sat, 26 December 2026</pubDate>
+            <pubDate>Wed, 30 December 2026</pubDate>
             <enclosure url="dongtam.exe"
                     sparkle:os="windows"
                     length="12345678"

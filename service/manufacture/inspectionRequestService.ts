@@ -89,8 +89,8 @@ export const inspectionRequestService = {
 
       return { message: "Yêu cầu kiểm tra đã được tạo thành công", data: newRequest };
     } catch (error) {
-      console.error("Error creating inspection request:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error creating inspection request:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -182,8 +182,8 @@ export const inspectionRequestService = {
           assignedTo: userName,
         });
       } catch (error) {
-        console.error("Error emitting inspection status changed:", error);
         if (error instanceof AppError) throw error;
+        console.error("Error emitting inspection status changed:", error);
       }
 
       return {
@@ -192,8 +192,8 @@ export const inspectionRequestService = {
         data: updatedRequest,
       };
     } catch (error) {
-      console.error("Error qc received request:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error qc received request:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -242,8 +242,8 @@ export const inspectionRequestService = {
           completedBy: updatedRequest.completedBy,
         });
       } catch (error) {
-        console.error("Error emitting inspection completed:", error);
         if (error instanceof AppError) throw error;
+        console.error("Error emitting inspection completed:", error);
       }
 
       return {
@@ -252,8 +252,8 @@ export const inspectionRequestService = {
         data: updatedRequest,
       };
     } catch (error) {
-      console.error("Error updating inspection request:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error updating inspection request:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -267,8 +267,8 @@ export const inspectionRequestService = {
       });
       return { message: "Lấy danh sách yêu cầu kiểm tra thành công", data: requests };
     } catch (error) {
-      console.error("Error getting inspection requests by planning:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error getting inspection requests by planning:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -283,8 +283,8 @@ export const inspectionRequestService = {
       });
       return { message: "Lấy danh sách yêu cầu kiểm tra đang chờ thành công", data: requests };
     } catch (error) {
-      console.error("Error getting pending inspection requests:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error getting pending inspection requests:", error);
       throw AppError.ServerError(error);
     }
   },

@@ -157,8 +157,8 @@ export const productService = {
         };
       }
     } catch (error) {
-      console.error(`❌ Failed to get product by ${field}:`, error);
       if (error instanceof AppError) throw error;
+      console.error(`❌ Failed to get product by ${field}:`, error);
       throw AppError.ServerError(error);
     }
   },
@@ -223,8 +223,8 @@ export const productService = {
         return { message: "Product created successfully", data: newProduct };
       });
     } catch (error) {
-      console.error("❌ add product failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ add product failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -262,8 +262,8 @@ export const productService = {
         return { message: "Product updated successfully", data: result };
       });
     } catch (error) {
-      console.error("❌ Update product error:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ Update product error:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -280,8 +280,8 @@ export const productService = {
         });
       }
     } catch (error) {
-      console.error("❌ sync product failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ sync product failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -324,8 +324,8 @@ export const productService = {
         return { message: "Product deleted successfully" };
       });
     } catch (error) {
-      console.error("❌ Delete product error:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ Delete product error:", error);
       throw AppError.ServerError(error);
     }
   },

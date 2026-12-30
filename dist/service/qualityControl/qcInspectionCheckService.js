@@ -124,9 +124,9 @@ exports.qcInspectionService = {
             };
         }
         catch (error) {
-            console.error("Failed to get Qc Inspection Paper by field:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Failed to get Qc Inspection Paper by field:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -212,9 +212,9 @@ exports.qcInspectionService = {
             });
         }
         catch (error) {
-            console.error("Error checking inspection paper:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error checking inspection paper:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -281,9 +281,9 @@ exports.qcInspectionService = {
             return { message: "Summarized inspection errors successfully", data: summaryData };
         }
         catch (error) {
-            console.error("Error summing errors in inspection:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error summing errors in inspection:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -366,9 +366,9 @@ exports.qcInspectionService = {
             };
         }
         catch (error) {
-            console.error("Failed to get Qc Inspection Box by field:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Failed to get Qc Inspection Box by field:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -454,9 +454,9 @@ exports.qcInspectionService = {
             });
         }
         catch (error) {
-            console.error("Error checking inspection box:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error checking inspection box:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -484,9 +484,9 @@ exports.qcInspectionService = {
             });
         }
         catch (error) {
-            console.error("Export Excel inspection paper error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Export Excel inspection paper error:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -513,9 +513,9 @@ exports.qcInspectionService = {
             });
         }
         catch (error) {
-            console.error("Export Excel inspection box error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Export Excel inspection box error:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

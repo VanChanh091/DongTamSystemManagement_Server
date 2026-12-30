@@ -36,8 +36,8 @@ export const adminCriteriaCheckService = {
         data: mapped,
       };
     } catch (error) {
-      console.error("get all Qc Criteria check failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("get all Qc Criteria check failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -83,8 +83,8 @@ export const adminCriteriaCheckService = {
         data: mapped,
       };
     } catch (error) {
-      console.error("create Qc Criteria check failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("create Qc Criteria check failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -115,8 +115,8 @@ export const adminCriteriaCheckService = {
         message: `update Qc Criteria ${isPaperBool ? "Paper" : "Box"} successfully`,
       };
     } catch (error) {
-      console.error("update Qc Criteria failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("update Qc Criteria failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -128,8 +128,8 @@ export const adminCriteriaCheckService = {
         message: `delete Qc Criteria ${isPaper === "true" ? "Paper" : "Box"} successfully`,
       };
     } catch (error) {
-      console.error("delete Qc Criteria failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("delete Qc Criteria failed:", error);
       throw AppError.ServerError(error);
     }
   },

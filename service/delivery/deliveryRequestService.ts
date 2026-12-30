@@ -56,8 +56,8 @@ export const deliveryRequestService = {
         data: finalData,
       };
     } catch (error) {
-      console.error("❌ get delivery request failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ get delivery request failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -75,8 +75,8 @@ export const deliveryRequestService = {
         data: plan,
       };
     } catch (error) {
-      console.error("❌ get delivery plan detail for edit:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ get delivery plan detail for edit:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -215,8 +215,8 @@ export const deliveryRequestService = {
         return { message: "Sync delivery plan success" };
       });
     } catch (error) {
-      console.error("❌ Sync delivery plan failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ Sync delivery plan failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -253,8 +253,8 @@ export const deliveryRequestService = {
         return { message: "Chốt kế hoạch giao hàng thành công" };
       });
     } catch (error) {
-      console.error("❌ confirm delivery planning failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ confirm delivery planning failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -306,8 +306,8 @@ export const deliveryRequestService = {
         return { message: "Trả yêu cầu giao hàng thành công" };
       });
     } catch (error) {
-      console.error("❌ Back delivery request to planning failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ Back delivery request to planning failed:", error);
       throw AppError.ServerError(error);
     }
   },

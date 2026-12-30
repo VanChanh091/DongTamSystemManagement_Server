@@ -60,8 +60,8 @@ export const adminService = {
 
       return { message: `get item by id: ${itemId}`, data: item };
     } catch (error) {
-      console.error(`failed to get item by id: ${itemId}`, error);
       if (error instanceof AppError) throw error;
+      console.error(`failed to get item by id: ${itemId}`, error);
       throw AppError.ServerError(error);
     }
   },
@@ -73,8 +73,8 @@ export const adminService = {
         return { message: "create item successfully", data: newItem };
       });
     } catch (error) {
-      console.error("create item failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("create item failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -105,8 +105,8 @@ export const adminService = {
         return { message: "update item successfully", data: { itemId, ...dataUpdated } };
       });
     } catch (error) {
-      console.error("update item failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("update item failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -122,8 +122,8 @@ export const adminService = {
 
       return { message: "delete item successfully" };
     } catch (error) {
-      console.error("delete item failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("delete item failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -436,8 +436,8 @@ export const adminService = {
 
       return result;
     } catch (error) {
-      console.error("failed to update order", error);
       if (error instanceof AppError) throw error;
+      console.error("failed to update order", error);
       throw AppError.ServerError(error);
     }
   },
@@ -526,8 +526,8 @@ export const adminService = {
         message: "Đã gửi mã OTP xác nhận tới Telegram. Mã có hiệu lực trong 30 phút!",
       };
     } catch (error) {
-      console.error("Lỗi gửi OTP Telegram:", error);
       if (error instanceof AppError) throw error;
+      console.error("Lỗi gửi OTP Telegram:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -595,8 +595,8 @@ export const adminService = {
 
       return { message: "Đã gửi yêu cầu duyệt đơn hàng lên Admin", data: order };
     } catch (error) {
-      console.error("Error in escalateOrderToAdmin:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in escalateOrderToAdmin:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -645,8 +645,8 @@ export const adminService = {
         return { message: "User role updated successfully", data: sanitizedData };
       });
     } catch (error) {
-      console.error("Error updating user role:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error updating user role:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -680,8 +680,8 @@ export const adminService = {
         return { message: "Permissions updated successfully", data: user };
       });
     } catch (error) {
-      console.error("Error updating permissions:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error updating permissions:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -700,8 +700,8 @@ export const adminService = {
         return { message: "User department updated successfully", data: user };
       });
     } catch (error) {
-      console.error("Error updating user department:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error updating user department:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -736,8 +736,8 @@ export const adminService = {
         return { message: "Passwords reset successfully" };
       });
     } catch (error) {
-      console.error("Error resetting passwords:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error resetting passwords:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -764,8 +764,8 @@ export const adminService = {
         return { message: "User deleted successfully" };
       });
     } catch (error) {
-      console.error("Error deleting user:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error deleting user:", error);
       throw AppError.ServerError(error);
     }
   },

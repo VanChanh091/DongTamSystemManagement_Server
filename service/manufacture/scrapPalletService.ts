@@ -134,8 +134,8 @@ export const scrapPalletService = {
         currentPage: safePage,
       };
     } catch (error) {
-      console.error("❌ list scrap pallet reports failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ list scrap pallet reports failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -175,8 +175,8 @@ export const scrapPalletService = {
         data: created,
       };
     } catch (error) {
-      console.error("❌ create scrap pallet report failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ create scrap pallet report failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -235,8 +235,8 @@ export const scrapPalletService = {
         data: updated,
       };
     } catch (error) {
-      console.error("❌ update scrap pallet report failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ update scrap pallet report failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -268,8 +268,8 @@ export const scrapPalletService = {
 
       return { message: "Xóa phiếu phế liệu pallet thành công" };
     } catch (error) {
-      console.error("❌ delete scrap pallet report failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ delete scrap pallet report failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -320,8 +320,8 @@ export const scrapPalletService = {
         data: rejected,
       };
     } catch (error) {
-      console.error("❌ reject scrap pallet report failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ reject scrap pallet report failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -371,8 +371,8 @@ export const scrapPalletService = {
         },
       };
     } catch (error) {
-      console.error("❌ preview allocate scrap pallet failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ preview allocate scrap pallet failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -462,8 +462,8 @@ export const scrapPalletService = {
         data: result,
       };
     } catch (error) {
-      console.error("❌ allocate scrap pallet failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ allocate scrap pallet failed:", error);
       throw AppError.ServerError(error);
     }
   },

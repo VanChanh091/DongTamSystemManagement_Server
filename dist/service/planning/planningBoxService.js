@@ -56,9 +56,9 @@ exports.planningBoxService = {
             return { message: `get planning by machine: ${machine}`, data: planning };
         }
         catch (error) {
-            console.error("❌ get planning box failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ get planning box failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -240,9 +240,9 @@ exports.planningBoxService = {
             };
         }
         catch (error) {
-            console.error(`Failed to get customers by ${field}`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error(`Failed to get customers by ${field}`, error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -357,9 +357,9 @@ exports.planningBoxService = {
             });
         }
         catch (error) {
-            console.error("❌ accept lack qty failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ accept lack qty failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -418,9 +418,9 @@ exports.planningBoxService = {
             });
         }
         catch (error) {
-            console.error("❌ update index & time running failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ update index & time running failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

@@ -283,8 +283,8 @@ export const customerService = {
         ...(isDegraded ? { isDegraded: true } : {}),
       };
     } catch (error) {
-      console.error(`Failed to get customers by ${field}`, error);
       if (error instanceof AppError) throw error;
+      console.error(`Failed to get customers by ${field}`, error);
       throw AppError.ServerError(error);
     }
   },
@@ -301,8 +301,8 @@ export const customerService = {
         raw: true,
       });
     } catch (error) {
-      console.error("Failed to get all user sale", error);
       if (error instanceof AppError) throw error;
+      console.error("Failed to get all user sale", error);
       throw AppError.ServerError(error);
     }
   },
@@ -385,8 +385,8 @@ export const customerService = {
         return { message: "Customer created successfully", data: newCustomer };
       });
     } catch (error) {
-      console.error("❌ Failed to create customer:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ Failed to create customer:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -437,8 +437,8 @@ export const customerService = {
         return { message: "Customer updated successfully", data: customerUpdated };
       });
     } catch (error) {
-      console.error("❌ Update customer failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ Update customer failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -456,8 +456,8 @@ export const customerService = {
         });
       }
     } catch (error) {
-      console.error("❌ sync customer failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ sync customer failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -495,8 +495,8 @@ export const customerService = {
         return { message: "Customer deleted successfully" };
       });
     } catch (error) {
-      console.error("❌ Delete customer failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ Delete customer failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -539,8 +539,8 @@ export const customerService = {
     try {
       await exportCustomerInfoPDF(res, customerId);
     } catch (error) {
-      console.error("❌ Export Customer PDF error:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ Export Customer PDF error:", error);
       throw AppError.ServerError(error);
     }
   },

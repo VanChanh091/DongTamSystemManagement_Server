@@ -166,6 +166,11 @@ app.use((err: any, req: Request, res: Response, next: NextFunction) => {
 
   // Lỗi nghiệp vụ (client gây ra)
   if (err instanceof AppError && err.isOperational) {
+    if (process.env.NODE_ENV !== "production") {
+      console.warn(
+        `[${err.statusCode}] ${req.method} ${req.originalUrl} -> ${err.errorCode ?? err.status}: ${err.message}`,
+      );
+    }
     return res.status(err.statusCode).json({
       message: err.message,
       errorCode: err.errorCode,
@@ -203,7 +208,7 @@ process.on("uncaughtException", async (error) => {
 });
 
 server.listen({ port: Number(process.env.PORT) || 5000, host: "0.0.0.0" }, async (err?: Error) => {
-  if (err) console.log(err);
+  if (err) console.error(err);
 
   await connectDB();
 

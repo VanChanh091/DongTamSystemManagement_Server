@@ -93,9 +93,9 @@ exports.scrapPalletService = {
             };
         }
         catch (error) {
-            console.error("❌ list scrap pallet reports failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ list scrap pallet reports failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -120,9 +120,9 @@ exports.scrapPalletService = {
             };
         }
         catch (error) {
-            console.error("❌ create scrap pallet report failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ create scrap pallet report failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -159,9 +159,9 @@ exports.scrapPalletService = {
             };
         }
         catch (error) {
-            console.error("❌ update scrap pallet report failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ update scrap pallet report failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -185,9 +185,9 @@ exports.scrapPalletService = {
             return { message: "Xóa phiếu phế liệu pallet thành công" };
         }
         catch (error) {
-            console.error("❌ delete scrap pallet report failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ delete scrap pallet report failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -220,9 +220,9 @@ exports.scrapPalletService = {
             };
         }
         catch (error) {
-            console.error("❌ reject scrap pallet report failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ reject scrap pallet report failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -261,9 +261,9 @@ exports.scrapPalletService = {
             };
         }
         catch (error) {
-            console.error("❌ preview allocate scrap pallet failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ preview allocate scrap pallet failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -328,9 +328,9 @@ exports.scrapPalletService = {
             };
         }
         catch (error) {
-            console.error("❌ allocate scrap pallet failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ allocate scrap pallet failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

@@ -76,9 +76,9 @@ exports.adminPaperCodeService = {
             return result;
         }
         catch (error) {
-            console.error("Update supplier failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Update supplier failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -101,9 +101,9 @@ exports.adminPaperCodeService = {
             return result;
         }
         catch (error) {
-            console.error("Toggle active supplier failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Toggle active supplier failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -148,9 +148,9 @@ exports.adminPaperCodeService = {
             return result;
         }
         catch (error) {
-            console.error("create supplier paper codes failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("create supplier paper codes failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -208,9 +208,9 @@ exports.adminPaperCodeService = {
             return result;
         }
         catch (error) {
-            console.error("update supplier paper codes failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("update supplier paper codes failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -265,9 +265,9 @@ exports.adminPaperCodeService = {
             return result;
         }
         catch (error) {
-            console.error("create paper classification failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("create paper classification failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -332,9 +332,9 @@ exports.adminPaperCodeService = {
             return result;
         }
         catch (error) {
-            console.error("update paper classification failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("update paper classification failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

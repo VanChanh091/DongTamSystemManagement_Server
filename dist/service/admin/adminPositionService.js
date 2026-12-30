@@ -47,9 +47,9 @@ exports.adminPositionService = {
             return { message: "Get company positions successfully", data: mapped };
         }
         catch (error) {
-            console.error("Error getPositions:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error getPositions:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -75,9 +75,9 @@ exports.adminPositionService = {
             return { message: "Tạo chức vụ thành công", data: mapPosition(created) };
         }
         catch (error) {
-            console.error("Error createPosition:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error createPosition:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -118,9 +118,9 @@ exports.adminPositionService = {
             return { message: "Cập nhật chức vụ thành công", data: mapPosition(updated) };
         }
         catch (error) {
-            console.error("Error updatePosition:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error updatePosition:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -138,9 +138,9 @@ exports.adminPositionService = {
             return await masterDictionaryService_1.masterDictionaryService.deleteBatchItems(validIds, masterDictionaryRegistry_1.DICTIONARY_CATEGORIES.COMPANY_POSITION);
         }
         catch (error) {
-            console.error("Error deletePositions:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error deletePositions:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

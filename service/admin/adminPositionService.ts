@@ -57,8 +57,8 @@ export const adminPositionService = {
 
       return { message: "Get company positions successfully", data: mapped };
     } catch (error) {
-      console.error("Error getPositions:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error getPositions:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -101,8 +101,8 @@ export const adminPositionService = {
 
       return { message: "Tạo chức vụ thành công", data: mapPosition(created) };
     } catch (error) {
-      console.error("Error createPosition:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error createPosition:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -162,8 +162,8 @@ export const adminPositionService = {
 
       return { message: "Cập nhật chức vụ thành công", data: mapPosition(updated) };
     } catch (error) {
-      console.error("Error updatePosition:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error updatePosition:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -195,8 +195,8 @@ export const adminPositionService = {
         DICTIONARY_CATEGORIES.COMPANY_POSITION,
       );
     } catch (error) {
-      console.error("Error deletePositions:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error deletePositions:", error);
       throw AppError.ServerError(error);
     }
   },

@@ -133,8 +133,8 @@ export const inboundService = {
 
       return responseData;
     } catch (error) {
-      console.error("Failed to get box waiting checked", error);
       if (error instanceof AppError) throw error;
+      console.error("Failed to get box waiting checked", error);
       throw AppError.ServerError(error);
     }
   },
@@ -156,8 +156,8 @@ export const inboundService = {
 
       return { message: "get db planning detail succesfully", data: stages };
     } catch (error) {
-      console.error("Failed to get box waiting checked", error);
       if (error instanceof AppError) throw error;
+      console.error("Failed to get box waiting checked", error);
       throw AppError.ServerError(error);
     }
   },
@@ -317,8 +317,8 @@ export const inboundService = {
         data: inboundRecord,
       };
     } catch (error) {
-      console.error("Error inbound paper:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error inbound paper:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -477,8 +477,8 @@ export const inboundService = {
         data: inboundRecord,
       };
     } catch (error) {
-      console.error("Error inbound box:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error inbound box:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -553,8 +553,8 @@ export const inboundService = {
 
       return responseData;
     } catch (error) {
-      console.error("get all inbound history failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("get all inbound history failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -640,8 +640,8 @@ export const inboundService = {
         currentPage: searchResult.page,
       };
     } catch (error) {
-      console.error(`get inbound history by ${field} failed:`, error);
       if (error instanceof AppError) throw error;
+      console.error(`get inbound history by ${field} failed:`, error);
       throw AppError.ServerError(error);
     }
   },

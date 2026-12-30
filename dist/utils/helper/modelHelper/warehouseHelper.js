@@ -131,7 +131,7 @@ const syncDataOutbound = async (outboundId, orderIds, transaction) => {
         }
     }
     catch (error) {
-        console.log("err to sync data outbound: ", error);
+        console.error("err to sync data outbound: ", error);
         throw appError_1.AppError.ServerError(error);
     }
 };

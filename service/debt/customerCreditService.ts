@@ -126,8 +126,8 @@ export const customerCreditService = {
         managerMaxPaymentTermDays: getManagerMaxPaymentTermDays(),
       };
     } catch (error) {
-      console.error("Error in getCreditRequests:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in getCreditRequests:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -258,8 +258,8 @@ export const customerCreditService = {
           "CREDIT_REQUEST_ALREADY_PENDING",
         );
       }
-      console.error("Error in createCreditRequest:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in createCreditRequest:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -431,8 +431,8 @@ export const customerCreditService = {
           "CREDIT_REQUEST_ALREADY_PENDING",
         );
       }
-      console.error("Error in updateCreditRequest:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in updateCreditRequest:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -488,8 +488,8 @@ export const customerCreditService = {
 
       return result;
     } catch (error) {
-      console.error("Error in deleteCreditRequest:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in deleteCreditRequest:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -715,8 +715,8 @@ export const customerCreditService = {
 
       return responseData;
     } catch (error) {
-      console.error("Error in updateCreditRequestStatus:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error in updateCreditRequestStatus:", error);
       throw AppError.ServerError(error);
     }
   },

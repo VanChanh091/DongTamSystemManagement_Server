@@ -173,8 +173,8 @@ export const deliveryEstimateService = {
         currentPage: searchResult.page,
       };
     } catch (error) {
-      console.error(`Failed to get planning estimate by ${field}`, error);
       if (error instanceof AppError) throw error;
+      console.error(`Failed to get planning estimate by ${field}`, error);
       throw AppError.ServerError(error);
     }
   },
@@ -325,8 +325,8 @@ export const deliveryEstimateService = {
         return { message: "Xác nhận đăng ký giao hàng thành công" };
       });
     } catch (error) {
-      console.error("❌ confirm ready delivery planning failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ confirm ready delivery planning failed:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -486,8 +486,8 @@ export const deliveryEstimateService = {
         };
       });
     } catch (error) {
-      console.error("❌ Close planning failed:", error);
       if (error instanceof AppError) throw error;
+      console.error("❌ Close planning failed:", error);
       throw AppError.ServerError(error);
     }
   },

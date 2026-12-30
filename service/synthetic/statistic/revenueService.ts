@@ -637,8 +637,8 @@ export const statisticRevenueService = {
         pageSize,
       };
     } catch (error) {
-      console.error("Error getting multi-year revenue report:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error getting multi-year revenue report:", error);
       throw AppError.ServerError(error);
     }
   },

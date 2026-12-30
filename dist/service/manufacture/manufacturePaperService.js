@@ -63,9 +63,9 @@ exports.manuPaperService = {
             };
         }
         catch (error) {
-            console.error("Failed to get planning paper", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Failed to get planning paper", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -87,9 +87,9 @@ exports.manuPaperService = {
             return { message: "Get planning papers by date and shift successfully", data: plannings };
         }
         catch (error) {
-            console.error("Error get paper by date:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error get paper by date:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -286,9 +286,9 @@ exports.manuPaperService = {
             return result;
         }
         catch (error) {
-            console.error("Error add Report paper:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error add Report paper:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -451,9 +451,9 @@ exports.manuPaperService = {
             });
         }
         catch (error) {
-            console.error("Error update Report paper:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error update Report paper:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -479,9 +479,9 @@ exports.manuPaperService = {
             }
         }
         catch (error) {
-            console.error("Error update meilisearch paper box:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error update meilisearch paper box:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -551,9 +551,9 @@ exports.manuPaperService = {
             return result;
         }
         catch (error) {
-            console.error("Error confirming producing paper:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error confirming producing paper:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -575,9 +575,9 @@ exports.manuPaperService = {
             });
         }
         catch (error) {
-            console.log(`error request complete planning paper`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error(`error request complete planning paper`, error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -601,9 +601,9 @@ exports.manuPaperService = {
             });
         }
         catch (error) {
-            console.log(`error confirm fixed error`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error(`error confirm fixed error`, error);
             throw appError_1.AppError.ServerError(error);
         }
     },

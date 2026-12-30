@@ -23,9 +23,9 @@ exports.adminConfigService = {
             return { message: "Get delivery lead times successfully", data: items };
         }
         catch (error) {
-            console.error("Error getDeliveryLeadTimes:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error getDeliveryLeadTimes:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -35,9 +35,9 @@ exports.adminConfigService = {
             return { message: "Tạo định mức ngày giao hàng thành công", data: created };
         }
         catch (error) {
-            console.error("Error createDeliveryLeadTime:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error createDeliveryLeadTime:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -59,9 +59,9 @@ exports.adminConfigService = {
             return { message: "Cập nhật định mức ngày giao hàng thành công", data: updated };
         }
         catch (error) {
-            console.error("Error updateDeliveryLeadTime:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error updateDeliveryLeadTime:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -74,9 +74,9 @@ exports.adminConfigService = {
             return { message: "Xóa định mức ngày giao hàng thành công" };
         }
         catch (error) {
-            console.error("Error deleteDeliveryLeadTime:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error deleteDeliveryLeadTime:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

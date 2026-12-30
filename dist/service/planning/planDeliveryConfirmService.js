@@ -41,9 +41,9 @@ exports.planDeliveryConfirmService = {
             return { message: "Get orders waiting plan confirm successfully", data };
         }
         catch (error) {
-            console.error("Error getOrdersWaitingPlanConfirm:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error getOrdersWaitingPlanConfirm:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -164,9 +164,9 @@ exports.planDeliveryConfirmService = {
             };
         }
         catch (error) {
-            console.error("Error handlePlanDeliveryConfirmation:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error handlePlanDeliveryConfirmation:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

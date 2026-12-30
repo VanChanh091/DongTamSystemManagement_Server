@@ -70,8 +70,8 @@ export const manuBoxService = {
 
       return { message: `get planning by machine: ${machine}`, data: allPlannings };
     } catch (error) {
-      console.error("Failed to get planning box", error);
       if (error instanceof AppError) throw error;
+      console.error("Failed to get planning box", error);
       throw AppError.ServerError(error);
     }
   },
@@ -231,8 +231,8 @@ export const manuBoxService = {
         };
       });
     } catch (error) {
-      console.error("Error add Report Production:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error add Report Production:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -337,8 +337,8 @@ export const manuBoxService = {
         return { message: "Update Report successfully", data: oldReport };
       });
     } catch (error) {
-      console.error("Error update Report box:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error update Report box:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -375,8 +375,8 @@ export const manuBoxService = {
         });
       }
     } catch (error) {
-      console.error("Error update meilisearch for box:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error update meilisearch for box:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -458,8 +458,8 @@ export const manuBoxService = {
 
       return result;
     } catch (error) {
-      console.error("Error confirming producing box:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error confirming producing box:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -497,8 +497,8 @@ export const manuBoxService = {
         return { message: "Yêu cầu nhập kho đã được gửi" };
       });
     } catch (error) {
-      console.error("Error confirming producing box:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error confirming producing box:", error);
       throw AppError.ServerError(error);
     }
   },
@@ -555,8 +555,8 @@ export const manuBoxService = {
         return { message: "Confirm fixed error successfully" };
       });
     } catch (error) {
-      console.error("Error confirming fixed error:", error);
       if (error instanceof AppError) throw error;
+      console.error("Error confirming fixed error:", error);
       throw AppError.ServerError(error);
     }
   },

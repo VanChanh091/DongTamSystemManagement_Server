@@ -130,9 +130,9 @@ exports.productService = {
             }
         }
         catch (error) {
-            console.error(`❌ Failed to get product by ${field}:`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error(`❌ Failed to get product by ${field}:`, error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -179,9 +179,9 @@ exports.productService = {
             });
         }
         catch (error) {
-            console.error("❌ add product failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ add product failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -211,9 +211,9 @@ exports.productService = {
             });
         }
         catch (error) {
-            console.error("❌ Update product error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ Update product error:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -229,9 +229,9 @@ exports.productService = {
             }
         }
         catch (error) {
-            console.error("❌ sync product failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ sync product failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -266,9 +266,9 @@ exports.productService = {
             });
         }
         catch (error) {
-            console.error("❌ Delete product error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("❌ Delete product error:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

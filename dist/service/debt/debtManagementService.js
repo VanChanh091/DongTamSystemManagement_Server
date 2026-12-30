@@ -93,9 +93,9 @@ exports.debtManagementService = {
             };
         }
         catch (error) {
-            console.error("Error in getCustomerDebtSummary:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in getCustomerDebtSummary:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -141,9 +141,9 @@ exports.debtManagementService = {
             });
         }
         catch (error) {
-            console.error("Error occurred while closing debt for single customer:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error occurred while closing debt for single customer:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -198,9 +198,9 @@ exports.debtManagementService = {
             });
         }
         catch (error) {
-            console.error("Error in process auto debt closing:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in process auto debt closing:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -354,9 +354,9 @@ exports.debtManagementService = {
             });
         }
         catch (error) {
-            console.error("Error occurred while processing customer payment:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error occurred while processing customer payment:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -434,9 +434,9 @@ exports.debtManagementService = {
             });
         }
         catch (error) {
-            console.error("Error occurred while importing payment amounts from Excel:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error occurred while importing payment amounts from Excel:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -466,9 +466,9 @@ exports.debtManagementService = {
             });
         }
         catch (error) {
-            console.error("Error occurred while writing off debt:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error occurred while writing off debt:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -499,9 +499,9 @@ exports.debtManagementService = {
             };
         }
         catch (error) {
-            console.error("Error in getCustomerSurpluses:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in getCustomerSurpluses:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -521,9 +521,9 @@ exports.debtManagementService = {
             };
         }
         catch (error) {
-            console.error("Error get available surplus for deposit:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error get available surplus for deposit:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

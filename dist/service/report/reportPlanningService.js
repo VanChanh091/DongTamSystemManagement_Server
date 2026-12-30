@@ -67,9 +67,9 @@ exports.reportPlanningService = {
             return responseData;
         }
         catch (error) {
-            console.error("get all reportPaper failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("get all reportPaper failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -133,9 +133,9 @@ exports.reportPlanningService = {
             };
         }
         catch (error) {
-            console.error(`Failed to get report paper by ${field}:`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error(`Failed to get report paper by ${field}:`, error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -175,9 +175,9 @@ exports.reportPlanningService = {
             return responseData;
         }
         catch (error) {
-            console.error("get all reportBox failed:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("get all reportBox failed:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -237,9 +237,9 @@ exports.reportPlanningService = {
             };
         }
         catch (error) {
-            console.error(`Failed to get report paper by ${field}:`, error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error(`Failed to get report paper by ${field}:`, error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -273,9 +273,9 @@ exports.reportPlanningService = {
             });
         }
         catch (error) {
-            console.error("Export Excel error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Export Excel error:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -311,9 +311,9 @@ exports.reportPlanningService = {
             });
         }
         catch (error) {
-            console.error("Export Excel error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Export Excel error:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

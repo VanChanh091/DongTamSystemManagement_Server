@@ -67,9 +67,9 @@ exports.manuBoxService = {
             return { message: `get planning by machine: ${machine}`, data: allPlannings };
         }
         catch (error) {
-            console.error("Failed to get planning box", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Failed to get planning box", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -201,9 +201,9 @@ exports.manuBoxService = {
             });
         }
         catch (error) {
-            console.error("Error add Report Production:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error add Report Production:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -274,9 +274,9 @@ exports.manuBoxService = {
             });
         }
         catch (error) {
-            console.error("Error update Report box:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error update Report box:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -307,9 +307,9 @@ exports.manuBoxService = {
             }
         }
         catch (error) {
-            console.error("Error update meilisearch for box:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error update meilisearch for box:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -379,9 +379,9 @@ exports.manuBoxService = {
             return result;
         }
         catch (error) {
-            console.error("Error confirming producing box:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error confirming producing box:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -408,9 +408,9 @@ exports.manuBoxService = {
             });
         }
         catch (error) {
-            console.error("Error confirming producing box:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error confirming producing box:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -447,9 +447,9 @@ exports.manuBoxService = {
             });
         }
         catch (error) {
-            console.error("Error confirming fixed error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error confirming fixed error:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },

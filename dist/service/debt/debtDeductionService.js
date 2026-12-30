@@ -92,9 +92,9 @@ exports.debtDeductionService = {
             return responseData;
         }
         catch (error) {
-            console.error("Error in getRequests:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in getRequests:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -200,9 +200,9 @@ exports.debtDeductionService = {
             };
         }
         catch (error) {
-            console.error("Error in getDebtDeductionByFields:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in getDebtDeductionByFields:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -306,9 +306,9 @@ exports.debtDeductionService = {
             };
         }
         catch (error) {
-            console.error("Error in createRequest:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in createRequest:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -400,9 +400,9 @@ exports.debtDeductionService = {
             };
         }
         catch (error) {
-            console.error("Error in updateRequest:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in updateRequest:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -429,9 +429,9 @@ exports.debtDeductionService = {
             });
         }
         catch (error) {
-            console.error("Error in deleteRequest:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in deleteRequest:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -570,9 +570,9 @@ exports.debtDeductionService = {
             return responseData;
         }
         catch (error) {
-            console.error("Error in updateRequestStatus:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in updateRequestStatus:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -627,9 +627,9 @@ exports.debtDeductionService = {
             return responseMessage;
         }
         catch (error) {
-            console.error("Error in requestUrgentOtp:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in requestUrgentOtp:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -685,9 +685,9 @@ exports.debtDeductionService = {
             return txResult;
         }
         catch (error) {
-            console.error("Error in verifyUrgentOtpAndApprove:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in verifyUrgentOtpAndApprove:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -746,9 +746,9 @@ exports.debtDeductionService = {
             });
         }
         catch (error) {
-            console.error("Error in cancelDepositRequest:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Error in cancelDepositRequest:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
@@ -779,9 +779,9 @@ exports.debtDeductionService = {
             });
         }
         catch (error) {
-            console.error("Export Excel error:", error);
             if (error instanceof appError_1.AppError)
                 throw error;
+            console.error("Export Excel error:", error);
             throw appError_1.AppError.ServerError(error);
         }
     },
