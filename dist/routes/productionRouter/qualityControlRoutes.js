@@ -10,6 +10,7 @@ const permissionMiddleware_1 = require("../../middlewares/permissionMiddleware")
 const scrapReportController_1 = require("../../controller/user/scrap/scrapReportController");
 const qcInspectionController_1 = require("../../controller/user/QC/qcInspectionController");
 const inspectionRequestController_1 = require("../../controller/user/QC/inspectionRequestController");
+const scrapPalletController_1 = require("../../controller/user/scrap/scrapPalletController");
 const router = (0, express_1.Router)();
 const authorizeQcAccess = ({ departments = [], permissions = [], requireDept = true, } = {}) => (0, permissionMiddleware_1.authorizeAccess)({
     departments: [...new Set(["QC", ...departments])],
@@ -34,5 +35,9 @@ router.post("/inspection", authMiddleware_1.default, authorizeQcAccess(), qcInsp
 router.get("/inspection/check", authMiddleware_1.default, qcInspectionController_1.getQcInspectionErr);
 //====================SCRAP REPORT======================
 router.put("/scrap-report", authMiddleware_1.default, authorizeQcAccess(), scrapReportController_1.handleUpdateScrapReport);
+// ===================SCRAP PALLET======================
+router.get("/scrap-pallet/preview-allocate", authMiddleware_1.default, authorizeQcAccess(), scrapPalletController_1.previewAllocateScrapPallet);
+router.post("/scrap-pallet/reject", authMiddleware_1.default, authorizeQcAccess(), scrapPalletController_1.rejectScrapPalletReport);
+router.post("/scrap-pallet/allocate", authMiddleware_1.default, authorizeQcAccess(), scrapPalletController_1.allocateScrapPalletReport);
 exports.default = router;
 //# sourceMappingURL=qualityControlRoutes.js.map

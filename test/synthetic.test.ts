@@ -102,8 +102,12 @@ jest.mock("../repository/synthetic/productionReportRepository", () => ({
     getReportPapersByDayRange: jest.fn(),
     getPaperRequirementsByPlanningIds: jest.fn(),
     getScrapDataByDayRange: jest.fn(),
+    getScrapReportsByDateRange: jest.fn(),
+    getPalletScrapAllocationsByDateRange: jest.fn(),
     getQcErrorsByDayRange: jest.fn(),
+    getQcErrorsByPlanningIds: jest.fn(),
     getDayPlanningsByDayRange: jest.fn(),
+    getMachinePlannedDurations: jest.fn(),
     getProductionYearlyRaw: jest.fn(),
   },
 }));
@@ -448,6 +452,147 @@ describe("statisticRevenueService, productionReportService & statisticErrProduct
     expect(notFoundEmp.data).toEqual([]);
 
     jest.mocked(MasterDictionary.findAll).mockResolvedValueOnce([]);
+  });
+
+  it("productionReportService tách 2 cột totalScrapKg + palletScrapKg cho Bảng Máy, tính chung % phế liệu và không ảnh hưởng Bảng Thợ", async () => {
+    // 1. Kiểm tra finalizeReportRow: 10 tấn giấy, 100kg phế ca + 50kg phế pallet => % phế = 150 / (10 * 10) = 1.5%
+    const acc = createReportAccumulator("Máy 1800");
+    acc.totalPaperKg = 10000;
+    const machineRowDirect = finalizeReportRow(acc, 100, 60, 50);
+    expect(machineRowDirect.totalScrapKg).toBe(100);
+    expect(machineRowDirect.palletScrapKg).toBe(50);
+    expect(machineRowDirect.scrapRate).toBe(1.5);
+
+    const workerRowDirect = finalizeReportRow(acc, 100, undefined, undefined);
+    expect(workerRowDirect.totalScrapKg).toBe(100);
+    expect(workerRowDirect.palletScrapKg).toBeUndefined();
+    expect(workerRowDirect.scrapRate).toBe(1);
+
+    // 2. Kiểm tra getReportProduction end-to-end với mock repository
+    jest.mocked(productionReportRepository.getProductionReportPapers).mockResolvedValueOnce([
+      {
+        reportPaperId: 1,
+        planningId: 101,
+        qtyProduced: 100,
+        totalPrice: 10_000_000,
+        totalLength: 500,
+        durations: 10,
+        averageSpeed: 50,
+        shiftProduction: "Ca 1",
+        shiftManagement: "NGUYỄN VĂN A",
+        reportedBy: "NGUYỄN VĂN A",
+        dayReport: "2026-12-01T08:00:00+07:00",
+        PlanningPaper: {
+          planningId: 101,
+          chooseMachine: "Máy 1800",
+          runningPlan: 100,
+          plannedDuration: 10,
+          Order: { isBox: false, status: "completed", totalPrice: 10_000_000 },
+        },
+      },
+    ] as any);
+    jest
+      .mocked(productionReportRepository.getPaperRequirementsByPlanningIds)
+      .mockResolvedValueOnce([{ planningId: 101, totalRequiredQty: 10000 }] as any);
+    jest.mocked(productionReportRepository.getScrapReportsByDateRange).mockResolvedValueOnce([
+      {
+        machine: "Máy 1800",
+        reportedBy: "NGUYỄN VĂN A",
+        totalQtyScrap: 100,
+        dayCompleted: "2026-12-01T10:00:00+07:00",
+      },
+    ] as any);
+    jest
+      .mocked(productionReportRepository.getPalletScrapAllocationsByDateRange)
+      .mockResolvedValueOnce([
+        { machine: "Máy 1800", allocatedScrapKg: "50.00", dayCompleted: "2026-12-01" },
+      ] as any);
+    jest.mocked(productionReportRepository.getQcErrorsByPlanningIds).mockResolvedValueOnce([]);
+    jest
+      .mocked(productionReportRepository.getMachinePlannedDurations)
+      .mockResolvedValueOnce([{ chooseMachine: "Máy 1800", plannedDuration: 10 }] as any);
+
+    const dailyRes = await productionReportService.getReportProduction({
+      startDate: "2026-12-01",
+      endDate: "2026-12-01",
+    });
+
+    expect(dailyRes.data.machines).toHaveLength(1);
+    expect(dailyRes.data.machines[0]).toMatchObject({
+      dimensionKey: "Máy 1800",
+      totalScrapKg: 100,
+      palletScrapKg: 50,
+      scrapRate: 1.5,
+    });
+    expect(dailyRes.data.workers).toHaveLength(1);
+    expect(dailyRes.data.workers[0]).toMatchObject({
+      dimensionKey: "NGUYỄN VĂN A",
+      totalScrapKg: 100,
+      scrapRate: 1,
+    });
+    expect(dailyRes.data.workers[0].palletScrapKg).toBeUndefined();
+
+    // 3. Kiểm tra getProductionMultiYearComparison & getProductionEntityComparison gom tháng từ DATEONLY
+    const yearlyPaperRows = [
+      {
+        reportPaperId: 2,
+        planningId: 201,
+        qtyProduced: 100,
+        totalPrice: 5_000_000,
+        totalLength: 200,
+        durations: 10,
+        averageSpeed: 20,
+        shiftProduction: "Ca 1",
+        shiftManagement: "THỢ B",
+        reportedBy: "THỢ B",
+        dayReport: "2026-03-01T08:00:00+07:00",
+        PlanningPaper: {
+          planningId: 201,
+          chooseMachine: "Máy 1900",
+          runningPlan: 100,
+          plannedDuration: 10,
+          Order: { isBox: false, status: "completed", totalPrice: 5_000_000 },
+        },
+      },
+    ];
+    jest
+      .mocked(productionReportRepository.getProductionReportPapers)
+      .mockResolvedValueOnce(yearlyPaperRows as any)
+      .mockResolvedValueOnce(yearlyPaperRows as any);
+    jest
+      .mocked(productionReportRepository.getPaperRequirementsByPlanningIds)
+      .mockResolvedValue([{ planningId: 201, totalRequiredQty: 5000 }] as any);
+    jest.mocked(productionReportRepository.getScrapReportsByDateRange).mockResolvedValue([
+      {
+        machine: "Máy 1900",
+        reportedBy: "THỢ B",
+        totalQtyScrap: 40,
+        dayCompleted: "2026-03-01T12:00:00+07:00",
+      },
+    ] as any);
+    jest.mocked(productionReportRepository.getPalletScrapAllocationsByDateRange).mockResolvedValue([
+      { machine: "Máy 1900", allocatedScrapKg: "35.00", dayCompleted: "2026-03-01" },
+    ] as any);
+    jest.mocked(productionReportRepository.getQcErrorsByPlanningIds).mockResolvedValue([]);
+    jest.mocked(productionReportRepository.getMachinePlannedDurations).mockResolvedValue([]);
+
+    const multiYearRes = await productionReportService.getProductionMultiYearComparison({
+      years: [2026],
+      target: "machine",
+    });
+    const marchMultiYear = multiYearRes.data.data[2026][2]; // Tháng 03 (index 2)
+    expect(marchMultiYear.totalScrapKg).toBe(40);
+    expect(marchMultiYear.palletScrapKg).toBe(35);
+    expect(marchMultiYear.scrapRate).toBe(1.5); // (40 + 35) / (5 * 10) = 1.5
+
+    const entityRes = await productionReportService.getProductionEntityComparison({
+      year: 2026,
+      target: "machine",
+    });
+    const m1900March = entityRes.data.entities[0].months[2];
+    expect(m1900March.totalScrapKg).toBe(40);
+    expect(m1900March.palletScrapKg).toBe(35);
+    expect(m1900March.scrapRate).toBe(1.5);
   });
 });
 

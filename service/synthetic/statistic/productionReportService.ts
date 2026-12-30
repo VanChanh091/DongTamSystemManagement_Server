@@ -15,6 +15,10 @@ import {
   reconcileRoundedTotal,
 } from "../../../utils/helper/modelHelper/synthetic/productionRevenueRule";
 import {
+  buildPaperReqMap,
+  calcReportPaperUsedKg,
+} from "../../../utils/helper/modelHelper/synthetic/productionPaperUsageHelper";
+import {
   ProductionCombinedReportResult,
   ProductionEntityComparisonResult,
   ProductionEntitySeries,
@@ -71,9 +75,13 @@ export const productionReportService = {
       const planningIds = [...new Set(reportPapers.map((r) => r.planningId))];
 
       // gọi song song các query
-      const [paperReqs, scrapData, qcErrors, dayPlannings] = await Promise.all([
+      const [paperReqs, scrapData, palletScrapData, qcErrors, dayPlannings] = await Promise.all([
         productionReportRepository.getPaperRequirementsByPlanningIds({ planningIds }),
         productionReportRepository.getScrapReportsByDateRange({ startDateTime, endDateTime }),
+        productionReportRepository.getPalletScrapAllocationsByDateRange({
+          startDate,
+          endDate: finalEndDate,
+        }),
         productionReportRepository.getQcErrorsByPlanningIds({ planningIds }),
         productionReportRepository.getMachinePlannedDurations({
           startDate,
@@ -85,11 +93,12 @@ export const productionReportService = {
       const paperReqMap = buildPaperReqMap(paperReqs);
 
       // Phân bổ lỗi QC chính xác cho từng reportPaper
-      // Mỗi lỗi QC chỉ thuộc về duy nhất 1 reportPaper (tránh gán trùng khi planning có nhiều thợ/ca)
+      // Mỗi lỗi QC chỉ thuộc về duy nhất 1 reportPaper
       const reportQcMap = mapQcErrorsToReports(reportPapers, qcErrors);
 
       const machineScrapMap = new Map<string, number>();
       const workerScrapMap = new Map<string, number>();
+      const machinePalletScrapMap = new Map<string, number>();
 
       scrapData.forEach((s) => {
         const qty = Number(s.totalQtyScrap || 0);
@@ -98,6 +107,14 @@ export const productionReportService = {
         }
         if (s.reportedBy) {
           workerScrapMap.set(s.reportedBy, (workerScrapMap.get(s.reportedBy) || 0) + qty);
+        }
+      });
+
+      // Phế liệu pallet chỉ cộng riêng cho Bảng Máy
+      (palletScrapData || []).forEach((p: any) => {
+        const qty = Number(p.allocatedScrapKg || 0);
+        if (p.machine && qty > 0) {
+          machinePalletScrapMap.set(p.machine, (machinePalletScrapMap.get(p.machine) || 0) + qty);
         }
       });
 
@@ -137,13 +154,15 @@ export const productionReportService = {
         accumulateReportData(workerGroupMap.get(workerKey)!, metrics);
       }
 
-      // Tạo danh sách báo cáo Máy
+      // Tạo danh sách báo cáo Máy (tách 2 cột totalScrapKg + palletScrapKg, % phế liệu tính chung)
       const machineRows: ProductionReportItem[] = [];
       for (const [key, data] of machineGroupMap.entries()) {
         const scrap = machineScrapMap.get(key) || 0;
+        const palletScrap = machinePalletScrapMap.get(key) || 0;
         const plannedMin = machinePlannedMinutesMap.get(key) || 0;
-        machineRows.push(finalizeReportRow(data, scrap, plannedMin));
+        machineRows.push(finalizeReportRow(data, scrap, plannedMin, palletScrap));
       }
+      machineRows.sort((a, b) => a.dimensionKey.localeCompare(b.dimensionKey, "vi"));
 
       // Tạo danh sách báo cáo Thợ
       const workerRows: ProductionReportItem[] = [];
@@ -152,7 +171,7 @@ export const productionReportService = {
         workerRows.push(finalizeReportRow(data, scrap, undefined));
       }
 
-      // Cân bằng làm tròn tổng tấn giấy & doanh thu (tránh lệch giữa Máy, Thợ và báo cáo tháng)
+      // Cân bằng làm tròn tổng tấn giấy & doanh thu
       const totalTargetPaperTon = totalAllPaperKg / 1000;
       const reconcileReportMetrics = (rows: ProductionReportItem[]) => {
         reconcileRoundedTotal(
@@ -250,6 +269,7 @@ export const productionReportService = {
                   createReportAccumulator(`Tháng ${m.toString().padStart(2, "0")}`),
                   0,
                   targetMode === "machine" ? 0 : undefined,
+                  targetMode === "machine" ? 0 : undefined,
                 ),
               );
             }
@@ -260,15 +280,16 @@ export const productionReportService = {
 
           const planningIds = [...new Set(reportPapers.map((r) => r.planningId))];
 
-          const { paperReqs, scrapData, qcErrors, dayPlannings } = await fetchYearlySupportData({
-            startDateTime,
-            endDateTime,
-            startOfYear,
-            endOfYear,
-            planningIds,
-            targetMode,
-            filterKey,
-          });
+          const { paperReqs, scrapData, palletScrapData, qcErrors, dayPlannings } =
+            await fetchYearlySupportData({
+              startDateTime,
+              endDateTime,
+              startOfYear,
+              endOfYear,
+              planningIds,
+              targetMode,
+              filterKey,
+            });
 
           // Map định mức giấy
           const paperReqMap = buildPaperReqMap(paperReqs);
@@ -301,6 +322,20 @@ export const productionReportService = {
             }
           });
 
+          // Gom phế liệu pallet theo tháng trực tiếp từ chuỗi DATEONLY (chỉ áp dụng cho chế độ Theo Máy)
+          const monthlyPalletScrap = new Map<number, number>();
+          if (targetMode === "machine") {
+            (palletScrapData || []).forEach((p: any) => {
+              const m = extractMonthFromDateOnly(p.dayCompleted);
+              if (m >= 1 && m <= 12) {
+                monthlyPalletScrap.set(
+                  m,
+                  (monthlyPalletScrap.get(m) || 0) + Number(p.allocatedScrapKg || 0),
+                );
+              }
+            });
+          }
+
           // Gom kế hoạch phút theo tháng ca (chuẩn hóa đồng nhất)
           const monthlyPlanned = new Map<number, number>();
           if (targetMode === "machine") {
@@ -320,8 +355,10 @@ export const productionReportService = {
           for (let m = 1; m <= 12; m++) {
             const acc = monthlyAccMap.get(m)!;
             const scrap = monthlyScrap.get(m) || 0;
+            const palletScrap =
+              targetMode === "machine" ? monthlyPalletScrap.get(m) || 0 : undefined;
             const planned = targetMode === "machine" ? monthlyPlanned.get(m) : undefined;
-            monthsData.push(finalizeReportRow(acc, scrap, planned));
+            monthsData.push(finalizeReportRow(acc, scrap, planned, palletScrap));
           }
 
           resultByYear[year] = monthsData;
@@ -395,20 +432,22 @@ export const productionReportService = {
       }
 
       const planningIds = [...new Set(reportPapers.map((r) => r.planningId))];
-      const { paperReqs, scrapData, qcErrors, dayPlannings } = await fetchYearlySupportData({
-        startDateTime,
-        endDateTime,
-        startOfYear,
-        endOfYear,
-        planningIds,
-        targetMode,
-      });
+      const { paperReqs, scrapData, palletScrapData, qcErrors, dayPlannings } =
+        await fetchYearlySupportData({
+          startDateTime,
+          endDateTime,
+          startOfYear,
+          endOfYear,
+          planningIds,
+          targetMode,
+        });
 
       const paperReqMap = buildPaperReqMap(paperReqs);
       const reportQcMap = mapQcErrorsToReports(reportPapers, qcErrors);
 
       const entityAccMap = new Map<string, ReportAccumulator[]>();
       const entityScrapMap = new Map<string, number[]>();
+      const entityPalletScrapMap = new Map<string, number[]>();
       const entityPlannedMap = new Map<string, number[]>();
 
       const getOrCreateEntityMonths = (key: string): ReportAccumulator[] => {
@@ -458,6 +497,18 @@ export const productionReportService = {
       }
 
       if (targetMode === "machine") {
+        // Phế liệu pallet theo từng máy và từng tháng (trích từ DATEONLY YYYY-MM-DD)
+        for (const p of (palletScrapData || []) as any[]) {
+          if (!p.machine || !p.dayCompleted) continue;
+          const monthIdx = extractMonthFromDateOnly(p.dayCompleted) - 1;
+          addMonthlyBucketValue(
+            entityPalletScrapMap,
+            p.machine,
+            monthIdx,
+            Number(p.allocatedScrapKg || 0),
+          );
+        }
+
         for (const p of dayPlannings as any[]) {
           if (!p.chooseMachine || !p.dayStart) continue;
           const monthIdx = getShiftMonth(p.dayStart) - 1;
@@ -474,6 +525,7 @@ export const productionReportService = {
       const entities: ProductionEntitySeries[] = sortedKeys.map((key) => {
         const accMonths = entityAccMap.get(key)!;
         const scrapMonths = entityScrapMap.get(key);
+        const palletScrapMonths = entityPalletScrapMap.get(key);
         const plannedMonths = entityPlannedMap.get(key);
 
         const months: ProductionReportItem[] = accMonths.map((acc, idx) =>
@@ -481,6 +533,7 @@ export const productionReportService = {
             acc,
             scrapMonths ? scrapMonths[idx] : 0,
             targetMode === "machine" ? (plannedMonths ? plannedMonths[idx] : 0) : undefined,
+            targetMode === "machine" ? (palletScrapMonths ? palletScrapMonths[idx] : 0) : undefined,
           ),
         );
 
@@ -509,17 +562,6 @@ export const productionReportService = {
   },
 };
 
-const buildPaperReqMap = (
-  paperReqs: ReadonlyArray<{ planningId: number; totalRequiredQty: number | string }>,
-): Map<number, number> => {
-  const paperReqMap = new Map<number, number>();
-  for (const item of paperReqs) {
-    const cur = paperReqMap.get(item.planningId) || 0;
-    paperReqMap.set(item.planningId, cur + Number(item.totalRequiredQty || 0));
-  }
-  return paperReqMap;
-};
-
 const computeSingleReportMetrics = ({
   report,
   paperReqMap,
@@ -532,9 +574,9 @@ const computeSingleReportMetrics = ({
   const planning = report.PlanningPaper;
   const runningPlan = Number(planning?.runningPlan || 0);
   const reportQty = Number(report.qtyProduced || 0);
-  const proRataRatio = runningPlan > 0 ? reportQty / runningPlan : 0;
 
-  const usedKg = (paperReqMap.get(report.planningId) || 0) * proRataRatio;
+  // Tái sử dụng helper dùng chung để số tấn giấy sử dụng khớp 100% với luồng phân bổ phế liệu pallet
+  const usedKg = calcReportPaperUsedKg({ report, paperReqMap });
   const earnedMinutes = calculateEarnedMinutes({
     reportQty,
     runningPlan,
@@ -588,7 +630,7 @@ const fetchYearlySupportData = async ({
   targetMode: "machine" | "worker";
   filterKey?: string;
 }) => {
-  const [paperReqs, scrapData, qcErrors, dayPlannings] = await Promise.all([
+  const [paperReqs, scrapData, palletScrapData, qcErrors, dayPlannings] = await Promise.all([
     productionReportRepository.getPaperRequirementsByPlanningIds({ planningIds }),
     productionReportRepository.getScrapReportsByDateRange({
       startDateTime,
@@ -596,6 +638,13 @@ const fetchYearlySupportData = async ({
       filterMachine: targetMode === "machine" ? filterKey : undefined,
       filterWorker: targetMode === "worker" ? filterKey : undefined,
     }),
+    targetMode === "machine"
+      ? productionReportRepository.getPalletScrapAllocationsByDateRange({
+          startDate: startOfYear,
+          endDate: endOfYear,
+          filterMachine: filterKey,
+        })
+      : Promise.resolve([]),
     productionReportRepository.getQcErrorsByPlanningIds({ planningIds }),
     targetMode === "machine"
       ? productionReportRepository.getMachinePlannedDurations({
@@ -606,7 +655,7 @@ const fetchYearlySupportData = async ({
       : Promise.resolve([]),
   ]);
 
-  return { paperReqs, scrapData, qcErrors, dayPlannings };
+  return { paperReqs, scrapData, palletScrapData, qcErrors, dayPlannings };
 };
 
 const mapQcErrorsToReports = (
@@ -666,4 +715,15 @@ const getReportCacheTTL = (finalEndDate: string): number => {
 const getShiftMonth = (dateValue: Date | string | number): number => {
   const time = new Date(dateValue).getTime();
   return new Date(time + 3600000).getUTCMonth() + 1; // +1h vì: UTC+7 trừ 6h = UTC+1
+};
+
+// Trích số tháng (1..12) trực tiếp từ chuỗi DATEONLY (YYYY-MM-DD), tránh lệch múi giờ khi đi qua getShiftMonth
+const extractMonthFromDateOnly = (dateValue: Date | string | null | undefined): number => {
+  if (!dateValue) return 0;
+  if (typeof dateValue === "string") {
+    const match = dateValue.match(/^(\d{4})-(\d{2})-\d{2}/);
+    if (match) return Number(match[2]);
+  }
+  const d = new Date(dateValue);
+  return Number.isNaN(d.getTime()) ? 0 : d.getUTCMonth() + 1;
 };

@@ -10,6 +10,7 @@ const deliveryRequest_1 = require("../../models/delivery/deliveryRequest");
 const warehouseRepository_1 = require("../../repository/warehouse/warehouseRepository");
 const debtDeductionRequest_1 = require("../../models/debt/debtDeductionRequest");
 const customerCreditRequest_1 = require("../../models/debt/customerCreditRequest");
+const scrapPalletReport_1 = require("../../models/scrap/scrapPalletReport");
 //pending order
 const countOrderPending = async (req, res, next) => {
     try {
@@ -70,7 +71,12 @@ const countWaitingCheck = async (req, res, next) => {
             response = await warehouseRepository_1.warehouseRepository.countBoxWaitingChecked();
         }
         else if (type === "scrap") {
-            response = await scrapReport_1.ScrapReport.count({ where: { status: "pending" } });
+            // Cộng dồn cả phiếu phế liệu theo ca và phiếu phế liệu pallet đang chờ QC kiểm tra
+            const [shiftScrapCount, palletScrapCount] = await Promise.all([
+                scrapReport_1.ScrapReport.count({ where: { status: "pending" } }),
+                scrapPalletReport_1.ScrapPalletReport.count({ where: { status: "pending" } }),
+            ]);
+            response = shiftScrapCount + palletScrapCount;
         }
         else {
             throw appError_1.AppError.BadRequest("Invalid type query parameter. Must be 'paper', 'box', or 'scrap'.");

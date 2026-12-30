@@ -88,8 +88,12 @@ globals_1.jest.mock("../repository/synthetic/productionReportRepository", () => 
         getReportPapersByDayRange: globals_1.jest.fn(),
         getPaperRequirementsByPlanningIds: globals_1.jest.fn(),
         getScrapDataByDayRange: globals_1.jest.fn(),
+        getScrapReportsByDateRange: globals_1.jest.fn(),
+        getPalletScrapAllocationsByDateRange: globals_1.jest.fn(),
         getQcErrorsByDayRange: globals_1.jest.fn(),
+        getQcErrorsByPlanningIds: globals_1.jest.fn(),
         getDayPlanningsByDayRange: globals_1.jest.fn(),
+        getMachinePlannedDurations: globals_1.jest.fn(),
         getProductionYearlyRaw: globals_1.jest.fn(),
     },
 }));
@@ -349,6 +353,139 @@ globals_1.jest.mock("../repository/planning/planningPaperRepository", () => ({
         });
         (0, globals_1.expect)(notFoundEmp.data).toEqual([]);
         globals_1.jest.mocked(masterDictionary_1.MasterDictionary.findAll).mockResolvedValueOnce([]);
+    });
+    (0, globals_1.it)("productionReportService tách 2 cột totalScrapKg + palletScrapKg cho Bảng Máy, tính chung % phế liệu và không ảnh hưởng Bảng Thợ", async () => {
+        // 1. Kiểm tra finalizeReportRow: 10 tấn giấy, 100kg phế ca + 50kg phế pallet => % phế = 150 / (10 * 10) = 1.5%
+        const acc = (0, productionReportHelper_1.createReportAccumulator)("Máy 1800");
+        acc.totalPaperKg = 10000;
+        const machineRowDirect = (0, productionReportHelper_1.finalizeReportRow)(acc, 100, 60, 50);
+        (0, globals_1.expect)(machineRowDirect.totalScrapKg).toBe(100);
+        (0, globals_1.expect)(machineRowDirect.palletScrapKg).toBe(50);
+        (0, globals_1.expect)(machineRowDirect.scrapRate).toBe(1.5);
+        const workerRowDirect = (0, productionReportHelper_1.finalizeReportRow)(acc, 100, undefined, undefined);
+        (0, globals_1.expect)(workerRowDirect.totalScrapKg).toBe(100);
+        (0, globals_1.expect)(workerRowDirect.palletScrapKg).toBeUndefined();
+        (0, globals_1.expect)(workerRowDirect.scrapRate).toBe(1);
+        // 2. Kiểm tra getReportProduction end-to-end với mock repository
+        globals_1.jest.mocked(productionReportRepository_1.productionReportRepository.getProductionReportPapers).mockResolvedValueOnce([
+            {
+                reportPaperId: 1,
+                planningId: 101,
+                qtyProduced: 100,
+                totalPrice: 10_000_000,
+                totalLength: 500,
+                durations: 10,
+                averageSpeed: 50,
+                shiftProduction: "Ca 1",
+                shiftManagement: "NGUYỄN VĂN A",
+                reportedBy: "NGUYỄN VĂN A",
+                dayReport: "2026-12-01T08:00:00+07:00",
+                PlanningPaper: {
+                    planningId: 101,
+                    chooseMachine: "Máy 1800",
+                    runningPlan: 100,
+                    plannedDuration: 10,
+                    Order: { isBox: false, status: "completed", totalPrice: 10_000_000 },
+                },
+            },
+        ]);
+        globals_1.jest
+            .mocked(productionReportRepository_1.productionReportRepository.getPaperRequirementsByPlanningIds)
+            .mockResolvedValueOnce([{ planningId: 101, totalRequiredQty: 10000 }]);
+        globals_1.jest.mocked(productionReportRepository_1.productionReportRepository.getScrapReportsByDateRange).mockResolvedValueOnce([
+            {
+                machine: "Máy 1800",
+                reportedBy: "NGUYỄN VĂN A",
+                totalQtyScrap: 100,
+                dayCompleted: "2026-12-01T10:00:00+07:00",
+            },
+        ]);
+        globals_1.jest
+            .mocked(productionReportRepository_1.productionReportRepository.getPalletScrapAllocationsByDateRange)
+            .mockResolvedValueOnce([
+            { machine: "Máy 1800", allocatedScrapKg: "50.00", dayCompleted: "2026-12-01" },
+        ]);
+        globals_1.jest.mocked(productionReportRepository_1.productionReportRepository.getQcErrorsByPlanningIds).mockResolvedValueOnce([]);
+        globals_1.jest
+            .mocked(productionReportRepository_1.productionReportRepository.getMachinePlannedDurations)
+            .mockResolvedValueOnce([{ chooseMachine: "Máy 1800", plannedDuration: 10 }]);
+        const dailyRes = await productionReportService_1.productionReportService.getReportProduction({
+            startDate: "2026-12-01",
+            endDate: "2026-12-01",
+        });
+        (0, globals_1.expect)(dailyRes.data.machines).toHaveLength(1);
+        (0, globals_1.expect)(dailyRes.data.machines[0]).toMatchObject({
+            dimensionKey: "Máy 1800",
+            totalScrapKg: 100,
+            palletScrapKg: 50,
+            scrapRate: 1.5,
+        });
+        (0, globals_1.expect)(dailyRes.data.workers).toHaveLength(1);
+        (0, globals_1.expect)(dailyRes.data.workers[0]).toMatchObject({
+            dimensionKey: "NGUYỄN VĂN A",
+            totalScrapKg: 100,
+            scrapRate: 1,
+        });
+        (0, globals_1.expect)(dailyRes.data.workers[0].palletScrapKg).toBeUndefined();
+        // 3. Kiểm tra getProductionMultiYearComparison & getProductionEntityComparison gom tháng từ DATEONLY
+        const yearlyPaperRows = [
+            {
+                reportPaperId: 2,
+                planningId: 201,
+                qtyProduced: 100,
+                totalPrice: 5_000_000,
+                totalLength: 200,
+                durations: 10,
+                averageSpeed: 20,
+                shiftProduction: "Ca 1",
+                shiftManagement: "THỢ B",
+                reportedBy: "THỢ B",
+                dayReport: "2026-03-01T08:00:00+07:00",
+                PlanningPaper: {
+                    planningId: 201,
+                    chooseMachine: "Máy 1900",
+                    runningPlan: 100,
+                    plannedDuration: 10,
+                    Order: { isBox: false, status: "completed", totalPrice: 5_000_000 },
+                },
+            },
+        ];
+        globals_1.jest
+            .mocked(productionReportRepository_1.productionReportRepository.getProductionReportPapers)
+            .mockResolvedValueOnce(yearlyPaperRows)
+            .mockResolvedValueOnce(yearlyPaperRows);
+        globals_1.jest
+            .mocked(productionReportRepository_1.productionReportRepository.getPaperRequirementsByPlanningIds)
+            .mockResolvedValue([{ planningId: 201, totalRequiredQty: 5000 }]);
+        globals_1.jest.mocked(productionReportRepository_1.productionReportRepository.getScrapReportsByDateRange).mockResolvedValue([
+            {
+                machine: "Máy 1900",
+                reportedBy: "THỢ B",
+                totalQtyScrap: 40,
+                dayCompleted: "2026-03-01T12:00:00+07:00",
+            },
+        ]);
+        globals_1.jest.mocked(productionReportRepository_1.productionReportRepository.getPalletScrapAllocationsByDateRange).mockResolvedValue([
+            { machine: "Máy 1900", allocatedScrapKg: "35.00", dayCompleted: "2026-03-01" },
+        ]);
+        globals_1.jest.mocked(productionReportRepository_1.productionReportRepository.getQcErrorsByPlanningIds).mockResolvedValue([]);
+        globals_1.jest.mocked(productionReportRepository_1.productionReportRepository.getMachinePlannedDurations).mockResolvedValue([]);
+        const multiYearRes = await productionReportService_1.productionReportService.getProductionMultiYearComparison({
+            years: [2026],
+            target: "machine",
+        });
+        const marchMultiYear = multiYearRes.data.data[2026][2]; // Tháng 03 (index 2)
+        (0, globals_1.expect)(marchMultiYear.totalScrapKg).toBe(40);
+        (0, globals_1.expect)(marchMultiYear.palletScrapKg).toBe(35);
+        (0, globals_1.expect)(marchMultiYear.scrapRate).toBe(1.5); // (40 + 35) / (5 * 10) = 1.5
+        const entityRes = await productionReportService_1.productionReportService.getProductionEntityComparison({
+            year: 2026,
+            target: "machine",
+        });
+        const m1900March = entityRes.data.entities[0].months[2];
+        (0, globals_1.expect)(m1900March.totalScrapKg).toBe(40);
+        (0, globals_1.expect)(m1900March.palletScrapKg).toBe(35);
+        (0, globals_1.expect)(m1900March.scrapRate).toBe(1.5);
     });
 });
 (0, globals_1.describe)("syntheticReportRepository (lọc doanh số tháng theo Customer.userId)", () => {

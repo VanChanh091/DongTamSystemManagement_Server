@@ -68,11 +68,14 @@ const accumulateReportData = (acc, data) => {
 };
 exports.accumulateReportData = accumulateReportData;
 //  Hàm dùng chung hoàn thiện dòng báo cáo
-const finalizeReportRow = (acc, scrapKg, plannedMinutes) => {
+const finalizeReportRow = (acc, scrapKg, plannedMinutes, palletScrapKg) => {
     const totalPaperTon = Math.round((acc.totalPaperKg / 1000) * 100) / 100;
     const totalScrapKg = Math.round(scrapKg * 100) / 100;
-    // % Phế liệu = (Kg phế / (Tấn giấy SD * 1000)) * 100 = Kg phế / (Tấn giấy SD * 10)
-    const scrapRate = totalPaperTon > 0 ? Math.round((totalScrapKg / (totalPaperTon * 10)) * 1000) / 1000 : 0;
+    const roundedPalletScrapKg = palletScrapKg !== undefined ? Math.round(palletScrapKg * 100) / 100 : undefined;
+    // Tách 2 cột hiển thị (totalScrapKg & palletScrapKg), nhưng % Phế liệu trên Bảng Máy tính chung cả 2 loại
+    const combinedScrapKg = totalScrapKg + (roundedPalletScrapKg ?? 0);
+    // % Phế liệu = (Tổng Kg phế / (Tấn giấy SD * 1000)) * 100 = Tổng Kg phế / (Tấn giấy SD * 10)
+    const scrapRate = totalPaperTon > 0 ? Math.round((combinedScrapKg / (totalPaperTon * 10)) * 1000) / 1000 : 0;
     // Tốc độ bình quân thực tế (mét/phút) = Tổng mét chạy / Tổng thời gian máy chạy
     const averageSpeed = acc.totalDurations > 0
         ? Math.round((acc.totalLength / acc.totalDurations) * 100) / 100
@@ -93,6 +96,7 @@ const finalizeReportRow = (acc, scrapKg, plannedMinutes) => {
         totalPaperTon,
         totalLength: Math.round(acc.totalLength * 100) / 100,
         totalScrapKg,
+        ...(roundedPalletScrapKg !== undefined ? { palletScrapKg: roundedPalletScrapKg } : {}),
         scrapRate,
         averageSpeed,
         totalRevenue: Math.round(acc.totalPrice),

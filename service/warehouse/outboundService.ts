@@ -2,12 +2,9 @@ import dotenv from "dotenv";
 dotenv.config();
 
 import { Response } from "express";
-import { Op, Sequelize, Transaction } from "sequelize";
+import { Op } from "sequelize";
 import { AppError } from "../../utils/appError";
 import { Order } from "../../models/order/order";
-import { DebtDeductionRequest } from "../../models/debt/debtDeductionRequest";
-import { PaymentAllocation } from "../../models/warehouse/payment/paymentAllocation";
-import { round2 } from "../../utils/helper/core_debt_helper";
 import { meiliService } from "../system/meiliService";
 import { MEILI_INDEX } from "../../assets/labelFields";
 import { Product } from "../../models/product/product";
@@ -142,7 +139,6 @@ export const outboundService = {
       if (!validFields.includes(field)) {
         throw AppError.BadRequest(`Field '${field}' is not supported for search`, "INVALID_FIELD");
       }
-
 
       let searchKeyword = keyword;
       let filter = [];

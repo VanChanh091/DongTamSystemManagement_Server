@@ -40,6 +40,7 @@ const CACHE_CONFIG = {
   //synthetic
   syntheticPlanning: ["syntheticPlanning:"],
   syntheticOrder: ["syntheticOrder:"],
+  productionReport: ["report:v2:production:", "report:v3:prod_compare:", "report:pe:"],
 
   //waiting check
   checkPaper: ["waitingCheck:Paper:all"],

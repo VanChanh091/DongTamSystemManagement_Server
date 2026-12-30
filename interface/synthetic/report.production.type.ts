@@ -8,16 +8,17 @@ export interface PlanAdherenceResult {
 
 export interface ProductionReportItem {
   dimensionKey: string; // Tên Máy hoặc Tên Thợ
-  totalPaperTon: number; // 1. Số tấn giấy SD (đã phân bổ pro-rata)
-  totalLength: number; // 2. Số mét chạy được
-  totalScrapKg: number; // 3. Số kg phế
-  scrapRate: number; // --. % Phế liệu ((Kg phế / (Tấn giấy * 1000)) * 100)
-  averageSpeed: number; // --. Tốc độ máy TB (m/phút)
-  totalRevenue: number; // --. Tổng doanh số (VNĐ)
-  fulfillmentRate?: number; // --. % Đạt KH Khối lượng (chỉ Bảng Máy)
-  timeAdherenceRate?: number; // --. % Đạt KH Thời gian/tốc độ (Bảng Máy & Thợ)
-  totalQcErrors: number; // 4. Số lỗi QC
-  qcErrorPerTon: number; // --. % Lỗi / Tấn giấy
+  totalPaperTon: number; // Số tấn giấy SD
+  totalLength: number; // Số mét chạy được
+  totalScrapKg: number; // Số kg phế theo ca
+  palletScrapKg?: number; // Số kg phế liệu pallet phân bổ (chỉ Bảng Máy)
+  scrapRate: number; // -- Phế liệu (Bảng Máy: tính chung cả phế theo ca + phế pallet)
+  averageSpeed: number; // -- Tốc độ máy TB (m/phút)
+  totalRevenue: number; // -- Tổng doanh số (VNĐ)
+  fulfillmentRate?: number; // -- % Đạt KH Khối lượng (chỉ Bảng Máy)
+  timeAdherenceRate?: number; // -- % Đạt KH Thời gian/tốc độ (Bảng Máy & Thợ)
+  totalQcErrors: number; // Số lỗi QC
+  qcErrorPerTon: number; // -- % Lỗi / Tấn giấy
 }
 
 export interface ProductionCombinedReportResult {

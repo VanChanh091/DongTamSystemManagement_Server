@@ -5,6 +5,7 @@ const appError_1 = require("../../../utils/appError");
 const productionReportRepository_1 = require("../../../repository/synthetic/productionReportRepository");
 const productionReportHelper_1 = require("../../../utils/helper/modelHelper/synthetic/productionReportHelper");
 const productionRevenueRule_1 = require("../../../utils/helper/modelHelper/synthetic/productionRevenueRule");
+const productionPaperUsageHelper_1 = require("../../../utils/helper/modelHelper/synthetic/productionPaperUsageHelper");
 const dayjs_config_1 = require("../../../assets/configs/dayjs/dayjs.config");
 const cacheKey_1 = require("../../../utils/helper/cache/cacheKey");
 const redis_connect_1 = require("../../../assets/configs/connect/redis.connect");
@@ -47,9 +48,13 @@ exports.productionReportService = {
             // map planningId để lấy định mức giấy, phế liệu, lỗi QC
             const planningIds = [...new Set(reportPapers.map((r) => r.planningId))];
             // gọi song song các query
-            const [paperReqs, scrapData, qcErrors, dayPlannings] = await Promise.all([
+            const [paperReqs, scrapData, palletScrapData, qcErrors, dayPlannings] = await Promise.all([
                 productionReportRepository_1.productionReportRepository.getPaperRequirementsByPlanningIds({ planningIds }),
                 productionReportRepository_1.productionReportRepository.getScrapReportsByDateRange({ startDateTime, endDateTime }),
+                productionReportRepository_1.productionReportRepository.getPalletScrapAllocationsByDateRange({
+                    startDate,
+                    endDate: finalEndDate,
+                }),
                 productionReportRepository_1.productionReportRepository.getQcErrorsByPlanningIds({ planningIds }),
                 productionReportRepository_1.productionReportRepository.getMachinePlannedDurations({
                     startDate,
@@ -57,12 +62,13 @@ exports.productionReportService = {
                 }),
             ]);
             // Mapping tra cứu định mức giấy
-            const paperReqMap = buildPaperReqMap(paperReqs);
+            const paperReqMap = (0, productionPaperUsageHelper_1.buildPaperReqMap)(paperReqs);
             // Phân bổ lỗi QC chính xác cho từng reportPaper
-            // Mỗi lỗi QC chỉ thuộc về duy nhất 1 reportPaper (tránh gán trùng khi planning có nhiều thợ/ca)
+            // Mỗi lỗi QC chỉ thuộc về duy nhất 1 reportPaper
             const reportQcMap = mapQcErrorsToReports(reportPapers, qcErrors);
             const machineScrapMap = new Map();
             const workerScrapMap = new Map();
+            const machinePalletScrapMap = new Map();
             scrapData.forEach((s) => {
                 const qty = Number(s.totalQtyScrap || 0);
                 if (s.machine) {
@@ -70,6 +76,13 @@ exports.productionReportService = {
                 }
                 if (s.reportedBy) {
                     workerScrapMap.set(s.reportedBy, (workerScrapMap.get(s.reportedBy) || 0) + qty);
+                }
+            });
+            // Phế liệu pallet chỉ cộng riêng cho Bảng Máy
+            (palletScrapData || []).forEach((p) => {
+                const qty = Number(p.allocatedScrapKg || 0);
+                if (p.machine && qty > 0) {
+                    machinePalletScrapMap.set(p.machine, (machinePalletScrapMap.get(p.machine) || 0) + qty);
                 }
             });
             const machinePlannedMinutesMap = new Map();
@@ -100,20 +113,22 @@ exports.productionReportService = {
                 }
                 (0, productionReportHelper_1.accumulateReportData)(workerGroupMap.get(workerKey), metrics);
             }
-            // Tạo danh sách báo cáo Máy
+            // Tạo danh sách báo cáo Máy (tách 2 cột totalScrapKg + palletScrapKg, % phế liệu tính chung)
             const machineRows = [];
             for (const [key, data] of machineGroupMap.entries()) {
                 const scrap = machineScrapMap.get(key) || 0;
+                const palletScrap = machinePalletScrapMap.get(key) || 0;
                 const plannedMin = machinePlannedMinutesMap.get(key) || 0;
-                machineRows.push((0, productionReportHelper_1.finalizeReportRow)(data, scrap, plannedMin));
+                machineRows.push((0, productionReportHelper_1.finalizeReportRow)(data, scrap, plannedMin, palletScrap));
             }
+            machineRows.sort((a, b) => a.dimensionKey.localeCompare(b.dimensionKey, "vi"));
             // Tạo danh sách báo cáo Thợ
             const workerRows = [];
             for (const [key, data] of workerGroupMap.entries()) {
                 const scrap = workerScrapMap.get(key) || 0;
                 workerRows.push((0, productionReportHelper_1.finalizeReportRow)(data, scrap, undefined));
             }
-            // Cân bằng làm tròn tổng tấn giấy & doanh thu (tránh lệch giữa Máy, Thợ và báo cáo tháng)
+            // Cân bằng làm tròn tổng tấn giấy & doanh thu
             const totalTargetPaperTon = totalAllPaperKg / 1000;
             const reconcileReportMetrics = (rows) => {
                 (0, productionRevenueRule_1.reconcileRoundedTotal)(rows, (r) => r.totalPaperTon, (r, val) => {
@@ -175,13 +190,13 @@ exports.productionReportService = {
                 if (!reportPapers || reportPapers.length === 0) {
                     const emptyMonths = [];
                     for (let m = 1; m <= 12; m++) {
-                        emptyMonths.push((0, productionReportHelper_1.finalizeReportRow)((0, productionReportHelper_1.createReportAccumulator)(`Tháng ${m.toString().padStart(2, "0")}`), 0, targetMode === "machine" ? 0 : undefined));
+                        emptyMonths.push((0, productionReportHelper_1.finalizeReportRow)((0, productionReportHelper_1.createReportAccumulator)(`Tháng ${m.toString().padStart(2, "0")}`), 0, targetMode === "machine" ? 0 : undefined, targetMode === "machine" ? 0 : undefined));
                     }
                     resultByYear[year] = emptyMonths;
                     return;
                 }
                 const planningIds = [...new Set(reportPapers.map((r) => r.planningId))];
-                const { paperReqs, scrapData, qcErrors, dayPlannings } = await fetchYearlySupportData({
+                const { paperReqs, scrapData, palletScrapData, qcErrors, dayPlannings } = await fetchYearlySupportData({
                     startDateTime,
                     endDateTime,
                     startOfYear,
@@ -191,7 +206,7 @@ exports.productionReportService = {
                     filterKey,
                 });
                 // Map định mức giấy
-                const paperReqMap = buildPaperReqMap(paperReqs);
+                const paperReqMap = (0, productionPaperUsageHelper_1.buildPaperReqMap)(paperReqs);
                 // Khớp lỗi QC vào ca gần nhất
                 const reportQcMap = mapQcErrorsToReports(reportPapers, qcErrors);
                 // Khởi tạo accumulator cho 12 tháng
@@ -216,6 +231,16 @@ exports.productionReportService = {
                         monthlyScrap.set(m, (monthlyScrap.get(m) || 0) + Number(s.totalQtyScrap || 0));
                     }
                 });
+                // Gom phế liệu pallet theo tháng trực tiếp từ chuỗi DATEONLY (chỉ áp dụng cho chế độ Theo Máy)
+                const monthlyPalletScrap = new Map();
+                if (targetMode === "machine") {
+                    (palletScrapData || []).forEach((p) => {
+                        const m = extractMonthFromDateOnly(p.dayCompleted);
+                        if (m >= 1 && m <= 12) {
+                            monthlyPalletScrap.set(m, (monthlyPalletScrap.get(m) || 0) + Number(p.allocatedScrapKg || 0));
+                        }
+                    });
+                }
                 // Gom kế hoạch phút theo tháng ca (chuẩn hóa đồng nhất)
                 const monthlyPlanned = new Map();
                 if (targetMode === "machine") {
@@ -231,8 +256,9 @@ exports.productionReportService = {
                 for (let m = 1; m <= 12; m++) {
                     const acc = monthlyAccMap.get(m);
                     const scrap = monthlyScrap.get(m) || 0;
+                    const palletScrap = targetMode === "machine" ? monthlyPalletScrap.get(m) || 0 : undefined;
                     const planned = targetMode === "machine" ? monthlyPlanned.get(m) : undefined;
-                    monthsData.push((0, productionReportHelper_1.finalizeReportRow)(acc, scrap, planned));
+                    monthsData.push((0, productionReportHelper_1.finalizeReportRow)(acc, scrap, planned, palletScrap));
                 }
                 resultByYear[year] = monthsData;
                 // Cài đặt Cache: 30 ngày cho năm cũ, 5 phút (300s) cho năm hiện tại
@@ -291,7 +317,7 @@ exports.productionReportService = {
                 };
             }
             const planningIds = [...new Set(reportPapers.map((r) => r.planningId))];
-            const { paperReqs, scrapData, qcErrors, dayPlannings } = await fetchYearlySupportData({
+            const { paperReqs, scrapData, palletScrapData, qcErrors, dayPlannings } = await fetchYearlySupportData({
                 startDateTime,
                 endDateTime,
                 startOfYear,
@@ -299,10 +325,11 @@ exports.productionReportService = {
                 planningIds,
                 targetMode,
             });
-            const paperReqMap = buildPaperReqMap(paperReqs);
+            const paperReqMap = (0, productionPaperUsageHelper_1.buildPaperReqMap)(paperReqs);
             const reportQcMap = mapQcErrorsToReports(reportPapers, qcErrors);
             const entityAccMap = new Map();
             const entityScrapMap = new Map();
+            const entityPalletScrapMap = new Map();
             const entityPlannedMap = new Map();
             const getOrCreateEntityMonths = (key) => {
                 let months = entityAccMap.get(key);
@@ -341,6 +368,13 @@ exports.productionReportService = {
                 addMonthlyBucketValue(entityScrapMap, entityKey, monthIdx, Number(s.totalQtyScrap || 0));
             }
             if (targetMode === "machine") {
+                // Phế liệu pallet theo từng máy và từng tháng (trích từ DATEONLY YYYY-MM-DD)
+                for (const p of (palletScrapData || [])) {
+                    if (!p.machine || !p.dayCompleted)
+                        continue;
+                    const monthIdx = extractMonthFromDateOnly(p.dayCompleted) - 1;
+                    addMonthlyBucketValue(entityPalletScrapMap, p.machine, monthIdx, Number(p.allocatedScrapKg || 0));
+                }
                 for (const p of dayPlannings) {
                     if (!p.chooseMachine || !p.dayStart)
                         continue;
@@ -352,8 +386,9 @@ exports.productionReportService = {
             const entities = sortedKeys.map((key) => {
                 const accMonths = entityAccMap.get(key);
                 const scrapMonths = entityScrapMap.get(key);
+                const palletScrapMonths = entityPalletScrapMap.get(key);
                 const plannedMonths = entityPlannedMap.get(key);
-                const months = accMonths.map((acc, idx) => (0, productionReportHelper_1.finalizeReportRow)(acc, scrapMonths ? scrapMonths[idx] : 0, targetMode === "machine" ? (plannedMonths ? plannedMonths[idx] : 0) : undefined));
+                const months = accMonths.map((acc, idx) => (0, productionReportHelper_1.finalizeReportRow)(acc, scrapMonths ? scrapMonths[idx] : 0, targetMode === "machine" ? (plannedMonths ? plannedMonths[idx] : 0) : undefined, targetMode === "machine" ? (palletScrapMonths ? palletScrapMonths[idx] : 0) : undefined));
                 return { dimensionKey: key, months };
             });
             const resultData = {
@@ -377,20 +412,12 @@ exports.productionReportService = {
         }
     },
 };
-const buildPaperReqMap = (paperReqs) => {
-    const paperReqMap = new Map();
-    for (const item of paperReqs) {
-        const cur = paperReqMap.get(item.planningId) || 0;
-        paperReqMap.set(item.planningId, cur + Number(item.totalRequiredQty || 0));
-    }
-    return paperReqMap;
-};
 const computeSingleReportMetrics = ({ report, paperReqMap, reportQcMap, }) => {
     const planning = report.PlanningPaper;
     const runningPlan = Number(planning?.runningPlan || 0);
     const reportQty = Number(report.qtyProduced || 0);
-    const proRataRatio = runningPlan > 0 ? reportQty / runningPlan : 0;
-    const usedKg = (paperReqMap.get(report.planningId) || 0) * proRataRatio;
+    // Tái sử dụng helper dùng chung để số tấn giấy sử dụng khớp 100% với luồng phân bổ phế liệu pallet
+    const usedKg = (0, productionPaperUsageHelper_1.calcReportPaperUsedKg)({ report, paperReqMap });
     const earnedMinutes = (0, productionReportHelper_1.calculateEarnedMinutes)({
         reportQty,
         runningPlan,
@@ -424,7 +451,7 @@ const getYearProductionRange = (year) => {
     return { startOfYear, endOfYear, startDateTime, endDateTime };
 };
 const fetchYearlySupportData = async ({ startDateTime, endDateTime, startOfYear, endOfYear, planningIds, targetMode, filterKey, }) => {
-    const [paperReqs, scrapData, qcErrors, dayPlannings] = await Promise.all([
+    const [paperReqs, scrapData, palletScrapData, qcErrors, dayPlannings] = await Promise.all([
         productionReportRepository_1.productionReportRepository.getPaperRequirementsByPlanningIds({ planningIds }),
         productionReportRepository_1.productionReportRepository.getScrapReportsByDateRange({
             startDateTime,
@@ -432,6 +459,13 @@ const fetchYearlySupportData = async ({ startDateTime, endDateTime, startOfYear,
             filterMachine: targetMode === "machine" ? filterKey : undefined,
             filterWorker: targetMode === "worker" ? filterKey : undefined,
         }),
+        targetMode === "machine"
+            ? productionReportRepository_1.productionReportRepository.getPalletScrapAllocationsByDateRange({
+                startDate: startOfYear,
+                endDate: endOfYear,
+                filterMachine: filterKey,
+            })
+            : Promise.resolve([]),
         productionReportRepository_1.productionReportRepository.getQcErrorsByPlanningIds({ planningIds }),
         targetMode === "machine"
             ? productionReportRepository_1.productionReportRepository.getMachinePlannedDurations({
@@ -441,7 +475,7 @@ const fetchYearlySupportData = async ({ startDateTime, endDateTime, startOfYear,
             })
             : Promise.resolve([]),
     ]);
-    return { paperReqs, scrapData, qcErrors, dayPlannings };
+    return { paperReqs, scrapData, palletScrapData, qcErrors, dayPlannings };
 };
 const mapQcErrorsToReports = (reportPapers, qcErrors) => {
     const reportByPlanningMap = new Map();
@@ -489,5 +523,17 @@ const getReportCacheTTL = (finalEndDate) => {
 const getShiftMonth = (dateValue) => {
     const time = new Date(dateValue).getTime();
     return new Date(time + 3600000).getUTCMonth() + 1; // +1h vì: UTC+7 trừ 6h = UTC+1
+};
+// Trích số tháng (1..12) trực tiếp từ chuỗi DATEONLY (YYYY-MM-DD), tránh lệch múi giờ khi đi qua getShiftMonth
+const extractMonthFromDateOnly = (dateValue) => {
+    if (!dateValue)
+        return 0;
+    if (typeof dateValue === "string") {
+        const match = dateValue.match(/^(\d{4})-(\d{2})-\d{2}/);
+        if (match)
+            return Number(match[2]);
+    }
+    const d = new Date(dateValue);
+    return Number.isNaN(d.getTime()) ? 0 : d.getUTCMonth() + 1;
 };
 //# sourceMappingURL=productionReportService.js.map

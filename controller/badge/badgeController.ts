@@ -2,12 +2,14 @@ import { AppError } from "../../utils/appError";
 import { Order } from "../../models/order/order";
 import { NextFunction, Request, Response } from "express";
 import { ScrapReport } from "../../models/scrap/scrapReport";
+import { scrapPalletService } from "../../service/manufacture/scrapPalletService";
 import { DeliveryItem } from "../../models/delivery/deliveryItem";
 import { PlanningPaper } from "../../models/planning/planningPaper";
 import { DeliveryRequest } from "../../models/delivery/deliveryRequest";
 import { warehouseRepository } from "../../repository/warehouse/warehouseRepository";
 import { DebtDeductionRequest } from "../../models/debt/debtDeductionRequest";
 import { CustomerCreditRequest } from "../../models/debt/customerCreditRequest";
+import { ScrapPalletReport } from "../../models/scrap/scrapPalletReport";
 
 //pending order
 export const countOrderPending = async (req: Request, res: Response, next: NextFunction) => {
@@ -20,11 +22,7 @@ export const countOrderPending = async (req: Request, res: Response, next: NextF
 };
 
 //order waiting plan confirm delivery date
-export const countPlanDeliveryConfirm = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
+export const countPlanDeliveryConfirm = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const response = await Order.count({ where: { status: "waiting_plan_confirm" } });
     return res
@@ -73,7 +71,13 @@ export const countWaitingCheck = async (req: Request, res: Response, next: NextF
     } else if (type === "box") {
       response = await warehouseRepository.countBoxWaitingChecked();
     } else if (type === "scrap") {
-      response = await ScrapReport.count({ where: { status: "pending" } });
+      // Cộng dồn cả phiếu phế liệu theo ca và phiếu phế liệu pallet đang chờ QC kiểm tra
+      const [shiftScrapCount, palletScrapCount] = await Promise.all([
+        ScrapReport.count({ where: { status: "pending" } }),
+        ScrapPalletReport.count({ where: { status: "pending" } }),
+      ]);
+
+      response = shiftScrapCount + palletScrapCount;
     } else {
       throw AppError.BadRequest(
         "Invalid type query parameter. Must be 'paper', 'box', or 'scrap'.",

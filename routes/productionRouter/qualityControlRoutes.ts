@@ -20,6 +20,11 @@ import {
   updateInspectionRequest,
 } from "../../controller/user/QC/inspectionRequestController";
 import { AuthorizeAccessParams } from "../../interface/types";
+import {
+  allocateScrapPalletReport,
+  previewAllocateScrapPallet,
+  rejectScrapPalletReport,
+} from "../../controller/user/scrap/scrapPalletController";
 
 const router = Router();
 
@@ -57,5 +62,20 @@ router.get("/inspection/check", authenticate, getQcInspectionErr);
 
 //====================SCRAP REPORT======================
 router.put("/scrap-report", authenticate, authorizeQcAccess(), handleUpdateScrapReport);
+
+// ===================SCRAP PALLET======================
+router.get(
+  "/scrap-pallet/preview-allocate",
+  authenticate,
+  authorizeQcAccess(),
+  previewAllocateScrapPallet,
+);
+router.post(
+  "/scrap-pallet/reject",
+  authenticate,
+  authorizeQcAccess(),
+  rejectScrapPalletReport,
+);
+router.post("/scrap-pallet/allocate", authenticate, authorizeQcAccess(), allocateScrapPalletReport);
 
 export default router;

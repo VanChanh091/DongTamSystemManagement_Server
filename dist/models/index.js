@@ -41,6 +41,8 @@ const dailyReportPerformance_1 = require("./report/dailyReportPerformance");
 const reportPlanningBox_1 = require("./report/reportPlanningBox");
 const reportPlanningPaper_1 = require("./report/reportPlanningPaper");
 const scrapReport_1 = require("./scrap/scrapReport");
+const scrapPalletReport_1 = require("./scrap/scrapPalletReport");
+const scrapPalletAllocation_1 = require("./scrap/scrapPalletAllocation");
 const user_1 = require("./user/user");
 const inboundHistory_1 = require("./warehouse/inboundHistory");
 const inventory_1 = require("./warehouse/inventory/inventory");
@@ -99,6 +101,8 @@ const ReportPlanningBox = (0, reportPlanningBox_1.initReportPlanningBoxModel)(da
 const DailyReportPerformance = (0, dailyReportPerformance_1.initDailyReportModel)(database_connect_1.sequelize);
 //scrap
 const ScrapReport = (0, scrapReport_1.initScrapReportModel)(database_connect_1.sequelize);
+const ScrapPalletReport = (0, scrapPalletReport_1.initScrapPalletReportModel)(database_connect_1.sequelize);
+const ScrapPalletAllocation = (0, scrapPalletAllocation_1.initScrapPalletAllocationModel)(database_connect_1.sequelize);
 //employee
 const EmployeeBasicInfo = (0, employeeBasicInfo_1.initEmployeeBasicInfoModel)(database_connect_1.sequelize);
 const EmployeeCompanyInfo = (0, employeeCompanyInfo_1.initEmployeeCompanyInfoModel)(database_connect_1.sequelize);
@@ -175,6 +179,8 @@ const models = {
     DailyReportPerformance,
     //scrap
     ScrapReport,
+    ScrapPalletReport,
+    ScrapPalletAllocation,
     //employee
     EmployeeBasicInfo,
     EmployeeCompanyInfo,

@@ -2,7 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.default = deliveryOthersAssociations;
 function deliveryOthersAssociations(models) {
-    const { EmployeeBasicInfo, EmployeeCompanyInfo, PlanningPaper, DeliveryRequest, User, Order, DeliveryPlan, DeliveryItem, Vehicle, } = models;
+    const { EmployeeBasicInfo, EmployeeCompanyInfo, PlanningPaper, DeliveryRequest, User, Order, DeliveryPlan, DeliveryItem, Vehicle, ScrapPalletReport, ScrapPalletAllocation, } = models;
     // EMPLOYEE
     EmployeeBasicInfo.hasOne(EmployeeCompanyInfo, {
         foreignKey: "employeeId",
@@ -23,5 +23,15 @@ function deliveryOthersAssociations(models) {
     DeliveryItem.belongsTo(DeliveryRequest, { foreignKey: "requestId" });
     Vehicle.hasOne(DeliveryItem, { foreignKey: "vehicleId", onDelete: "CASCADE" });
     DeliveryItem.belongsTo(Vehicle, { foreignKey: "vehicleId" });
+    // SCRAP PALLET
+    ScrapPalletReport.hasMany(ScrapPalletAllocation, {
+        foreignKey: "palletScrapId",
+        as: "allocations",
+        onDelete: "CASCADE",
+    });
+    ScrapPalletAllocation.belongsTo(ScrapPalletReport, {
+        foreignKey: "palletScrapId",
+        as: "palletReport",
+    });
 }
 //# sourceMappingURL=deliveryOthers.association.js.map
