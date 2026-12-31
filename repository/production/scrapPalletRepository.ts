@@ -4,10 +4,6 @@ import {
   ScrapPalletReportCreationAttributes,
   ScrapPalletStatus,
 } from "../../models/scrap/scrapPalletReport";
-import {
-  ScrapPalletAllocation,
-  ScrapPalletAllocationCreationAttributes,
-} from "../../models/scrap/scrapPalletAllocation";
 
 export const scrapPalletRepository = {
   findAndCountReports: async ({
@@ -39,12 +35,9 @@ export const scrapPalletRepository = {
 
     return await ScrapPalletReport.findAndCountAll({
       where: whereClause,
-      distinct: true,
-      include: [{ model: ScrapPalletAllocation, as: "allocations", required: false }],
       order: [
         ["dayCompleted", "DESC"],
         ["palletScrapId", "DESC"],
-        [{ model: ScrapPalletAllocation, as: "allocations" }, "machine", "ASC"],
       ],
       offset: (page - 1) * pageSize,
       limit: pageSize,
@@ -56,15 +49,11 @@ export const scrapPalletRepository = {
     options?: {
       transaction?: Transaction;
       lock?: Transaction["LOCK"][keyof Transaction["LOCK"]];
-      includeAllocations?: boolean;
     },
   ) => {
     return await ScrapPalletReport.findByPk(palletScrapId, {
       transaction: options?.transaction,
       lock: options?.lock,
-      include: options?.includeAllocations
-        ? [{ model: ScrapPalletAllocation, as: "allocations", required: false }]
-        : undefined,
     });
   },
 
@@ -82,23 +71,5 @@ export const scrapPalletRepository = {
 
   deleteReport: async (report: ScrapPalletReport, transaction?: Transaction) => {
     await report.destroy({ transaction });
-  },
-
-  /**
-   * Thay thế toàn bộ dòng phân bổ của 1 phiếu trong transaction:
-   * xóa bản ghi cũ (nếu re-allocate) và bulkCreate 1 lần để tránh N+1.
-   */
-  replaceAllocations: async (
-    palletScrapId: number,
-    rows: ScrapPalletAllocationCreationAttributes[],
-    transaction: Transaction,
-  ) => {
-    await ScrapPalletAllocation.destroy({
-      where: { palletScrapId },
-      transaction,
-    });
-
-    if (rows.length === 0) return [];
-    return await ScrapPalletAllocation.bulkCreate(rows, { transaction });
   },
 };

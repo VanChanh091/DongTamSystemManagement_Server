@@ -40,7 +40,6 @@ globals_1.jest.mock("../repository/production/scrapPalletRepository", () => ({
         createReport: globals_1.jest.fn(),
         updateReport: globals_1.jest.fn(),
         deleteReport: globals_1.jest.fn(),
-        replaceAllocations: globals_1.jest.fn(),
     },
 }));
 globals_1.jest.mock("../models/scrap/scrapReport", () => ({
@@ -61,93 +60,134 @@ globals_1.jest.mock("../repository/warehouse/warehouseRepository", () => ({
         countBoxWaitingChecked: globals_1.jest.fn(),
     },
 }));
-(0, globals_1.describe)("productionPaperUsageHelper & calculatePalletScrapAllocation", () => {
+(0, globals_1.describe)("productionPaperUsageHelper (monthly pallet scrap allocation)", () => {
     (0, globals_1.beforeEach)(() => {
         globals_1.jest.clearAllMocks();
     });
-    (0, globals_1.it)("chia tỷ lệ chính xác theo sản lượng giấy sử dụng của từng máy", () => {
-        const result = (0, productionPaperUsageHelper_1.calculatePalletScrapAllocation)({
-            qtyPalletScrap: 200,
-            machineUsages: [
-                { machine: "Máy 1350", paperUsedKg: 1000 },
-                { machine: "Máy 1800", paperUsedKg: 3000 },
-            ],
+    (0, globals_1.it)("calculateMonthlyPalletRate chia chính xác và chặn chia 0 / số âm / NaN", () => {
+        (0, globals_1.expect)((0, productionPaperUsageHelper_1.calculateMonthlyPalletRate)({ totalPalletScrapKg: 200, totalPaperUsedKg: 4000 })).toBe(0.05);
+        (0, globals_1.expect)((0, productionPaperUsageHelper_1.calculateMonthlyPalletRate)({ totalPalletScrapKg: 200, totalPaperUsedKg: 0 })).toBe(0);
+        (0, globals_1.expect)((0, productionPaperUsageHelper_1.calculateMonthlyPalletRate)({ totalPalletScrapKg: 0, totalPaperUsedKg: 4000 })).toBe(0);
+        (0, globals_1.expect)((0, productionPaperUsageHelper_1.calculateMonthlyPalletRate)({ totalPalletScrapKg: -10, totalPaperUsedKg: 4000 })).toBe(0);
+        (0, globals_1.expect)((0, productionPaperUsageHelper_1.calculateMonthlyPalletRate)({ totalPalletScrapKg: Number.NaN, totalPaperUsedKg: 4000 })).toBe(0);
+    });
+    (0, globals_1.it)("getShiftYearMonth & extractYearMonthFromDateOnly & getCalendarMonthDateRange xử lý chuẩn biên ca 06:00", () => {
+        (0, globals_1.expect)((0, productionPaperUsageHelper_1.getShiftYearMonth)("2026-06-01T05:59:59+07:00")).toBe("2026-05");
+        (0, globals_1.expect)((0, productionPaperUsageHelper_1.getShiftYearMonth)("2026-06-01T06:00:00+07:00")).toBe("2026-06");
+        (0, globals_1.expect)((0, productionPaperUsageHelper_1.getShiftYearMonth)("2027-01-01T05:59:59+07:00")).toBe("2026-12");
+        (0, globals_1.expect)((0, productionPaperUsageHelper_1.extractYearMonthFromDateOnly)("2026-05-31")).toBe("2026-05");
+        (0, globals_1.expect)((0, productionPaperUsageHelper_1.extractYearMonthFromDateOnly)(null)).toBeNull();
+        (0, globals_1.expect)((0, productionPaperUsageHelper_1.getCalendarMonthDateRange)("2026-02")).toEqual({
+            startDate: "2026-02-01",
+            endDate: "2026-02-28",
         });
-        (0, globals_1.expect)(result.totalPaperUsedKg).toBe(4000);
-        (0, globals_1.expect)(result.totalAllocatedScrapKg).toBe(200);
-        (0, globals_1.expect)(result.totalAllocationRatio).toBe(100);
-        (0, globals_1.expect)(result.allocations).toEqual([
-            { machine: "Máy 1350", paperUsedKg: 1000, allocationRatio: 25, allocatedScrapKg: 50 },
-            { machine: "Máy 1800", paperUsedKg: 3000, allocationRatio: 75, allocatedScrapKg: 150 },
+    });
+    (0, globals_1.it)("calculateMachinesPalletScrapByMonth cân bằng làm tròn trọn tháng (100kg / 3 máy = 33.34 + 33.33 + 33.33)", () => {
+        const machineMonthlyPaperKg = new Map([
+            ["Máy 1350", new Map([["2026-05", 1000]])],
+            ["Máy 1800", new Map([["2026-05", 1000]])],
+            ["Máy 1900", new Map([["2026-05", 1000]])],
         ]);
+        const monthlyTotalPaperKg = new Map([["2026-05", 3000]]);
+        const monthlyTotalPalletScrapKg = new Map([["2026-05", 100]]);
+        const allocated = (0, productionPaperUsageHelper_1.calculateMachinesPalletScrapByMonth)({
+            machineMonthlyPaperKg,
+            monthlyTotalPaperKg,
+            monthlyTotalPalletScrapKg,
+            reconcileFullRange: true,
+        });
+        (0, globals_1.expect)(allocated.get("Máy 1350")).toBe(33.34);
+        (0, globals_1.expect)(allocated.get("Máy 1800")).toBe(33.33);
+        (0, globals_1.expect)(allocated.get("Máy 1900")).toBe(33.33);
     });
-    (0, globals_1.it)("cân bằng làm tròn (reconcileRoundedTotal): 100kg chia 3 máy bằng nhau khớp đúng 100.00kg & 100.00%", () => {
-        const result = (0, productionPaperUsageHelper_1.calculatePalletScrapAllocation)({
-            qtyPalletScrap: 100,
-            machineUsages: [
-                { machine: "Máy 1350", paperUsedKg: 1000 },
-                { machine: "Máy 1800", paperUsedKg: 1000 },
-                { machine: "Máy 1900", paperUsedKg: 1000 },
+    (0, globals_1.it)("calculateMachinesPalletScrapByMonth xử lý khoảng ngày lẻ (không ép tổng) và khoảng vắt qua 2 tháng", () => {
+        const machineMonthlyPaperKg = new Map([
+            [
+                "Máy 1350",
+                new Map([
+                    ["2026-05", 1000],
+                    ["2026-06", 2000],
+                ]),
             ],
+            ["Máy 1800", new Map([["2026-05", 500]])],
+        ]);
+        // Toàn xưởng tháng 5: 10,000 kg (pallet 200 kg -> 0.02); tháng 6: 20,000 kg (pallet 200 kg -> 0.01)
+        const monthlyTotalPaperKg = new Map([
+            ["2026-05", 10000],
+            ["2026-06", 20000],
+        ]);
+        const monthlyTotalPalletScrapKg = new Map([
+            ["2026-05", 200],
+            ["2026-06", 200],
+        ]);
+        const allocated = (0, productionPaperUsageHelper_1.calculateMachinesPalletScrapByMonth)({
+            machineMonthlyPaperKg,
+            monthlyTotalPaperKg,
+            monthlyTotalPalletScrapKg,
+            reconcileFullRange: false,
         });
-        (0, globals_1.expect)(result.totalAllocatedScrapKg).toBe(100);
-        (0, globals_1.expect)(result.totalAllocationRatio).toBe(100);
-        (0, globals_1.expect)(result.allocations.map((a) => a.allocatedScrapKg)).toEqual([33.34, 33.33, 33.33]);
-        (0, globals_1.expect)(result.allocations.map((a) => a.allocationRatio)).toEqual([33.34, 33.33, 33.33]);
+        // Máy 1350: 1000*0.02 + 2000*0.01 = 40; Máy 1800: 500*0.02 = 10
+        (0, globals_1.expect)(allocated.get("Máy 1350")).toBe(40);
+        (0, globals_1.expect)(allocated.get("Máy 1800")).toBe(10);
     });
-    (0, globals_1.it)("xử lý edge case totalPaperUsedKg = 0 hoặc danh sách rỗng không phát sinh NaN/Infinity", () => {
-        const empty = (0, productionPaperUsageHelper_1.calculatePalletScrapAllocation)({
-            qtyPalletScrap: 150,
-            machineUsages: [],
+    (0, globals_1.it)("calculateMachinesPalletScrapByMonth an toàn khi tháng không có pallet hoặc tổng giấy = 0", () => {
+        const machineMonthlyPaperKg = new Map([
+            ["Máy 1350", new Map([["2026-05", 1000]])],
+        ]);
+        const noPallet = (0, productionPaperUsageHelper_1.calculateMachinesPalletScrapByMonth)({
+            machineMonthlyPaperKg,
+            monthlyTotalPaperKg: new Map([["2026-05", 1000]]),
+            monthlyTotalPalletScrapKg: new Map(),
+            reconcileFullRange: true,
         });
-        (0, globals_1.expect)(empty).toEqual({
-            allocations: [],
-            totalPaperUsedKg: 0,
-            totalAllocationRatio: 0,
-            totalAllocatedScrapKg: 0,
+        (0, globals_1.expect)(noPallet.get("Máy 1350")).toBe(0);
+        const zeroPaper = (0, productionPaperUsageHelper_1.calculateMachinesPalletScrapByMonth)({
+            machineMonthlyPaperKg,
+            monthlyTotalPaperKg: new Map([["2026-05", 0]]),
+            monthlyTotalPalletScrapKg: new Map([["2026-05", 150]]),
+            reconcileFullRange: true,
         });
-        const zeroUsage = (0, productionPaperUsageHelper_1.calculatePalletScrapAllocation)({
-            qtyPalletScrap: 150,
-            machineUsages: [{ machine: "Máy 1350", paperUsedKg: 0 }],
-        });
-        (0, globals_1.expect)(zeroUsage.allocations).toEqual([]);
-        (0, globals_1.expect)(zeroUsage.totalAllocatedScrapKg).toBe(0);
+        (0, globals_1.expect)(zeroPaper.get("Máy 1350")).toBe(0);
     });
-    (0, globals_1.it)("getMachinePaperUsageByDay tính giấy sử dụng pro-rata và loại bỏ máy có sản lượng 0", async () => {
+    (0, globals_1.it)("getMonthlyTotalPaperUsedKg gom giấy sử dụng toàn xưởng pro-rata theo tháng ca sản xuất", async () => {
         globals_1.jest.mocked(productionReportRepository_1.productionReportRepository.getProductionReportPapers).mockResolvedValueOnce([
             {
                 reportPaperId: 1,
                 planningId: 10,
                 qtyProduced: 50,
+                dayReport: "2026-05-15T10:00:00+07:00",
                 PlanningPaper: { chooseMachine: "Máy 1800", runningPlan: 100 },
             },
             {
                 reportPaperId: 2,
                 planningId: 20,
                 qtyProduced: 100,
+                // 05:30 ngày 01/06 vẫn thuộc ca tháng 05
+                dayReport: "2026-06-01T05:30:00+07:00",
                 PlanningPaper: { chooseMachine: "Máy 1350", runningPlan: 100 },
             },
             {
                 reportPaperId: 3,
                 planningId: 30,
-                qtyProduced: 0,
-                PlanningPaper: { chooseMachine: "Máy 2 Lớp", runningPlan: 100 },
+                qtyProduced: 100,
+                dayReport: "2026-06-01T06:30:00+07:00",
+                PlanningPaper: { chooseMachine: "Máy 1350", runningPlan: 100 },
             },
         ]);
         globals_1.jest.mocked(productionReportRepository_1.productionReportRepository.getPaperRequirementsByPlanningIds).mockResolvedValueOnce([
             { planningId: 10, totalRequiredQty: "1000" },
             { planningId: 20, totalRequiredQty: "2000" },
-            { planningId: 30, totalRequiredQty: "500" },
+            { planningId: 30, totalRequiredQty: "1500" },
         ]);
-        const res = await (0, productionPaperUsageHelper_1.getMachinePaperUsageByDay)("2026-12-01");
-        (0, globals_1.expect)(res.totalPaperUsedKg).toBe(2500);
-        (0, globals_1.expect)(res.machines).toEqual([
-            { machine: "Máy 1350", paperUsedKg: 2000 },
-            { machine: "Máy 1800", paperUsedKg: 500 },
-        ]);
+        const res = await (0, productionPaperUsageHelper_1.getMonthlyTotalPaperUsedKg)({
+            startYearMonth: "2026-05",
+            endYearMonth: "2026-06",
+        });
+        (0, globals_1.expect)(res.get("2026-05")).toBe(2500); // 500 + 2000
+        (0, globals_1.expect)(res.get("2026-06")).toBe(1500);
     });
 });
-(0, globals_1.describe)("scrapPalletService (CRUD, duyệt QC, phân bổ/re-allocate & cache)", () => {
+(0, globals_1.describe)("scrapPalletService (CRUD, duyệt QC phân bổ & xóa cache)", () => {
     (0, globals_1.beforeEach)(() => {
         globals_1.jest.clearAllMocks();
     });
@@ -184,7 +224,7 @@ globals_1.jest.mock("../repository/warehouse/warehouseRepository", () => ({
         }), globals_1.expect.anything());
         (0, globals_1.expect)(created.data.status).toBe("pending");
     });
-    (0, globals_1.it)("update reset phiếu rejected về pending + xóa rejectReason và chặn sửa phiếu confirmed/allocated", async () => {
+    (0, globals_1.it)("update reset phiếu rejected về pending + xóa rejectReason và chặn sửa phiếu allocated", async () => {
         const rejectedReport = { palletScrapId: 2, status: "rejected", rejectReason: "Sai số cân" };
         globals_1.jest.mocked(scrapPalletRepository_1.scrapPalletRepository.findById).mockResolvedValueOnce(rejectedReport);
         globals_1.jest.mocked(scrapPalletRepository_1.scrapPalletRepository.updateReport).mockResolvedValueOnce({
@@ -204,25 +244,18 @@ globals_1.jest.mock("../repository/warehouse/warehouseRepository", () => ({
         }), globals_1.expect.anything());
         globals_1.jest
             .mocked(scrapPalletRepository_1.scrapPalletRepository.findById)
-            .mockResolvedValueOnce({ palletScrapId: 3, status: "confirmed" });
+            .mockResolvedValueOnce({ palletScrapId: 3, status: "allocated" });
         await (0, globals_1.expect)(scrapPalletService_1.scrapPalletService.update({
             palletScrapId: 3,
             dayCompleted: "2026-12-01",
             qtyPalletScrap: 80,
         })).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_PALLET_SCRAP_STATUS" });
     });
-    (0, globals_1.it)("delete chỉ cho phép xóa khi pending/rejected và CHẶN xóa khi confirmed/allocated", async () => {
+    (0, globals_1.it)("delete chỉ cho phép xóa khi pending/rejected và CHẶN xóa khi allocated", async () => {
         const pendingReport = { palletScrapId: 10, status: "pending" };
         globals_1.jest.mocked(scrapPalletRepository_1.scrapPalletRepository.findById).mockResolvedValueOnce(pendingReport);
         await scrapPalletService_1.scrapPalletService.delete({ palletScrapId: 10 });
         (0, globals_1.expect)(scrapPalletRepository_1.scrapPalletRepository.deleteReport).toHaveBeenCalledWith(pendingReport, globals_1.expect.anything());
-        globals_1.jest
-            .mocked(scrapPalletRepository_1.scrapPalletRepository.findById)
-            .mockResolvedValueOnce({ palletScrapId: 11, status: "confirmed" });
-        await (0, globals_1.expect)(scrapPalletService_1.scrapPalletService.delete({ palletScrapId: 11 })).rejects.toMatchObject({
-            statusCode: 400,
-            errorCode: "INVALID_PALLET_SCRAP_STATUS",
-        });
         globals_1.jest
             .mocked(scrapPalletRepository_1.scrapPalletRepository.findById)
             .mockResolvedValueOnce({ palletScrapId: 12, status: "allocated" });
@@ -231,12 +264,20 @@ globals_1.jest.mock("../repository/warehouse/warehouseRepository", () => ({
             errorCode: "INVALID_PALLET_SCRAP_STATUS",
         });
     });
-    (0, globals_1.it)("reject bắt buộc nhập rejectReason và allocate trực tiếp từ pending thành công, chặn rejected", async () => {
+    (0, globals_1.it)("reject bắt buộc nhập rejectReason; allocate duyệt pending -> allocated kể cả khi ngày không có sản lượng giấy và chặn allocated/rejected", async () => {
         await (0, globals_1.expect)(scrapPalletService_1.scrapPalletService.reject({ palletScrapId: 5, rejectReason: "   " })).rejects.toMatchObject({ statusCode: 400, errorCode: "MISSING_REJECT_REASON" });
+        // Chặn rejected
         globals_1.jest
             .mocked(scrapPalletRepository_1.scrapPalletRepository.findById)
             .mockResolvedValueOnce({ palletScrapId: 6, status: "rejected" });
         await (0, globals_1.expect)(scrapPalletService_1.scrapPalletService.allocate({ palletScrapId: 6, actorName: "QC 1" })).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_PALLET_SCRAP_STATUS" });
+        // Chặn phiếu đã allocated
+        globals_1.jest
+            .mocked(scrapPalletRepository_1.scrapPalletRepository.findById)
+            .mockResolvedValueOnce({ palletScrapId: 7, status: "allocated" });
+        await (0, globals_1.expect)(scrapPalletService_1.scrapPalletService.allocate({ palletScrapId: 7, actorName: "QC 1" })).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_PALLET_SCRAP_STATUS" });
+        (0, globals_1.expect)(cacheManager_1.CacheManager.clearByPrefix).not.toHaveBeenCalled();
+        // Duyệt thành công từ pending mà KHÔNG cần query sản lượng giấy trong ngày
         const pendingReport = {
             palletScrapId: 8,
             dayCompleted: "2026-12-10",
@@ -244,122 +285,15 @@ globals_1.jest.mock("../repository/warehouse/warehouseRepository", () => ({
             status: "pending",
         };
         globals_1.jest.mocked(scrapPalletRepository_1.scrapPalletRepository.findById).mockResolvedValueOnce(pendingReport);
-        globals_1.jest.mocked(productionReportRepository_1.productionReportRepository.getProductionReportPapers).mockResolvedValueOnce([
-            {
-                reportPaperId: 1,
-                planningId: 1,
-                qtyProduced: 100,
-                PlanningPaper: { chooseMachine: "Máy 1800", runningPlan: 100 },
-            },
-        ]);
-        globals_1.jest
-            .mocked(productionReportRepository_1.productionReportRepository.getPaperRequirementsByPlanningIds)
-            .mockResolvedValueOnce([{ planningId: 1, totalRequiredQty: 1000 }]);
-        globals_1.jest
-            .mocked(scrapPalletRepository_1.scrapPalletRepository.replaceAllocations)
-            .mockImplementation(async (_id, rows) => rows);
-        globals_1.jest
-            .mocked(scrapPalletRepository_1.scrapPalletRepository.updateReport)
-            .mockResolvedValueOnce({ ...pendingReport, status: "allocated" });
-        const res = await scrapPalletService_1.scrapPalletService.allocate({ palletScrapId: 8, actorName: "QC 1" });
-        (0, globals_1.expect)(res.data.report.status).toBe("allocated");
-        (0, globals_1.expect)(res.data.summary.totalAllocatedScrapKg).toBe(100);
-    });
-    (0, globals_1.it)("previewAllocate & allocate chặn ngày chưa có dữ liệu chạy giấy (400 NO_PRODUCTION_PAPER_USAGE)", async () => {
-        globals_1.jest.mocked(scrapPalletRepository_1.scrapPalletRepository.findById).mockResolvedValueOnce({
-            palletScrapId: 7,
-            dayCompleted: "2026-12-01",
-            qtyPalletScrap: 100,
-            status: "pending",
-        });
-        globals_1.jest.mocked(productionReportRepository_1.productionReportRepository.getProductionReportPapers).mockResolvedValueOnce([]);
-        await (0, globals_1.expect)(scrapPalletService_1.scrapPalletService.previewAllocate({ palletScrapId: 7 })).rejects.toMatchObject({
-            statusCode: 400,
-            errorCode: "NO_PRODUCTION_PAPER_USAGE",
-        });
-        globals_1.jest.mocked(scrapPalletRepository_1.scrapPalletRepository.findById).mockResolvedValueOnce({
-            palletScrapId: 7,
-            dayCompleted: "2026-12-01",
-            qtyPalletScrap: 100,
-            status: "pending",
-        });
-        globals_1.jest.mocked(productionReportRepository_1.productionReportRepository.getProductionReportPapers).mockResolvedValueOnce([]);
-        await (0, globals_1.expect)(scrapPalletService_1.scrapPalletService.allocate({ palletScrapId: 7, actorName: "QC 1" })).rejects.toMatchObject({
-            statusCode: 400,
-            errorCode: "NO_PRODUCTION_PAPER_USAGE",
-        });
-        (0, globals_1.expect)(cacheManager_1.CacheManager.clearByPrefix).not.toHaveBeenCalled();
-    });
-    (0, globals_1.it)("allocate & re-allocate khóa dòng LOCK.UPDATE, thay thế allocations trong transaction và xóa đủ 3 nhóm cache Redis", async () => {
-        const alreadyAllocatedReport = {
-            palletScrapId: 9,
-            dayCompleted: "2026-12-15",
-            qtyPalletScrap: 100,
+        globals_1.jest.mocked(scrapPalletRepository_1.scrapPalletRepository.updateReport).mockResolvedValueOnce({
+            ...pendingReport,
             status: "allocated",
-        };
-        globals_1.jest
-            .mocked(scrapPalletRepository_1.scrapPalletRepository.findById)
-            .mockResolvedValueOnce(alreadyAllocatedReport);
-        globals_1.jest.mocked(productionReportRepository_1.productionReportRepository.getProductionReportPapers).mockResolvedValueOnce([
-            {
-                reportPaperId: 1,
-                planningId: 1,
-                qtyProduced: 100,
-                PlanningPaper: { chooseMachine: "Máy 1350", runningPlan: 100 },
-            },
-            {
-                reportPaperId: 2,
-                planningId: 2,
-                qtyProduced: 100,
-                PlanningPaper: { chooseMachine: "Máy 1800", runningPlan: 100 },
-            },
-            {
-                reportPaperId: 3,
-                planningId: 3,
-                qtyProduced: 100,
-                PlanningPaper: { chooseMachine: "Máy 1900", runningPlan: 100 },
-            },
-        ]);
-        globals_1.jest.mocked(productionReportRepository_1.productionReportRepository.getPaperRequirementsByPlanningIds).mockResolvedValueOnce([
-            { planningId: 1, totalRequiredQty: 1000 },
-            { planningId: 2, totalRequiredQty: 1000 },
-            { planningId: 3, totalRequiredQty: 1000 },
-        ]);
-        globals_1.jest
-            .mocked(scrapPalletRepository_1.scrapPalletRepository.replaceAllocations)
-            .mockImplementation(async (_id, rows) => rows);
-        globals_1.jest
-            .mocked(scrapPalletRepository_1.scrapPalletRepository.updateReport)
-            .mockResolvedValueOnce({ ...alreadyAllocatedReport, status: "allocated" });
-        const res = await scrapPalletService_1.scrapPalletService.allocate({ palletScrapId: 9, actorName: "QC Lead" });
-        (0, globals_1.expect)(scrapPalletRepository_1.scrapPalletRepository.findById).toHaveBeenCalledWith(9, globals_1.expect.objectContaining({ lock: "UPDATE" }));
-        (0, globals_1.expect)(scrapPalletRepository_1.scrapPalletRepository.replaceAllocations).toHaveBeenCalledWith(9, [
-            {
-                palletScrapId: 9,
-                dayCompleted: "2026-12-15",
-                machine: "Máy 1350",
-                paperUsedKg: 1000,
-                allocationRatio: 33.34,
-                allocatedScrapKg: 33.34,
-            },
-            {
-                palletScrapId: 9,
-                dayCompleted: "2026-12-15",
-                machine: "Máy 1800",
-                paperUsedKg: 1000,
-                allocationRatio: 33.33,
-                allocatedScrapKg: 33.33,
-            },
-            {
-                palletScrapId: 9,
-                dayCompleted: "2026-12-15",
-                machine: "Máy 1900",
-                paperUsedKg: 1000,
-                allocationRatio: 33.33,
-                allocatedScrapKg: 33.33,
-            },
-        ], globals_1.expect.anything());
-        (0, globals_1.expect)(res.data.summary.totalAllocatedScrapKg).toBe(100);
+            allocatedBy: "QC 1",
+        });
+        const res = await scrapPalletService_1.scrapPalletService.allocate({ palletScrapId: 8, actorName: "QC 1" });
+        (0, globals_1.expect)(scrapPalletRepository_1.scrapPalletRepository.findById).toHaveBeenLastCalledWith(8, globals_1.expect.objectContaining({ lock: "UPDATE" }));
+        (0, globals_1.expect)(productionReportRepository_1.productionReportRepository.getProductionReportPapers).not.toHaveBeenCalled();
+        (0, globals_1.expect)(res.data.status).toBe("allocated");
         (0, globals_1.expect)(cacheManager_1.CacheManager.clearByPrefix).toHaveBeenCalledWith("report:v2:production:");
         (0, globals_1.expect)(cacheManager_1.CacheManager.clearByPrefix).toHaveBeenCalledWith("report:v3:prod_compare:2026:machine:");
         (0, globals_1.expect)(cacheManager_1.CacheManager.clearByPrefix).toHaveBeenCalledWith("report:pe:2026:machine");
@@ -379,6 +313,17 @@ globals_1.jest.mock("../repository/warehouse/warehouseRepository", () => ({
         await (0, badgeController_1.countWaitingCheck)({ query: { type: "scrap" } }, { status }, globals_1.jest.fn());
         (0, globals_1.expect)(status).toHaveBeenCalledWith(201);
         (0, globals_1.expect)(json).toHaveBeenCalledWith(globals_1.expect.objectContaining({ data: 6 }));
+    });
+    (0, globals_1.it)("badgeController.countScrapRejected cộng dồn phiếu theo ca + phiếu pallet bị rejected", async () => {
+        globals_1.jest.mocked(scrapReport_1.ScrapReport.count).mockResolvedValueOnce(3);
+        globals_1.jest.mocked(scrapPalletReport_1.ScrapPalletReport.count).mockResolvedValueOnce(2);
+        const json = globals_1.jest.fn();
+        const status = globals_1.jest.fn(() => ({ json }));
+        await (0, badgeController_1.countScrapRejected)({}, { status }, globals_1.jest.fn());
+        (0, globals_1.expect)(scrapReport_1.ScrapReport.count).toHaveBeenLastCalledWith({ where: { status: "rejected" } });
+        (0, globals_1.expect)(scrapPalletReport_1.ScrapPalletReport.count).toHaveBeenLastCalledWith({ where: { status: "rejected" } });
+        (0, globals_1.expect)(status).toHaveBeenCalledWith(200);
+        (0, globals_1.expect)(json).toHaveBeenCalledWith(globals_1.expect.objectContaining({ data: 5 }));
     });
     (0, globals_1.it)("list hỗ trợ lọc nhiều trạng thái (pending,rejected) và chặn status lỗi trong chuỗi", async () => {
         globals_1.jest.mocked(scrapPalletRepository_1.scrapPalletRepository.findAndCountReports).mockResolvedValueOnce({

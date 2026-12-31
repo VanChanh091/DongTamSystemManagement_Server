@@ -81,23 +81,6 @@ export const deleteScrapPalletReport = async (req: Request, res: Response, next:
 };
 
 // ================== QC Scrap Pallet ======================
-export const previewAllocateScrapPallet = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  const { palletScrapId } = req.query as { palletScrapId: string };
-
-  try {
-    const response = await scrapPalletService.previewAllocate({
-      palletScrapId: Number(palletScrapId),
-    });
-    return res.status(200).json(response);
-  } catch (error) {
-    next(error);
-  }
-};
-
 export const rejectScrapPalletReport = async (req: Request, res: Response, next: NextFunction) => {
   const { palletScrapId, rejectReason } = req.body as {
     palletScrapId: number;

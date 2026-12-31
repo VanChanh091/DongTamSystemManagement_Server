@@ -92,6 +92,21 @@ export const countWaitingCheck = async (req: Request, res: Response, next: NextF
   }
 };
 
+//scrap report rejected (shift + pallet) waiting for production re-submit
+export const countScrapRejected = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const [shiftRejectedCount, palletRejectedCount] = await Promise.all([
+      ScrapReport.count({ where: { status: "rejected" } }),
+      ScrapPalletReport.count({ where: { status: "rejected" } }),
+    ]);
+
+    const response = shiftRejectedCount + palletRejectedCount;
+    return res.status(200).json({ message: "Count scrap rejected successfully", data: response });
+  } catch (error) {
+    next(error);
+  }
+};
+
 //delivery request
 export const countDeliveryRequest = async (req: Request, res: Response, next: NextFunction) => {
   try {

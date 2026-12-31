@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.countCreditRequest = exports.countDebtDeduction = exports.countRequestPrepareGoods = exports.countDeliveryRequest = exports.countWaitingCheck = exports.countPlanningStop = exports.countOrderPendingPlanning = exports.countPlanDeliveryConfirm = exports.countOrderPending = void 0;
+exports.countCreditRequest = exports.countDebtDeduction = exports.countRequestPrepareGoods = exports.countDeliveryRequest = exports.countScrapRejected = exports.countWaitingCheck = exports.countPlanningStop = exports.countOrderPendingPlanning = exports.countPlanDeliveryConfirm = exports.countOrderPending = void 0;
 const appError_1 = require("../../utils/appError");
 const order_1 = require("../../models/order/order");
 const scrapReport_1 = require("../../models/scrap/scrapReport");
@@ -90,6 +90,21 @@ const countWaitingCheck = async (req, res, next) => {
     }
 };
 exports.countWaitingCheck = countWaitingCheck;
+//scrap report rejected (shift + pallet) waiting for production re-submit
+const countScrapRejected = async (req, res, next) => {
+    try {
+        const [shiftRejectedCount, palletRejectedCount] = await Promise.all([
+            scrapReport_1.ScrapReport.count({ where: { status: "rejected" } }),
+            scrapPalletReport_1.ScrapPalletReport.count({ where: { status: "rejected" } }),
+        ]);
+        const response = shiftRejectedCount + palletRejectedCount;
+        return res.status(200).json({ message: "Count scrap rejected successfully", data: response });
+    }
+    catch (error) {
+        next(error);
+    }
+};
+exports.countScrapRejected = countScrapRejected;
 //delivery request
 const countDeliveryRequest = async (req, res, next) => {
     try {

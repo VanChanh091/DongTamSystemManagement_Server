@@ -22,7 +22,6 @@ import {
 import { AuthorizeAccessParams } from "../../interface/types";
 import {
   allocateScrapPalletReport,
-  previewAllocateScrapPallet,
   rejectScrapPalletReport,
 } from "../../controller/user/scrap/scrapPalletController";
 
@@ -64,12 +63,6 @@ router.get("/inspection/check", authenticate, getQcInspectionErr);
 router.put("/scrap-report", authenticate, authorizeQcAccess(), handleUpdateScrapReport);
 
 // ===================SCRAP PALLET======================
-router.get(
-  "/scrap-pallet/preview-allocate",
-  authenticate,
-  authorizeQcAccess(),
-  previewAllocateScrapPallet,
-);
 router.post(
   "/scrap-pallet/reject",
   authenticate,

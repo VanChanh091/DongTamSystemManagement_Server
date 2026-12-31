@@ -33,6 +33,8 @@ router.get("/count-waiting-check", authMiddleware_1.default, (0, permissionMiddl
     departments: ["QC", "Sale", "Operation", "Delivery"],
     requireDept: true,
 }), badgeController_1.countWaitingCheck);
+//scrap report rejected (shift + pallet)
+router.get("/count-scrap-rejected", authMiddleware_1.default, (0, permissionMiddleware_1.authorizeAccess)({ departments: ["Production"], requireDept: true }), badgeController_1.countScrapRejected);
 //delivery request
 router.get("/count-delivery-request", authMiddleware_1.default, authorizePlanningAccess(), badgeController_1.countDeliveryRequest);
 //prepare goods

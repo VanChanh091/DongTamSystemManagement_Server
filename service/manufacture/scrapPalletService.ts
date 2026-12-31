@@ -3,10 +3,6 @@ import { runInTransaction } from "../../utils/helper/transactionHelper";
 import { CacheManager } from "../../utils/helper/cache/cacheManager";
 import { ScrapPalletStatus } from "../../models/scrap/scrapPalletReport";
 import { scrapPalletRepository } from "../../repository/production/scrapPalletRepository";
-import {
-  calculatePalletScrapAllocation,
-  getMachinePaperUsageByDay,
-} from "../../utils/helper/modelHelper/synthetic/productionPaperUsageHelper";
 
 const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const VALID_STATUSES: ScrapPalletStatus[] = ["pending", "allocated", "rejected"];
@@ -327,66 +323,15 @@ export const scrapPalletService = {
   },
 
   /**
-   * Tính thử bảng phân bổ theo sản lượng giấy sử dụng trong ngày (không lưu DB)
-   * để FE hiển thị Dialog xem trước trước khi QC xác nhận phân bổ chính thức.
-   */
-  previewAllocate: async ({ palletScrapId }: { palletScrapId: number }) => {
-    try {
-      const validId = validatePalletScrapId(palletScrapId);
-      const report = await scrapPalletRepository.findById(validId);
-
-      if (!report) {
-        throw AppError.NotFound("Không tìm thấy phiếu phế liệu pallet", "PALLET_SCRAP_NOT_FOUND");
-      }
-
-      if (report.status === "rejected") {
-        throw AppError.BadRequest(
-          "Không thể xem trước phân bổ cho phiếu đã bị từ chối",
-          "INVALID_PALLET_SCRAP_STATUS",
-        );
-      }
-
-      const { machines, totalPaperUsedKg } = await getMachinePaperUsageByDay(report.dayCompleted);
-      if (machines.length === 0 || totalPaperUsedKg <= 0) {
-        throw AppError.BadRequest(
-          "Chưa có dữ liệu sản lượng giấy sử dụng trong ngày để phân bổ phế liệu pallet",
-          "NO_PRODUCTION_PAPER_USAGE",
-        );
-      }
-
-      const qtyPalletScrap = Number(report.qtyPalletScrap || 0);
-      const calculation = calculatePalletScrapAllocation({
-        qtyPalletScrap,
-        machineUsages: machines,
-      });
-
-      return {
-        message: "Tính toán xem trước phân bổ phế liệu pallet thành công",
-        data: {
-          palletScrapId: report.palletScrapId,
-          dayCompleted: report.dayCompleted,
-          qtyPalletScrap,
-          status: report.status,
-          ...calculation,
-        },
-      };
-    } catch (error) {
-      if (error instanceof AppError) throw error;
-      console.error("❌ preview allocate scrap pallet failed:", error);
-      throw AppError.ServerError(error);
-    }
-  },
-
-  /**
-   * Phân bổ chính thức (hoặc phân bổ lại - re-allocate) phế liệu pallet về từng máy.
-   * Toàn bộ bước khóa dòng phiếu gốc, xóa dòng phân bổ cũ và ghi dòng mới nằm trong 1 Transaction.
+   * QC xác nhận phân bổ phiếu phế liệu pallet (pending -> allocated).
+   * Báo cáo sản xuất sẽ tự động phân bổ động theo tỷ lệ tổng pallet / tổng giấy sử dụng trong tháng.
    */
   allocate: async ({ palletScrapId, actorName }: { palletScrapId: number; actorName: string }) => {
     try {
       const validId = validatePalletScrapId(palletScrapId);
 
-      const result = await runInTransaction(async (transaction) => {
-        // Khóa dòng phiếu gốc để ngăn 2 người bấm phân bổ cùng lúc tạo dữ liệu trùng
+      const updatedReport = await runInTransaction(async (transaction) => {
+        // Khóa dòng phiếu gốc để ngăn 2 người bấm phân bổ cùng lúc
         const report = await scrapPalletRepository.findById(validId, {
           transaction,
           lock: transaction.LOCK.UPDATE,
@@ -396,44 +341,14 @@ export const scrapPalletService = {
           throw AppError.NotFound("Không tìm thấy phiếu phế liệu pallet", "PALLET_SCRAP_NOT_FOUND");
         }
 
-        if (report.status !== "pending" && report.status !== "allocated") {
+        if (report.status !== "pending") {
           throw AppError.BadRequest(
-            "Chỉ có thể phân bổ phiếu đang chờ kiểm tra hoặc phân bổ lại phiếu đã phân bổ",
+            "Chỉ có thể phân bổ phiếu đang chờ kiểm tra",
             "INVALID_PALLET_SCRAP_STATUS",
           );
         }
 
-        const { machines, totalPaperUsedKg } = await getMachinePaperUsageByDay(report.dayCompleted);
-        if (machines.length === 0 || totalPaperUsedKg <= 0) {
-          throw AppError.BadRequest(
-            "Chưa có dữ liệu sản lượng giấy sử dụng trong ngày để phân bổ phế liệu pallet",
-            "NO_PRODUCTION_PAPER_USAGE",
-          );
-        }
-
-        const qtyPalletScrap = Number(report.qtyPalletScrap || 0);
-        const calculation = calculatePalletScrapAllocation({
-          qtyPalletScrap,
-          machineUsages: machines,
-        });
-
-        const allocationRows = calculation.allocations.map((item) => ({
-          palletScrapId: report.palletScrapId,
-          dayCompleted: report.dayCompleted,
-          machine: item.machine,
-          paperUsedKg: item.paperUsedKg,
-          allocationRatio: item.allocationRatio,
-          allocatedScrapKg: item.allocatedScrapKg,
-        }));
-
-        // Xóa phân bổ cũ (nếu re-allocate) và bulkCreate mới trong cùng transaction
-        const savedAllocations = await scrapPalletRepository.replaceAllocations(
-          report.palletScrapId,
-          allocationRows,
-          transaction,
-        );
-
-        const updatedReport = await scrapPalletRepository.updateReport(
+        return await scrapPalletRepository.updateReport(
           report,
           {
             status: "allocated",
@@ -442,24 +357,14 @@ export const scrapPalletService = {
           },
           transaction,
         );
-
-        return {
-          report: updatedReport,
-          allocations: savedAllocations,
-          summary: {
-            totalPaperUsedKg: calculation.totalPaperUsedKg,
-            totalAllocationRatio: calculation.totalAllocationRatio,
-            totalAllocatedScrapKg: calculation.totalAllocatedScrapKg,
-          },
-        };
       });
 
       // Chỉ xóa cache Redis SAU KHI transaction commit thành công
-      await invalidateProductionReportCache(result.report.dayCompleted);
+      await invalidateProductionReportCache(updatedReport.dayCompleted);
 
       return {
         message: "Phân bổ phế liệu pallet thành công",
-        data: result,
+        data: updatedReport,
       };
     } catch (error) {
       if (error instanceof AppError) throw error;

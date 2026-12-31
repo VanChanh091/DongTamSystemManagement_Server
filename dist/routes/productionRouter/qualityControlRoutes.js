@@ -36,7 +36,6 @@ router.get("/inspection/check", authMiddleware_1.default, qcInspectionController
 //====================SCRAP REPORT======================
 router.put("/scrap-report", authMiddleware_1.default, authorizeQcAccess(), scrapReportController_1.handleUpdateScrapReport);
 // ===================SCRAP PALLET======================
-router.get("/scrap-pallet/preview-allocate", authMiddleware_1.default, authorizeQcAccess(), scrapPalletController_1.previewAllocateScrapPallet);
 router.post("/scrap-pallet/reject", authMiddleware_1.default, authorizeQcAccess(), scrapPalletController_1.rejectScrapPalletReport);
 router.post("/scrap-pallet/allocate", authMiddleware_1.default, authorizeQcAccess(), scrapPalletController_1.allocateScrapPalletReport);
 exports.default = router;

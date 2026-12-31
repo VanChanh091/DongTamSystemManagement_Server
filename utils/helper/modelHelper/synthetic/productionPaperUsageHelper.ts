@@ -1,21 +1,10 @@
+import { dayjsUtc, VN_TZ } from "../../../../assets/configs/dayjs/dayjs.config";
 import {
   productionReportRepository,
   RawProductionReportPaperRow,
 } from "../../../../repository/synthetic/productionReportRepository";
 import { getProductionDayBounds } from "./productionReportHelper";
 import { reconcileRoundedTotal } from "./productionRevenueRule";
-
-export interface MachinePaperUsageItem {
-  machine: string;
-  paperUsedKg: number;
-}
-
-export interface CalculatedPalletAllocationItem {
-  machine: string;
-  paperUsedKg: number;
-  allocationRatio: number;
-  allocatedScrapKg: number;
-}
 
 /**
  * Gom tổng định mức giấy (totalRequiredQty) theo từng planningId
@@ -35,7 +24,7 @@ export const buildPaperReqMap = (
 /**
  * Tính khối lượng giấy sử dụng (kg) cho 1 dòng báo cáo vận hành theo công thức pro-rata:
  *   usedKg = totalRequiredQty * (qtyProduced / runningPlan)
- * Hàm dùng chung giữa productionReportService và scrapPalletService để đảm bảo số liệu khớp 100%.
+ * Hàm dùng chung để đảm bảo số liệu giấy sử dụng khớp 100% giữa mọi báo cáo.
  */
 export const calcReportPaperUsedKg = ({
   report,
@@ -52,22 +41,83 @@ export const calcReportPaperUsedKg = ({
 };
 
 /**
- * Tính tổng khối lượng giấy sử dụng (kg) của từng máy trong 1 ngày sản xuất
- * theo khung giờ chuẩn (06:00:00 ngày dayCompleted -> 05:59:59.999 sáng hôm sau).
- * Chỉ trả về các máy có phát sinh giấy sử dụng > 0 (đã lọc theo PRODUCTION_ACTIVE_ORDER_STATUSES).
+ * Trích chuỗi "YYYY-MM" theo khung ca sản xuất (06:00 hôm nay -> 05:59:59 sáng hôm sau).
+ * Cộng thêm +1h vì UTC+7 trừ 6h = UTC+1.
  */
-export const getMachinePaperUsageByDay = async (dayCompleted: string) => {
-  const { startDateTime, endDateTime } = getProductionDayBounds(dayCompleted);
+export const getShiftYearMonth = (dateValue: Date | string | number): string => {
+  const shifted = new Date(new Date(dateValue).getTime() + 3600000);
+  const year = shifted.getUTCFullYear();
+  const month = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  return `${year}-${month}`;
+};
 
-  // Tái sử dụng đúng query của Báo cáo Sản xuất để giữ nguyên bộ lọc đơn hàng hợp lệ
+/**
+ * Trích chuỗi "YYYY-MM" trực tiếp từ cột DATEONLY (YYYY-MM-DD), tránh lệch múi giờ.
+ */
+export const extractYearMonthFromDateOnly = (
+  dateValue: Date | string | null | undefined,
+): string | null => {
+  if (!dateValue) return null;
+  if (typeof dateValue === "string") {
+    const match = dateValue.match(/^(\d{4}-\d{2})-\d{2}/);
+    if (match) return match[1];
+  }
+  const d = new Date(dateValue);
+  if (Number.isNaN(d.getTime())) return null;
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+};
+
+/**
+ * Trả về ngày đầu tháng và ngày cuối tháng (YYYY-MM-DD) của một tháng "YYYY-MM".
+ */
+export const getCalendarMonthDateRange = (yearMonth: string) => {
+  const start = dayjsUtc.tz(`${yearMonth}-01`, VN_TZ);
+  return {
+    startDate: start.startOf("month").format("YYYY-MM-DD"),
+    endDate: start.endOf("month").format("YYYY-MM-DD"),
+  };
+};
+
+/**
+ * Tính hệ số phế liệu pallet theo tháng:
+ *   rate = totalPalletScrapKg / totalPaperUsedKg
+ * An toàn với trường hợp chia 0 hoặc giá trị không hợp lệ.
+ */
+export const calculateMonthlyPalletRate = ({
+  totalPalletScrapKg,
+  totalPaperUsedKg,
+}: {
+  totalPalletScrapKg: number;
+  totalPaperUsedKg: number;
+}): number => {
+  if (!Number.isFinite(totalPalletScrapKg) || !Number.isFinite(totalPaperUsedKg)) return 0;
+  if (totalPalletScrapKg <= 0 || totalPaperUsedKg <= 0) return 0;
+  return totalPalletScrapKg / totalPaperUsedKg;
+};
+
+/**
+ * Lấy tổng khối lượng giấy sử dụng (kg) của TOÀN XƯỞNG gom theo từng tháng "YYYY-MM"
+ * trong khoảng [startYearMonth, endYearMonth] bằng 1 lượt query (không N+1).
+ */
+export const getMonthlyTotalPaperUsedKg = async ({
+  startYearMonth,
+  endYearMonth,
+}: {
+  startYearMonth: string;
+  endYearMonth: string;
+}): Promise<Map<string, number>> => {
+  const { startDate } = getCalendarMonthDateRange(startYearMonth);
+  const { endDate } = getCalendarMonthDateRange(endYearMonth);
+  const { startDateTime } = getProductionDayBounds(startDate);
+  const { endDateTime } = getProductionDayBounds(endDate);
+
   const reportPapers = await productionReportRepository.getProductionReportPapers({
     startDateTime,
     endDateTime,
   });
 
-  if (!reportPapers || reportPapers.length === 0) {
-    return { machines: [] as MachinePaperUsageItem[], totalPaperUsedKg: 0 };
-  }
+  const monthlyPaperMap = new Map<string, number>();
+  if (!reportPapers || reportPapers.length === 0) return monthlyPaperMap;
 
   const planningIds = [...new Set(reportPapers.map((r) => r.planningId))];
   const paperReqs = await productionReportRepository.getPaperRequirementsByPlanningIds({
@@ -75,98 +125,78 @@ export const getMachinePaperUsageByDay = async (dayCompleted: string) => {
   });
   const paperReqMap = buildPaperReqMap(paperReqs);
 
-  // Cộng dồn giấy sử dụng (kg) theo từng máy (chooseMachine)
-  const usageMap = new Map<string, number>();
-  let totalPaperUsedKg = 0;
-
   for (const report of reportPapers) {
     const usedKg = calcReportPaperUsedKg({ report, paperReqMap });
     if (usedKg <= 0) continue;
 
-    const machineKey = report.PlanningPaper?.chooseMachine || "Chưa xác định";
-    usageMap.set(machineKey, (usageMap.get(machineKey) || 0) + usedKg);
-    totalPaperUsedKg += usedKg;
+    const ym = getShiftYearMonth(report.dayReport);
+    monthlyPaperMap.set(ym, (monthlyPaperMap.get(ym) || 0) + usedKg);
   }
 
-  const machines: MachinePaperUsageItem[] = [...usageMap.entries()]
-    .filter(([, kg]) => kg > 0)
-    .sort(([a], [b]) => a.localeCompare(b, "vi"))
-    .map(([machine, paperUsedKg]) => ({
-      machine,
-      paperUsedKg: Math.round(paperUsedKg * 100) / 100,
-    }));
-
-  return {
-    machines,
-    totalPaperUsedKg: Math.round(totalPaperUsedKg * 100) / 100,
-  };
+  return monthlyPaperMap;
 };
 
 /**
- * Tính bảng phân bổ phế liệu pallet về từng máy theo tỷ lệ giấy sử dụng trong ngày:
- *   allocationRatio (%)  = (W_m / W_total) * 100
- *   allocatedScrapKg (kg) = S_pallet * (W_m / W_total)
- * Sau khi làm tròn 2 chữ số thập phân, chạy reconcileRoundedTotal cho cả kg và %
- * để đảm bảo tổng phân bổ khớp tuyệt đối (SUM(S_m) = S_pallet và SUM(R_m) = 100.00%).
+ * Phân bổ phế liệu pallet về từng máy theo tỷ lệ tháng:
+ *   palletScrapKg_m = SUM_M( paperUsedKg_{m,M} * (totalPalletScrapKg_M / totalPaperUsedKg_M) )
+ * Khi reconcileFullRange = true (xem trọn tháng), chạy reconcileRoundedTotal để tổng
+ * phân bổ các máy khớp tuyệt đối tổng phế pallet của các tháng có phát sinh sản lượng giấy.
  */
-export const calculatePalletScrapAllocation = ({
-  qtyPalletScrap,
-  machineUsages,
+export const calculateMachinesPalletScrapByMonth = ({
+  machineMonthlyPaperKg,
+  monthlyTotalPaperKg,
+  monthlyTotalPalletScrapKg,
+  reconcileFullRange = false,
 }: {
-  qtyPalletScrap: number;
-  machineUsages: MachinePaperUsageItem[];
-}) => {
-  const validMachines = machineUsages.filter((m) => Number(m.paperUsedKg) > 0);
-  const totalPaperUsedKg = validMachines.reduce((sum, m) => sum + Number(m.paperUsedKg), 0);
+  machineMonthlyPaperKg: Map<string, Map<string, number>>;
+  monthlyTotalPaperKg: Map<string, number>;
+  monthlyTotalPalletScrapKg: Map<string, number>;
+  reconcileFullRange?: boolean;
+}): Map<string, number> => {
+  const round2 = (v: number) => Math.round(v * 100) / 100;
+  const rows: { machine: string; palletScrapKg: number }[] = [];
 
-  // Chặn bẫy chia 0: ngày chưa có máy nào chạy giấy
-  if (validMachines.length === 0 || totalPaperUsedKg <= 0) {
-    return {
-      allocations: [] as CalculatedPalletAllocationItem[],
-      totalPaperUsedKg: 0,
-      totalAllocationRatio: 0,
-      totalAllocatedScrapKg: 0,
-    };
+  for (const [machine, monthPaperMap] of machineMonthlyPaperKg.entries()) {
+    let rawScrapKg = 0;
+    for (const [ym, machinePaperKg] of monthPaperMap.entries()) {
+      if (machinePaperKg <= 0) continue;
+      const rate = calculateMonthlyPalletRate({
+        totalPalletScrapKg: monthlyTotalPalletScrapKg.get(ym) || 0,
+        totalPaperUsedKg: monthlyTotalPaperKg.get(ym) || 0,
+      });
+      rawScrapKg += machinePaperKg * rate;
+    }
+    rows.push({ machine, palletScrapKg: round2(rawScrapKg) });
   }
 
-  const round2 = (v: number) => Math.round(v * 100) / 100;
-  const targetScrap = round2(Number(qtyPalletScrap));
+  if (reconcileFullRange) {
+    let targetTotal = 0;
+    for (const [ym, palletKg] of monthlyTotalPalletScrapKg.entries()) {
+      if (palletKg > 0 && (monthlyTotalPaperKg.get(ym) || 0) > 0) {
+        targetTotal += palletKg;
+      }
+    }
 
-  const allocations: CalculatedPalletAllocationItem[] = validMachines.map((m) => {
-    const used = Number(m.paperUsedKg);
-    const share = used / totalPaperUsedKg;
-    return {
-      machine: m.machine,
-      paperUsedKg: round2(used),
-      allocationRatio: round2(share * 100),
-      allocatedScrapKg: round2(targetScrap * share),
-    };
-  });
+    const nonZeroRows = rows
+      .filter((r) => r.palletScrapKg > 0)
+      .sort((a, b) => a.machine.localeCompare(b.machine, "vi"));
 
-  // Cân bằng sai số làm tròn (VD: 100 kg / 3 máy -> 33.34 + 33.33 + 33.33 = 100.00)
-  reconcileRoundedTotal(
-    allocations,
-    (r) => r.allocatedScrapKg,
-    (r, val) => {
-      r.allocatedScrapKg = val;
-    },
-    targetScrap,
-    100,
-  );
-  reconcileRoundedTotal(
-    allocations,
-    (r) => r.allocationRatio,
-    (r, val) => {
-      r.allocationRatio = val;
-    },
-    100,
-    100,
-  );
+    if (nonZeroRows.length > 0 && targetTotal > 0) {
+      reconcileRoundedTotal(
+        nonZeroRows,
+        (r) => r.palletScrapKg,
+        (r, val) => {
+          r.palletScrapKg = val;
+        },
+        round2(targetTotal),
+        100,
+      );
+    }
+  }
 
-  return {
-    allocations,
-    totalPaperUsedKg: round2(totalPaperUsedKg),
-    totalAllocationRatio: round2(allocations.reduce((sum, r) => sum + r.allocationRatio, 0)),
-    totalAllocatedScrapKg: round2(allocations.reduce((sum, r) => sum + r.allocatedScrapKg, 0)),
-  };
+  const result = new Map<string, number>();
+  for (const row of rows) {
+    result.set(row.machine, row.palletScrapKg);
+  }
+  return result;
 };

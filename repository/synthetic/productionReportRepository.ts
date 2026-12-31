@@ -1,6 +1,6 @@
 import { Op } from "sequelize";
 import { ScrapReport } from "../../models/scrap/scrapReport";
-import { ScrapPalletAllocation } from "../../models/scrap/scrapPalletAllocation";
+import { ScrapPalletReport } from "../../models/scrap/scrapPalletReport";
 import { dayjsUtc } from "../../assets/configs/dayjs/dayjs.config";
 import { Order } from "../../models/order/order";
 import { PlanningPaper } from "../../models/planning/planningPaper";
@@ -162,26 +162,22 @@ export const productionReportRepository = {
     });
   },
 
-  // Lấy phế liệu pallet đã phân bổ theo khoảng ngày sản xuất
-  getPalletScrapAllocationsByDateRange: async ({
+  // Lấy các phiếu phế liệu pallet đã phân bổ (status = "allocated") theo khoảng ngày YYYY-MM-DD
+  getAllocatedPalletScrapReportsByDateRange: async ({
     startDate,
     endDate,
-    filterMachine,
     raw = true,
     nest,
   }: {
     startDate: string;
     endDate: string;
-    filterMachine?: string;
   } & QueryExecutionOptions) => {
-    const whereClause: any = {
-      dayCompleted: { [Op.between]: [startDate, endDate] },
-    };
-    if (filterMachine) whereClause.machine = filterMachine;
-
-    return await ScrapPalletAllocation.findAll({
-      where: whereClause,
-      attributes: ["machine", "allocatedScrapKg", "dayCompleted"],
+    return await ScrapPalletReport.findAll({
+      where: {
+        status: "allocated",
+        dayCompleted: { [Op.between]: [startDate, endDate] },
+      },
+      attributes: ["palletScrapId", "qtyPalletScrap", "dayCompleted"],
       raw,
       nest,
     });

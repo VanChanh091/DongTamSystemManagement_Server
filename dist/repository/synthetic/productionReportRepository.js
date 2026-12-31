@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.productionReportRepository = void 0;
 const sequelize_1 = require("sequelize");
 const scrapReport_1 = require("../../models/scrap/scrapReport");
-const scrapPalletAllocation_1 = require("../../models/scrap/scrapPalletAllocation");
+const scrapPalletReport_1 = require("../../models/scrap/scrapPalletReport");
 const dayjs_config_1 = require("../../assets/configs/dayjs/dayjs.config");
 const order_1 = require("../../models/order/order");
 const planningPaper_1 = require("../../models/planning/planningPaper");
@@ -94,16 +94,14 @@ exports.productionReportRepository = {
             nest,
         });
     },
-    // Lấy phế liệu pallet đã phân bổ theo khoảng ngày sản xuất
-    getPalletScrapAllocationsByDateRange: async ({ startDate, endDate, filterMachine, raw = true, nest, }) => {
-        const whereClause = {
-            dayCompleted: { [sequelize_1.Op.between]: [startDate, endDate] },
-        };
-        if (filterMachine)
-            whereClause.machine = filterMachine;
-        return await scrapPalletAllocation_1.ScrapPalletAllocation.findAll({
-            where: whereClause,
-            attributes: ["machine", "allocatedScrapKg", "dayCompleted"],
+    // Lấy các phiếu phế liệu pallet đã phân bổ (status = "allocated") theo khoảng ngày YYYY-MM-DD
+    getAllocatedPalletScrapReportsByDateRange: async ({ startDate, endDate, raw = true, nest, }) => {
+        return await scrapPalletReport_1.ScrapPalletReport.findAll({
+            where: {
+                status: "allocated",
+                dayCompleted: { [sequelize_1.Op.between]: [startDate, endDate] },
+            },
+            attributes: ["palletScrapId", "qtyPalletScrap", "dayCompleted"],
             raw,
             nest,
         });

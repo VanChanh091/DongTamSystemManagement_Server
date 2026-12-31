@@ -10,6 +10,7 @@ import {
   countPlanDeliveryConfirm,
   countPlanningStop,
   countRequestPrepareGoods,
+  countScrapRejected,
   countWaitingCheck,
 } from "../../controller/badge/badgeController";
 import { AuthorizeAccessParams } from "../../interface/types";
@@ -77,6 +78,14 @@ router.get(
     requireDept: true,
   }),
   countWaitingCheck,
+);
+
+//scrap report rejected (shift + pallet)
+router.get(
+  "/count-scrap-rejected",
+  authenticate,
+  authorizeAccess({ departments: ["Production"], requireDept: true }),
+  countScrapRejected,
 );
 
 //delivery request

@@ -40,7 +40,6 @@ import { initReportPlanningBoxModel } from "./report/reportPlanningBox";
 import { initReportPlanningPaperModel } from "./report/reportPlanningPaper";
 import { initScrapReportModel } from "./scrap/scrapReport";
 import { initScrapPalletReportModel } from "./scrap/scrapPalletReport";
-import { initScrapPalletAllocationModel } from "./scrap/scrapPalletAllocation";
 import { initUserModel } from "./user/user";
 import { initInboundHistoryModel } from "./warehouse/inboundHistory";
 import { initInventoryModel } from "./warehouse/inventory/inventory";
@@ -109,7 +108,6 @@ const DailyReportPerformance = initDailyReportModel(sequelize);
 //scrap
 const ScrapReport = initScrapReportModel(sequelize);
 const ScrapPalletReport = initScrapPalletReportModel(sequelize);
-const ScrapPalletAllocation = initScrapPalletAllocationModel(sequelize);
 
 //employee
 const EmployeeBasicInfo = initEmployeeBasicInfoModel(sequelize);
@@ -206,7 +204,6 @@ const models = {
   //scrap
   ScrapReport,
   ScrapPalletReport,
-  ScrapPalletAllocation,
 
   //employee
   EmployeeBasicInfo,

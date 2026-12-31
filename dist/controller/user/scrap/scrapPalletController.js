@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.allocateScrapPalletReport = exports.rejectScrapPalletReport = exports.previewAllocateScrapPallet = exports.deleteScrapPalletReport = exports.updateScrapPalletReport = exports.createScrapPalletReport = exports.listScrapPalletReports = void 0;
+exports.allocateScrapPalletReport = exports.rejectScrapPalletReport = exports.deleteScrapPalletReport = exports.updateScrapPalletReport = exports.createScrapPalletReport = exports.listScrapPalletReports = void 0;
 const scrapPalletService_1 = require("../../../service/manufacture/scrapPalletService");
 const getActorName = (req) => req.user?.fullName || req.user?.email || "Unknown";
 const listScrapPalletReports = async (req, res, next) => {
@@ -67,19 +67,6 @@ const deleteScrapPalletReport = async (req, res, next) => {
 };
 exports.deleteScrapPalletReport = deleteScrapPalletReport;
 // ================== QC Scrap Pallet ======================
-const previewAllocateScrapPallet = async (req, res, next) => {
-    const { palletScrapId } = req.query;
-    try {
-        const response = await scrapPalletService_1.scrapPalletService.previewAllocate({
-            palletScrapId: Number(palletScrapId),
-        });
-        return res.status(200).json(response);
-    }
-    catch (error) {
-        next(error);
-    }
-};
-exports.previewAllocateScrapPallet = previewAllocateScrapPallet;
 const rejectScrapPalletReport = async (req, res, next) => {
     const { palletScrapId, rejectReason } = req.body;
     try {

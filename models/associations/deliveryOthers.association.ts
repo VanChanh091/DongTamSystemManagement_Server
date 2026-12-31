@@ -9,8 +9,6 @@ export default function deliveryOthersAssociations(models: any) {
     DeliveryPlan,
     DeliveryItem,
     Vehicle,
-    ScrapPalletReport,
-    ScrapPalletAllocation,
   } = models;
 
   // EMPLOYEE
@@ -39,15 +37,4 @@ export default function deliveryOthersAssociations(models: any) {
 
   Vehicle.hasOne(DeliveryItem, { foreignKey: "vehicleId", onDelete: "CASCADE" });
   DeliveryItem.belongsTo(Vehicle, { foreignKey: "vehicleId" });
-
-  // SCRAP PALLET
-  ScrapPalletReport.hasMany(ScrapPalletAllocation, {
-    foreignKey: "palletScrapId",
-    as: "allocations",
-    onDelete: "CASCADE",
-  });
-  ScrapPalletAllocation.belongsTo(ScrapPalletReport, {
-    foreignKey: "palletScrapId",
-    as: "palletReport",
-  });
 }

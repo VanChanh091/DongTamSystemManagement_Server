@@ -17,6 +17,12 @@ import {
 import {
   buildPaperReqMap,
   calcReportPaperUsedKg,
+  calculateMachinesPalletScrapByMonth,
+  calculateMonthlyPalletRate,
+  extractYearMonthFromDateOnly,
+  getCalendarMonthDateRange,
+  getMonthlyTotalPaperUsedKg,
+  getShiftYearMonth,
 } from "../../../utils/helper/modelHelper/synthetic/productionPaperUsageHelper";
 import {
   ProductionCombinedReportResult,
@@ -74,13 +80,20 @@ export const productionReportService = {
       // map planningId để lấy định mức giấy, phế liệu, lỗi QC
       const planningIds = [...new Set(reportPapers.map((r) => r.planningId))];
 
+      // Khoảng đầu tháng đầu -> cuối tháng cuối để gom tổng phế liệu pallet của (các) tháng liên quan
+      const startYearMonth = startDate.slice(0, 7);
+      const endYearMonth = finalEndDate.slice(0, 7);
+      const { startDate: monthRangeStart } = getCalendarMonthDateRange(startYearMonth);
+      const { endDate: monthRangeEnd } = getCalendarMonthDateRange(endYearMonth);
+      const isFullMonthRange = startDate === monthRangeStart && finalEndDate === monthRangeEnd;
+
       // gọi song song các query
       const [paperReqs, scrapData, palletScrapData, qcErrors, dayPlannings] = await Promise.all([
         productionReportRepository.getPaperRequirementsByPlanningIds({ planningIds }),
         productionReportRepository.getScrapReportsByDateRange({ startDateTime, endDateTime }),
-        productionReportRepository.getPalletScrapAllocationsByDateRange({
-          startDate,
-          endDate: finalEndDate,
+        productionReportRepository.getAllocatedPalletScrapReportsByDateRange({
+          startDate: monthRangeStart,
+          endDate: monthRangeEnd,
         }),
         productionReportRepository.getQcErrorsByPlanningIds({ planningIds }),
         productionReportRepository.getMachinePlannedDurations({
@@ -98,7 +111,6 @@ export const productionReportService = {
 
       const machineScrapMap = new Map<string, number>();
       const workerScrapMap = new Map<string, number>();
-      const machinePalletScrapMap = new Map<string, number>();
 
       scrapData.forEach((s) => {
         const qty = Number(s.totalQtyScrap || 0);
@@ -110,13 +122,8 @@ export const productionReportService = {
         }
       });
 
-      // Phế liệu pallet chỉ cộng riêng cho Bảng Máy
-      (palletScrapData || []).forEach((p: any) => {
-        const qty = Number(p.allocatedScrapKg || 0);
-        if (p.machine && qty > 0) {
-          machinePalletScrapMap.set(p.machine, (machinePalletScrapMap.get(p.machine) || 0) + qty);
-        }
-      });
+      // Gom tổng phế liệu pallet đã phân bổ theo từng tháng "YYYY-MM"
+      const monthlyTotalPalletScrapKg = buildMonthlyPalletScrapMap(palletScrapData);
 
       const machinePlannedMinutesMap = new Map<string, number>();
       dayPlannings.forEach((p) => {
@@ -127,9 +134,11 @@ export const productionReportService = {
         );
       });
 
-      // Gom nhóm dữ liệu đồng thời cho Máy và Thợ
+      // Gom nhóm dữ liệu đồng thời cho Máy và Thợ (+ theo dõi sản lượng giấy từng máy theo tháng)
       const machineGroupMap = new Map<string, ReportAccumulator>();
       const workerGroupMap = new Map<string, ReportAccumulator>();
+      const machineMonthlyPaperKg = new Map<string, Map<string, number>>();
+      const inRangeMonthlyPaperKg = new Map<string, number>();
       let totalAllPaperKg = 0;
       let totalAllRevenue = 0;
 
@@ -146,6 +155,20 @@ export const productionReportService = {
         }
         accumulateReportData(machineGroupMap.get(machineKey)!, metrics);
 
+        if (metrics.paperKg > 0) {
+          const shiftYm = getShiftYearMonth(report.dayReport);
+          inRangeMonthlyPaperKg.set(
+            shiftYm,
+            (inRangeMonthlyPaperKg.get(shiftYm) || 0) + metrics.paperKg,
+          );
+          let monthPaperMap = machineMonthlyPaperKg.get(machineKey);
+          if (!monthPaperMap) {
+            monthPaperMap = new Map<string, number>();
+            machineMonthlyPaperKg.set(machineKey, monthPaperMap);
+          }
+          monthPaperMap.set(shiftYm, (monthPaperMap.get(shiftYm) || 0) + metrics.paperKg);
+        }
+
         // 2. Gom theo Thợ
         const workerKey = report.shiftManagement || "Chưa xác định";
         if (!workerGroupMap.has(workerKey)) {
@@ -153,6 +176,34 @@ export const productionReportService = {
         }
         accumulateReportData(workerGroupMap.get(workerKey)!, metrics);
       }
+
+      // Tính phế liệu pallet theo tỷ lệ tháng: (Tổng pallet tháng / Tổng giấy SD toàn xưởng tháng) * Giấy SD máy
+      let monthlyTotalPaperKg = new Map<string, number>();
+      if (monthlyTotalPalletScrapKg.size > 0) {
+        if (isFullMonthRange) {
+          // Xem trọn tháng: đã có đủ dữ liệu toàn xưởng trong bộ nhớ -> 0 query phụ
+          monthlyTotalPaperKg = inRangeMonthlyPaperKg;
+        } else {
+          // Xem ngày lẻ/tuần: chỉ query tổng giấy cả tháng cho các tháng vừa có giấy vừa có pallet
+          const activePalletMonths = [...monthlyTotalPalletScrapKg.keys()]
+            .filter((ym) => (inRangeMonthlyPaperKg.get(ym) || 0) > 0)
+            .sort();
+
+          if (activePalletMonths.length > 0) {
+            monthlyTotalPaperKg = await getMonthlyTotalPaperUsedKg({
+              startYearMonth: activePalletMonths[0],
+              endYearMonth: activePalletMonths[activePalletMonths.length - 1],
+            });
+          }
+        }
+      }
+
+      const machinePalletScrapMap = calculateMachinesPalletScrapByMonth({
+        machineMonthlyPaperKg,
+        monthlyTotalPaperKg,
+        monthlyTotalPalletScrapKg,
+        reconcileFullRange: isFullMonthRange,
+      });
 
       // Tạo danh sách báo cáo Máy (tách 2 cột totalScrapKg + palletScrapKg, % phế liệu tính chung)
       const machineRows: ProductionReportItem[] = [];
@@ -322,18 +373,53 @@ export const productionReportService = {
             }
           });
 
-          // Gom phế liệu pallet theo tháng trực tiếp từ chuỗi DATEONLY (chỉ áp dụng cho chế độ Theo Máy)
+          // Tính phế liệu pallet theo tỷ lệ tháng (chỉ áp dụng cho chế độ Theo Máy)
           const monthlyPalletScrap = new Map<number, number>();
           if (targetMode === "machine") {
-            (palletScrapData || []).forEach((p: any) => {
-              const m = extractMonthFromDateOnly(p.dayCompleted);
-              if (m >= 1 && m <= 12) {
-                monthlyPalletScrap.set(
-                  m,
-                  (monthlyPalletScrap.get(m) || 0) + Number(p.allocatedScrapKg || 0),
-                );
+            const monthlyTotalPalletScrapKg = buildMonthlyPalletScrapMap(palletScrapData);
+
+            if (monthlyTotalPalletScrapKg.size > 0) {
+              let allMachinesMonthlyPaperKg = new Map<string, number>();
+
+              if (filterKey) {
+                // Khi lọc 1 máy cụ thể, mẫu số PHẢI là tổng giấy sử dụng TOÀN XƯỞNG của tháng đó
+                const activeMonths: string[] = [];
+                for (let m = 1; m <= 12; m++) {
+                  const ym = `${year}-${String(m).padStart(2, "0")}`;
+                  if (
+                    (monthlyTotalPalletScrapKg.get(ym) || 0) > 0 &&
+                    (monthlyAccMap.get(m)?.totalPaperKg || 0) > 0
+                  ) {
+                    activeMonths.push(ym);
+                  }
+                }
+                if (activeMonths.length > 0) {
+                  allMachinesMonthlyPaperKg = await getMonthlyTotalPaperUsedKg({
+                    startYearMonth: activeMonths[0],
+                    endYearMonth: activeMonths[activeMonths.length - 1],
+                  });
+                }
+              } else {
+                // Chế độ "Tất cả": monthlyAccMap đã là tổng giấy toàn xưởng
+                for (let m = 1; m <= 12; m++) {
+                  const ym = `${year}-${String(m).padStart(2, "0")}`;
+                  allMachinesMonthlyPaperKg.set(ym, monthlyAccMap.get(m)?.totalPaperKg || 0);
+                }
               }
-            });
+
+              for (let m = 1; m <= 12; m++) {
+                const ym = `${year}-${String(m).padStart(2, "0")}`;
+                const accPaperKg = monthlyAccMap.get(m)?.totalPaperKg || 0;
+                const rate = calculateMonthlyPalletRate({
+                  totalPalletScrapKg: monthlyTotalPalletScrapKg.get(ym) || 0,
+                  totalPaperUsedKg: allMachinesMonthlyPaperKg.get(ym) || 0,
+                });
+                const allocatedKg = Math.round(accPaperKg * rate * 100) / 100;
+                if (allocatedKg > 0) {
+                  monthlyPalletScrap.set(m, allocatedKg);
+                }
+              }
+            }
           }
 
           // Gom kế hoạch phút theo tháng ca (chuẩn hóa đồng nhất)
@@ -497,16 +583,39 @@ export const productionReportService = {
       }
 
       if (targetMode === "machine") {
-        // Phế liệu pallet theo từng máy và từng tháng (trích từ DATEONLY YYYY-MM-DD)
-        for (const p of (palletScrapData || []) as any[]) {
-          if (!p.machine || !p.dayCompleted) continue;
-          const monthIdx = extractMonthFromDateOnly(p.dayCompleted) - 1;
-          addMonthlyBucketValue(
-            entityPalletScrapMap,
-            p.machine,
-            monthIdx,
-            Number(p.allocatedScrapKg || 0),
-          );
+        // Phế liệu pallet theo tỷ lệ từng tháng từ dữ liệu mọi máy đã gom sẵn (0 query phụ)
+        const monthlyTotalPalletScrapKg = buildMonthlyPalletScrapMap(palletScrapData);
+        if (monthlyTotalPalletScrapKg.size > 0) {
+          for (let idx = 0; idx < 12; idx++) {
+            const ym = `${validYear}-${String(idx + 1).padStart(2, "0")}`;
+            const palletKg = monthlyTotalPalletScrapKg.get(ym) || 0;
+            if (palletKg <= 0) continue;
+
+            const machineMonthlyPaperKg = new Map<string, Map<string, number>>();
+            let totalMonthPaperKg = 0;
+
+            for (const [machineKey, accMonths] of entityAccMap.entries()) {
+              const paperKg = accMonths[idx].totalPaperKg;
+              if (paperKg <= 0) continue;
+              machineMonthlyPaperKg.set(machineKey, new Map([[ym, paperKg]]));
+              totalMonthPaperKg += paperKg;
+            }
+
+            if (totalMonthPaperKg <= 0) continue;
+
+            const allocatedMap = calculateMachinesPalletScrapByMonth({
+              machineMonthlyPaperKg,
+              monthlyTotalPaperKg: new Map([[ym, totalMonthPaperKg]]),
+              monthlyTotalPalletScrapKg: new Map([[ym, palletKg]]),
+              reconcileFullRange: true,
+            });
+
+            for (const [machineKey, allocatedKg] of allocatedMap.entries()) {
+              if (allocatedKg > 0) {
+                addMonthlyBucketValue(entityPalletScrapMap, machineKey, idx, allocatedKg);
+              }
+            }
+          }
         }
 
         for (const p of dayPlannings as any[]) {
@@ -639,10 +748,9 @@ const fetchYearlySupportData = async ({
       filterWorker: targetMode === "worker" ? filterKey : undefined,
     }),
     targetMode === "machine"
-      ? productionReportRepository.getPalletScrapAllocationsByDateRange({
+      ? productionReportRepository.getAllocatedPalletScrapReportsByDateRange({
           startDate: startOfYear,
           endDate: endOfYear,
-          filterMachine: filterKey,
         })
       : Promise.resolve([]),
     productionReportRepository.getQcErrorsByPlanningIds({ planningIds }),
@@ -701,29 +809,33 @@ const mapQcErrorsToReports = (
   return reportQcMap;
 };
 
+const buildMonthlyPalletScrapMap = (
+  palletReports: ReadonlyArray<{ dayCompleted?: Date | string; qtyPalletScrap?: number | string }>,
+): Map<string, number> => {
+  const map = new Map<string, number>();
+  for (const report of palletReports || []) {
+    const ym = extractYearMonthFromDateOnly(report.dayCompleted);
+    const qty = Number(report.qtyPalletScrap || 0);
+    if (ym && qty > 0) {
+      map.set(ym, (map.get(ym) || 0) + qty);
+    }
+  }
+  return map;
+};
+
 const getReportCacheTTL = (finalEndDate: string): number => {
-  const { endDateTime } = getProductionDayBounds(finalEndDate);
+  const { endDate: monthEndDate } = getCalendarMonthDateRange(finalEndDate.slice(0, 7));
+  const { endDateTime } = getProductionDayBounds(monthEndDate);
   const now = dayjsUtc().tz(VN_TZ).toDate();
 
-  // Đã đóng ca sản xuất hoàn toàn
+  // Chỉ cache dài hạn (7 ngày) khi tháng sản xuất đã đóng hoàn toàn
   if (now > endDateTime) return TIMETTL;
 
-  // Đang trong ngày sản xuất hiện tại
+  // Đang trong tháng sản xuất hiện tại (hệ số phế liệu pallet tháng có thể tiếp tục cập nhật)
   return CACHETTL;
 };
 
 const getShiftMonth = (dateValue: Date | string | number): number => {
   const time = new Date(dateValue).getTime();
   return new Date(time + 3600000).getUTCMonth() + 1; // +1h vì: UTC+7 trừ 6h = UTC+1
-};
-
-// Trích số tháng (1..12) trực tiếp từ chuỗi DATEONLY (YYYY-MM-DD), tránh lệch múi giờ khi đi qua getShiftMonth
-const extractMonthFromDateOnly = (dateValue: Date | string | null | undefined): number => {
-  if (!dateValue) return 0;
-  if (typeof dateValue === "string") {
-    const match = dateValue.match(/^(\d{4})-(\d{2})-\d{2}/);
-    if (match) return Number(match[2]);
-  }
-  const d = new Date(dateValue);
-  return Number.isNaN(d.getTime()) ? 0 : d.getUTCMonth() + 1;
 };
