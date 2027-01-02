@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.countCreditRequest = exports.countDebtDeduction = exports.countRequestPrepareGoods = exports.countDeliveryRequest = exports.countScrapRejected = exports.countWaitingCheck = exports.countPlanningStop = exports.countOrderPendingPlanning = exports.countPlanDeliveryConfirm = exports.countOrderPending = void 0;
+exports.countCreditRequest = exports.countDebtDeduction = exports.countRequestPrepareGoods = exports.countDeliveryRequest = exports.countScrapRejected = exports.countScrapPending = exports.countWaitingCheck = exports.countPlanningStop = exports.countOrderPendingPlanning = exports.countPlanDeliveryConfirm = exports.countOrderPending = void 0;
 const appError_1 = require("../../utils/appError");
 const order_1 = require("../../models/order/order");
 const scrapReport_1 = require("../../models/scrap/scrapReport");
@@ -70,16 +70,8 @@ const countWaitingCheck = async (req, res, next) => {
         else if (type === "box") {
             response = await warehouseRepository_1.warehouseRepository.countBoxWaitingChecked();
         }
-        else if (type === "scrap") {
-            // Cộng dồn cả phiếu phế liệu theo ca và phiếu phế liệu pallet đang chờ QC kiểm tra
-            const [shiftScrapCount, palletScrapCount] = await Promise.all([
-                scrapReport_1.ScrapReport.count({ where: { status: "pending" } }),
-                scrapPalletReport_1.ScrapPalletReport.count({ where: { status: "pending" } }),
-            ]);
-            response = shiftScrapCount + palletScrapCount;
-        }
         else {
-            throw appError_1.AppError.BadRequest("Invalid type query parameter. Must be 'paper', 'box', or 'scrap'.");
+            throw appError_1.AppError.BadRequest("Invalid type query parameter. Must be 'paper' or 'box'.");
         }
         return res
             .status(201)
@@ -90,6 +82,21 @@ const countWaitingCheck = async (req, res, next) => {
     }
 };
 exports.countWaitingCheck = countWaitingCheck;
+//scrap report pending waiting for production manager approval
+const countScrapPending = async (req, res, next) => {
+    try {
+        const [shiftPendingCount, palletPendingCount] = await Promise.all([
+            scrapReport_1.ScrapReport.count({ where: { status: "pending" } }),
+            scrapPalletReport_1.ScrapPalletReport.count({ where: { status: "pending" } }),
+        ]);
+        const response = shiftPendingCount + palletPendingCount;
+        return res.status(200).json({ message: "Count scrap pending successfully", data: response });
+    }
+    catch (error) {
+        next(error);
+    }
+};
+exports.countScrapPending = countScrapPending;
 //scrap report rejected (shift + pallet) waiting for production re-submit
 const countScrapRejected = async (req, res, next) => {
     try {

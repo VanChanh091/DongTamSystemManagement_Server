@@ -10,6 +10,7 @@ import {
   countPlanDeliveryConfirm,
   countPlanningStop,
   countRequestPrepareGoods,
+  countScrapPending,
   countScrapRejected,
   countWaitingCheck,
 } from "../../controller/badge/badgeController";
@@ -80,11 +81,27 @@ router.get(
   countWaitingCheck,
 );
 
+//scrap report pending (shift + pallet) waiting for production manager
+router.get(
+  "/count-scrap-pending",
+  authenticate,
+  authorizeAccess({
+    departments: ["Production"],
+    roles: ["manager"],
+    requireDept: true,
+  }),
+  countScrapPending,
+);
+
 //scrap report rejected (shift + pallet)
 router.get(
   "/count-scrap-rejected",
   authenticate,
-  authorizeAccess({ departments: ["Production"], requireDept: true }),
+  authorizeAccess({
+    departments: ["Delivery"],
+    permissions: ["storekeeper"],
+    requireDept: true,
+  }),
   countScrapRejected,
 );
 

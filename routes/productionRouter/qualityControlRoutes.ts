@@ -7,7 +7,6 @@ import {
   submitQC,
 } from "../../controller/user/QC/qcController";
 import { authorizeAccess } from "../../middlewares/permissionMiddleware";
-import { handleUpdateScrapReport } from "../../controller/user/scrap/scrapReportController";
 import {
   checkingInspection,
   getQcInspectionErr,
@@ -20,10 +19,6 @@ import {
   updateInspectionRequest,
 } from "../../controller/user/QC/inspectionRequestController";
 import { AuthorizeAccessParams } from "../../interface/types";
-import {
-  allocateScrapPalletReport,
-  rejectScrapPalletReport,
-} from "../../controller/user/scrap/scrapPalletController";
 
 const router = Router();
 
@@ -58,17 +53,5 @@ router.post("/inspection", authenticate, authorizeQcAccess(), checkingInspection
 
 //using to check for producing
 router.get("/inspection/check", authenticate, getQcInspectionErr);
-
-//====================SCRAP REPORT======================
-router.put("/scrap-report", authenticate, authorizeQcAccess(), handleUpdateScrapReport);
-
-// ===================SCRAP PALLET======================
-router.post(
-  "/scrap-pallet/reject",
-  authenticate,
-  authorizeQcAccess(),
-  rejectScrapPalletReport,
-);
-router.post("/scrap-pallet/allocate", authenticate, authorizeQcAccess(), allocateScrapPalletReport);
 
 export default router;

@@ -16,7 +16,12 @@ import {
 } from "../service/manufacture/scrapPalletService";
 import { ScrapReport } from "../models/scrap/scrapReport";
 import { ScrapPalletReport } from "../models/scrap/scrapPalletReport";
-import { countScrapRejected, countWaitingCheck } from "../controller/badge/badgeController";
+import {
+  countScrapPending,
+  countScrapRejected,
+  countWaitingCheck,
+} from "../controller/badge/badgeController";
+import { allocateScrapPalletReport } from "../controller/user/scrap/scrapPalletController";
 
 jest.mock("../assets/configs/connect/database.connect", () => ({
   sequelize: { transaction: jest.fn() },
@@ -375,20 +380,22 @@ describe("scrapPalletService (CRUD, duyệt QC phân bổ & xóa cache)", () => 
     expect(CacheManager.clearByPrefix).toHaveBeenCalledWith("report:pe:2025:machine");
   });
 
-  it("badgeController.countWaitingCheck(type=scrap) cộng dồn phiếu theo ca + phiếu pallet pending", async () => {
+  it("badgeController.countScrapPending cộng dồn phiếu theo ca + phiếu pallet pending và countWaitingCheck chặn type=scrap", async () => {
     jest.mocked(ScrapReport.count).mockResolvedValueOnce(4);
     jest.mocked(ScrapPalletReport.count).mockResolvedValueOnce(2);
 
     const json = jest.fn<any>();
     const status = jest.fn<any>(() => ({ json }));
-    await countWaitingCheck(
-      { query: { type: "scrap" } } as any,
-      { status } as any,
-      jest.fn(),
-    );
+    await countScrapPending({} as any, { status } as any, jest.fn());
 
-    expect(status).toHaveBeenCalledWith(201);
+    expect(ScrapReport.count).toHaveBeenLastCalledWith({ where: { status: "pending" } });
+    expect(ScrapPalletReport.count).toHaveBeenLastCalledWith({ where: { status: "pending" } });
+    expect(status).toHaveBeenCalledWith(200);
     expect(json).toHaveBeenCalledWith(expect.objectContaining({ data: 6 }));
+
+    const next = jest.fn();
+    await countWaitingCheck({ query: { type: "scrap" } } as any, { status } as any, next);
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }));
   });
 
   it("badgeController.countScrapRejected cộng dồn phiếu theo ca + phiếu pallet bị rejected", async () => {
@@ -419,5 +426,28 @@ describe("scrapPalletService (CRUD, duyệt QC phân bổ & xóa cache)", () => 
     await expect(
       scrapPalletService.list({ status: "pending,bad_status", page: 1, pageSize: 35 }),
     ).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_PALLET_SCRAP_STATUS" });
+  });
+
+  it("allocateScrapPalletReport đọc palletScrapId từ req.query (không đọc req.body)", async () => {
+    const spy = jest.spyOn(scrapPalletService, "allocate").mockResolvedValueOnce({
+      message: "Phân bổ phế liệu pallet thành công",
+      data: { palletScrapId: 42, status: "allocated" } as any,
+    });
+
+    const json = jest.fn<any>();
+    const status = jest.fn<any>(() => ({ json }));
+    await allocateScrapPalletReport(
+      {
+        query: { palletScrapId: "42" },
+        body: { palletScrapId: 999 },
+        user: { fullName: "Quản Lý SX" },
+      } as any,
+      { status } as any,
+      jest.fn(),
+    );
+
+    expect(spy).toHaveBeenCalledWith({ palletScrapId: 42, actorName: "Quản Lý SX" });
+    expect(status).toHaveBeenCalledWith(200);
+    spy.mockRestore();
   });
 });

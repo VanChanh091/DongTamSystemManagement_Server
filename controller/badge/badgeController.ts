@@ -61,7 +61,7 @@ export const countPlanningStop = async (req: Request, res: Response, next: NextF
 
 //waiting check paper & box
 export const countWaitingCheck = async (req: Request, res: Response, next: NextFunction) => {
-  const { type } = req.query as { type: "paper" | "box" | "scrap" };
+  const { type } = req.query as { type: "paper" | "box" };
 
   try {
     let response;
@@ -70,23 +70,28 @@ export const countWaitingCheck = async (req: Request, res: Response, next: NextF
       response = await warehouseRepository.countPaperWaitingChecked();
     } else if (type === "box") {
       response = await warehouseRepository.countBoxWaitingChecked();
-    } else if (type === "scrap") {
-      // Cộng dồn cả phiếu phế liệu theo ca và phiếu phế liệu pallet đang chờ QC kiểm tra
-      const [shiftScrapCount, palletScrapCount] = await Promise.all([
-        ScrapReport.count({ where: { status: "pending" } }),
-        ScrapPalletReport.count({ where: { status: "pending" } }),
-      ]);
-
-      response = shiftScrapCount + palletScrapCount;
     } else {
-      throw AppError.BadRequest(
-        "Invalid type query parameter. Must be 'paper', 'box', or 'scrap'.",
-      );
+      throw AppError.BadRequest("Invalid type query parameter. Must be 'paper' or 'box'.");
     }
 
     return res
       .status(201)
       .json({ message: `Count waiting check ${type} successfully`, data: response });
+  } catch (error) {
+    next(error);
+  }
+};
+
+//scrap report pending waiting for production manager approval
+export const countScrapPending = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const [shiftPendingCount, palletPendingCount] = await Promise.all([
+      ScrapReport.count({ where: { status: "pending" } }),
+      ScrapPalletReport.count({ where: { status: "pending" } }),
+    ]);
+
+    const response = shiftPendingCount + palletPendingCount;
+    return res.status(200).json({ message: "Count scrap pending successfully", data: response });
   } catch (error) {
     next(error);
   }

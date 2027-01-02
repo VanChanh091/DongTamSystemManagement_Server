@@ -9,6 +9,7 @@ const scrapPalletService_1 = require("../service/manufacture/scrapPalletService"
 const scrapReport_1 = require("../models/scrap/scrapReport");
 const scrapPalletReport_1 = require("../models/scrap/scrapPalletReport");
 const badgeController_1 = require("../controller/badge/badgeController");
+const scrapPalletController_1 = require("../controller/user/scrap/scrapPalletController");
 globals_1.jest.mock("../assets/configs/connect/database.connect", () => ({
     sequelize: { transaction: globals_1.jest.fn() },
 }));
@@ -305,14 +306,19 @@ globals_1.jest.mock("../repository/warehouse/warehouseRepository", () => ({
         (0, globals_1.expect)(cacheManager_1.CacheManager.clearByPrefix).toHaveBeenCalledWith("report:v3:prod_compare:2025:machine:");
         (0, globals_1.expect)(cacheManager_1.CacheManager.clearByPrefix).toHaveBeenCalledWith("report:pe:2025:machine");
     });
-    (0, globals_1.it)("badgeController.countWaitingCheck(type=scrap) cộng dồn phiếu theo ca + phiếu pallet pending", async () => {
+    (0, globals_1.it)("badgeController.countScrapPending cộng dồn phiếu theo ca + phiếu pallet pending và countWaitingCheck chặn type=scrap", async () => {
         globals_1.jest.mocked(scrapReport_1.ScrapReport.count).mockResolvedValueOnce(4);
         globals_1.jest.mocked(scrapPalletReport_1.ScrapPalletReport.count).mockResolvedValueOnce(2);
         const json = globals_1.jest.fn();
         const status = globals_1.jest.fn(() => ({ json }));
-        await (0, badgeController_1.countWaitingCheck)({ query: { type: "scrap" } }, { status }, globals_1.jest.fn());
-        (0, globals_1.expect)(status).toHaveBeenCalledWith(201);
+        await (0, badgeController_1.countScrapPending)({}, { status }, globals_1.jest.fn());
+        (0, globals_1.expect)(scrapReport_1.ScrapReport.count).toHaveBeenLastCalledWith({ where: { status: "pending" } });
+        (0, globals_1.expect)(scrapPalletReport_1.ScrapPalletReport.count).toHaveBeenLastCalledWith({ where: { status: "pending" } });
+        (0, globals_1.expect)(status).toHaveBeenCalledWith(200);
         (0, globals_1.expect)(json).toHaveBeenCalledWith(globals_1.expect.objectContaining({ data: 6 }));
+        const next = globals_1.jest.fn();
+        await (0, badgeController_1.countWaitingCheck)({ query: { type: "scrap" } }, { status }, next);
+        (0, globals_1.expect)(next).toHaveBeenCalledWith(globals_1.expect.objectContaining({ statusCode: 400 }));
     });
     (0, globals_1.it)("badgeController.countScrapRejected cộng dồn phiếu theo ca + phiếu pallet bị rejected", async () => {
         globals_1.jest.mocked(scrapReport_1.ScrapReport.count).mockResolvedValueOnce(3);
@@ -333,6 +339,22 @@ globals_1.jest.mock("../repository/warehouse/warehouseRepository", () => ({
         await scrapPalletService_1.scrapPalletService.list({ status: "pending, rejected", page: 1, pageSize: 35 });
         (0, globals_1.expect)(scrapPalletRepository_1.scrapPalletRepository.findAndCountReports).toHaveBeenCalledWith(globals_1.expect.objectContaining({ status: ["pending", "rejected"] }));
         await (0, globals_1.expect)(scrapPalletService_1.scrapPalletService.list({ status: "pending,bad_status", page: 1, pageSize: 35 })).rejects.toMatchObject({ statusCode: 400, errorCode: "INVALID_PALLET_SCRAP_STATUS" });
+    });
+    (0, globals_1.it)("allocateScrapPalletReport đọc palletScrapId từ req.query (không đọc req.body)", async () => {
+        const spy = globals_1.jest.spyOn(scrapPalletService_1.scrapPalletService, "allocate").mockResolvedValueOnce({
+            message: "Phân bổ phế liệu pallet thành công",
+            data: { palletScrapId: 42, status: "allocated" },
+        });
+        const json = globals_1.jest.fn();
+        const status = globals_1.jest.fn(() => ({ json }));
+        await (0, scrapPalletController_1.allocateScrapPalletReport)({
+            query: { palletScrapId: "42" },
+            body: { palletScrapId: 999 },
+            user: { fullName: "Quản Lý SX" },
+        }, { status }, globals_1.jest.fn());
+        (0, globals_1.expect)(spy).toHaveBeenCalledWith({ palletScrapId: 42, actorName: "Quản Lý SX" });
+        (0, globals_1.expect)(status).toHaveBeenCalledWith(200);
+        spy.mockRestore();
     });
 });
 //# sourceMappingURL=scrapPallet.test.js.map

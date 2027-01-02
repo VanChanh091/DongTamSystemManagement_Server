@@ -326,6 +326,22 @@ globals_1.jest.mock("../repository/helper/crud.helper.repository", () => ({
             statusCode: 400,
             errorCode: "INVALID_PERMISSIONS",
         });
+        await (0, globals_1.expect)(adminService_1.adminService.updatePermissions(2, ["storekeeper", "invalid_perm"])).rejects.toMatchObject({
+            statusCode: 400,
+            errorCode: "INVALID_PERMISSIONS",
+        });
+        const permUserMock = {
+            userId: 2,
+            role: "user",
+            department: "Delivery",
+            permissions: ["read"],
+            save: globals_1.jest.fn(),
+        };
+        globals_1.jest.mocked(adminRepository_1.adminRepository.getUserByPk).mockResolvedValueOnce(permUserMock);
+        const permRes = await adminService_1.adminService.updatePermissions(2, ["storekeeper"]);
+        (0, globals_1.expect)(permUserMock.permissions).toEqual(["storekeeper"]);
+        (0, globals_1.expect)(permUserMock.save).toHaveBeenCalledTimes(1);
+        (0, globals_1.expect)(permRes.message).toBe("Permissions updated successfully");
         await (0, globals_1.expect)(adminService_1.adminService.resetPassword([], "123")).rejects.toMatchObject({
             statusCode: 400,
             errorCode: "INVALID_INPUT",

@@ -331,6 +331,25 @@ describe("adminService - Generic CRUD, Reject, Escalate, OTP & User Management",
       statusCode: 400,
       errorCode: "INVALID_PERMISSIONS",
     });
+    await expect(
+      adminService.updatePermissions(2, ["storekeeper", "invalid_perm"]),
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      errorCode: "INVALID_PERMISSIONS",
+    });
+
+    const permUserMock = {
+      userId: 2,
+      role: "user",
+      department: "Delivery",
+      permissions: ["read"],
+      save: jest.fn(),
+    };
+    jest.mocked(adminRepository.getUserByPk).mockResolvedValueOnce(permUserMock as any);
+    const permRes = await adminService.updatePermissions(2, ["storekeeper"]);
+    expect(permUserMock.permissions).toEqual(["storekeeper"]);
+    expect(permUserMock.save).toHaveBeenCalledTimes(1);
+    expect(permRes.message).toBe("Permissions updated successfully");
 
     await expect(adminService.resetPassword([], "123")).rejects.toMatchObject({
       statusCode: 400,

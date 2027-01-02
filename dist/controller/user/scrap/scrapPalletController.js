@@ -66,7 +66,7 @@ const deleteScrapPalletReport = async (req, res, next) => {
     }
 };
 exports.deleteScrapPalletReport = deleteScrapPalletReport;
-// ================== QC Scrap Pallet ======================
+// ================== Scrap Pallet ======================
 const rejectScrapPalletReport = async (req, res, next) => {
     const { palletScrapId, rejectReason } = req.body;
     try {
@@ -82,10 +82,10 @@ const rejectScrapPalletReport = async (req, res, next) => {
 };
 exports.rejectScrapPalletReport = rejectScrapPalletReport;
 const allocateScrapPalletReport = async (req, res, next) => {
-    const { palletScrapId } = req.body;
+    const { palletScrapId } = req.query;
     try {
         const response = await scrapPalletService_1.scrapPalletService.allocate({
-            palletScrapId,
+            palletScrapId: Number(palletScrapId),
             actorName: getActorName(req),
         });
         return res.status(200).json(response);
